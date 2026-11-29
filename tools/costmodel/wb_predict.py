@@ -107,8 +107,9 @@ def ev(recs, label=''):
     print(f"  三分类一致(阈值 0.97/1.05): {tri:.1f}%")
     print(f"  赢家召回: 预测赢→实测赢 {np.mean(r[pw] < 0.97)*100 if pw.any() else 0:.0f}%(n={pw.sum()})   输家召回: 预测输→实测输 {np.mean(r[pl] > 1.05)*100 if pl.any() else 0:.0f}%(n={pl.sum()})   预测平→实测平 {np.mean((r[~pw & ~pl] >= 0.97) & (r[~pw & ~pl] <= 1.05))*100 if (~pw & ~pl).any() else 0:.0f}%(n={(~pw & ~pl).sum()})")
     # 几何均值误差
-    gm_obs = np.exp(np.mean(np.log(r))); gm_pred = np.exp(np.mean(np.log(R)))
-    print(f"  GM 实测={gm_obs:.4f}  GM 预测={gm_pred:.4f}  比值 log 误差中位={np.median(np.abs(np.log(R/r))):.3f}")
+    Rc = np.clip(R, 0.05, None)   # R≤0 = T_hh 预测超实测总时间(小行人口外推失效),截到 0.05 只为算 GM
+    print(f"  R≤0(预测失效)阵数: {(R <= 0).sum()}/{len(R)}")
+    print(f"  GM 实测={np.exp(np.mean(np.log(r))):.4f}  GM 预测={np.exp(np.mean(np.log(Rc))):.4f}(截断)  比值 log 误差中位={np.median(np.abs(np.log(Rc/r))):.3f}")
     # ★ 判据:翻转比例 > 0.5 → 输
     flip_pred = np.array([x['flip'] > 0.5 for x in recs])
     print(f"  ★L2 翻转判据(bm2 主体翻成 L2 主导 → 输): 对实测输家一致 {np.mean(r[flip_pred & lose] > 1.05)*100 if (flip_pred & lose).any() else 0:.0f}%  翻转阵 n={flip_pred.sum()} 中实测输 {lose[flip_pred].sum()} 平 {(~dec)[flip_pred].sum()} 赢 {win[flip_pred].sum()};未翻转阵 n={(~flip_pred).sum()} 中实测赢 {win[~flip_pred].sum()} 平 {(~dec)[~flip_pred].sum()} 输 {lose[~flip_pred].sum()}")
