@@ -127,3 +127,19 @@ python3 -I tools/costmodel/wb_prep.py      # K3 对齐表
 python3 -I tools/costmodel/wb_regress.py   # 三模型 + LOO
 python3 -I tools/costmodel/wb_predict.py   # 影子验证
 ```
+
+## 九、路线② 零 GPU 预账(qa-018 Q1,`tools/costmodel/route2_preaccount.py`)
+
+门是行级的:flop/HT ≤ FX/100 的行进两遍式。逐行算 357 阵(dump 即可,不需 U):
+
+- **空带 (1.31, 10] 在行级不空**:273 阵有行落在里面;FX=500 新放进 ≥20% HH 乘积的阵 **~160 个**,
+  其中影子赢 ~150 / 平 / 输 3。pkustk12 新放 96%(r=0.612)、case9 100%(0.712)、TSOPF_FS_b9_c6 100%(0.721)、
+  pkustk04 88%(0.770)、af_* 族 100%(0.85)、bone010 99%(0.906)、nlpkkt120 95%(0.919)、Flan_1565 99%(0.988)……
+- **全集 GM 乘子**(R_partial = 1 − (1−r)·新放占比,影子无门比 r 作代理):
+  **FX=400 → 0.9675;FX=500 → 0.9656**。0.9063 → ~0.876(吵日口径)。与 cm2 翻转的预测 −4.4%/实测 −3.8% 同量级,可信。
+- **风险**:受影响 205 阵里实测输的只 3 个:Stanford_Berkeley(1.062,新放 22%)、Zd_Jac3_db(1.084,53%)、
+  nemeth19(1.060,54%)——损失 6-8%,且 FX=400 比 500 少放一点。11 个影子输家 flop/HT ≥ 10,FX=500 碰不到,**无需双边门**。
+- **兑现前必过**:①新增阵值级三判(nnz/值/签名,对照 FX=131)——大阵优先(bone010/nlpkkt120/Flan_1565/dielFilterV3*/
+  audikw_1/Long_Coup_dt6/Cube_Coup_dt0/Bump_2911);②安静窗口配对计时(吵日只能 A/A 自证标带);③confirm 复测。
+- 这是比瘦身/想法三都大的在手增量,且只是 env 常数——**建议 FX=500 为主、400 为对照臂**(0.9656 vs 0.9675 差 0.2%,
+  500 多收 pkustk11/06/05 那批 3.2-3.4 的阵)。
