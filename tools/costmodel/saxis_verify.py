@@ -50,7 +50,7 @@ if __name__ == '__main__':
             continue
         n, a = got
         # HH 行(hash_heavy bin 人口的行)的 span/est;a_len 也是 s 轴相关(行长)
-        hh = [i for i in range(n) if a['bkid'][i] >= 0]   # bkid<0 = 不走 hash 梯
+        hh = [i for i in range(n) if 0 <= a["bkid"][i] <= 9]   # bkid 0-9 = hash 梯;>=10 = dense/merge3 等非 HH 路由(11-30 修:原 >=0 过宽)
         if not hh:
             continue
         spreads = [a['span'][i] / max(a['est'][i], 1) for i in hh]
