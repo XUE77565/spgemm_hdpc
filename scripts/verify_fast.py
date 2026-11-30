@@ -75,38 +75,43 @@ def main():
     # L2:行内列序
     same_row = np.empty(nnz, bool); same_row[0] = False; same_row[1:] = rows[1:] == rows[:-1]
     asc = np.empty(nnz, bool); asc[0] = True; asc[1:] = ~same_row[1:] | (cols[1:] >= cols[:-1])   # 官方口径:文件序 == 自身排序(允许相等)
-    L2_bad = len(np.unique(rows[~asc]))
-    # 显式零软判:转储里值为 0 的条目先剔出再比集合(官方同口径)
-    zero = vals == 0.0
-    # 真值序列
-    t_rows = np.repeat(np.arange(T.shape[0], dtype=np.int32), np.diff(T.indptr))
-    t_cols = T.indices.astype(np.int32)
-    # L1:按 (row,col) 序列逐元素比(两边都按行、列升序)
-    nz_rows, nz_cols, nz_vals = rows[~zero], cols[~zero], vals[~zero]
-    L1_bad = 0; benign = int(zero.sum())
-    if nz_rows.shape == t_rows.shape and np.array_equal(nz_rows, t_rows) and np.array_equal(nz_cols, t_cols):
-        matched = True
-    else:
-        matched = False
-        # 定位集合错的行:用每行的列集合对比(按行分桶,向量化:用 searchsorted 比较排序后的 (row,col) 键)
-        def keys(rr, cc): return (rr.astype(np.int64) << 32) | cc.astype(np.int64)
-        kdz = keys(nz_rows, nz_cols); kdz.sort()
-        ktt = keys(t_rows, t_cols)          # T 已 sort_indices → 已升序
-        only_d = np.setdiff1d(kdz, ktt, assume_unique=True); only_t = np.setdiff1d(ktt, kdz, assume_unique=True)
-        bad_rows = np.unique(np.concatenate([only_d >> 32, only_t >> 32]))
-        L1_bad = len(bad_rows)
-    # L3:配对后的相对误差(只在序列完全对齐时有意义)
+    L2_bad = len(np.unique(rows[~asc]))   # 官方口径:文件序 == 自身排序(允许相等)
+    # L1(与官方 verify_sorted_truth 逐字同口径):行内列集合比对;不等时按 eps = 1e-12×(行内 dump 最大值 + 行内真值最大值 + 1e-300)
+    # 剔除两侧 |v| ≤ eps 的条目再比"显著集合",相等 → benign(相消显式零 / 极小残差),否则 L1 错行。
+    def keys(rr, cc): return (rr.astype(np.int64) << 32) | cc.astype(np.int64)
+    kd = keys(rows, cols); order = np.argsort(kd, kind='stable'); kd_s = kd[order]; vs = vals[order]; dr_s = rows[order]
+    t_rows = np.repeat(np.arange(T.shape[0], dtype=np.int32), np.diff(T.indptr)); t_cols = T.indices.astype(np.int32)
+    kt = keys(t_rows, t_cols)                      # T 已 sort_indices → 已升序
+    n = T.shape[0]
+    def rowmax(rr, av):   # rr 升序;每行 |v| 最大(无条目的行为 0)
+        out = np.zeros(n); 
+        if rr.size:
+            starts = np.flatnonzero(np.r_[True, rr[1:] != rr[:-1]]); out[rr[starts]] = np.maximum.reduceat(av, starts)
+        return out
+    dmax = rowmax(dr_s, np.abs(vs)); tmax = rowmax(t_rows, np.abs(T.data))
+    eps_row = 1e-12 * (dmax + tmax + 1e-300)
+    sig_d = np.abs(vs) > eps_row[dr_s]; sig_t = np.abs(T.data) > eps_row[t_rows]
+    kds = kd_s[sig_d]; kts = kt[sig_t]
+    only_d = np.setdiff1d(kds, kts, assume_unique=False); only_t = np.setdiff1d(kts, kds, assume_unique=False)
+    bad_rows = np.unique(np.concatenate([only_d >> 32, only_t >> 32]).astype(np.int64)) if (only_d.size or only_t.size) else np.zeros(0, np.int64)
+    L1_bad = int(bad_rows.size)
+    rows_with_small = np.unique(np.concatenate([dr_s[~sig_d], t_rows[~sig_t]]).astype(np.int64)) if ((~sig_d).any() or (~sig_t).any()) else np.zeros(0, np.int64)
+    benign = int(np.setdiff1d(rows_with_small, bad_rows).size)
+    # 配对(只在 L1 = 0 时有意义):dump 全量键与真值键 searchsorted 配对;真值没有的位(dump 独有,含 benign 零/极小值)不参与 L3
+    pos = np.searchsorted(kt, kd_s); pos_c = np.minimum(pos, kt.size - 1)
+    in_truth = kt[pos_c] == kd_s
+    matched = L1_bad == 0
     L3_bad = 0; max_rel = 0.0; nerr_max = float('nan')
-    if matched:
-        denom = np.maximum(np.abs(T.data), 1e-300)
-        rel = np.abs(nz_vals - T.data) / denom
-        bad = rel > tol
-        max_rel = float(rel.max()) if rel.size else 0.0
-        L3_bad = len(np.unique(t_rows[bad]))
+    if matched and in_truth.any():
+        tv = T.data[pos_c[in_truth]]; gv = vs[in_truth]
+        rel = np.abs(gv - tv) / np.maximum(np.abs(tv), 1e-300)
+        bad = rel > tol; max_rel = float(rel.max()) if rel.size else 0.0
+        L3_bad = len(np.unique(dr_s[in_truth][bad]))
         if L3_bad:
-            AT = (np.abs(A) @ np.abs(A)).tocsr(); AT.sort_indices()
-            nden = np.maximum(AT.data, 1e-300)
-            nerr = np.abs(nz_vals - T.data) / nden
+            AT = (np.abs(A) @ np.abs(A)).tocsr(); AT.sort_indices()   # |A|·|A| 的稀疏结构与 T 不同(T 已剪零),按键查
+            at_rows = np.repeat(np.arange(AT.shape[0], dtype=np.int32), np.diff(AT.indptr)); atk = keys(at_rows, AT.indices.astype(np.int32))
+            at_pos = np.minimum(np.searchsorted(atk, kd_s[in_truth]), atk.size - 1)
+            nerr = np.abs(gv - tv) / np.maximum(AT.data[at_pos], 1e-300)
             nerr_max = float(nerr.max())
     verdict = 'PASS' if (L1_bad == 0 and L2_bad == 0 and L3_bad == 0) else ('PASS(nerr)' if (L1_bad == 0 and L2_bad == 0 and L3_bad > 0 and nerr_max <= 1e-10) else 'FAIL')
     print(f'== {c_path}')
