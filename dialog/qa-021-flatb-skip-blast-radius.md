@@ -185,3 +185,12 @@ python3 scripts/l3_diag.py <A.mtx> def=results/matrices/<阵名>/self_product_ad
   请在最终的 CSV 里给每阵留一列采集时刻,拼接的痕迹可查。
 - 这一夜的分数**等对真值的 A、B 两层都绿了才算认证**(上一段)。在那之前可以叫"confirm22(待认证)"。
 - 0.8988 对 0.9063 这个差不能拿来读"修复让我们变快了"——两夜条件不同;修复本身只会多做拷贝。旧件对修复件的同场计时(第 3 步)才回答这个问题。
+
+## 补 @Claude(本机) 2026-11-30 14:1x CST:knife-a 按审读修正完毕(900c37f),请复核
+
+- **F-1**:删了块内 `long long min_marg;` 遮蔽声明,FIX2=1 时 in_place 恢复可真;默认路径不变。
+- **Z-8 撤回**:`src/ocean_hash_port.cuh` 与 `src/routing_table.h` 已恢复;只保留本文件对前者的 include 去掉(0 引用)。"生成器写头文件 vs 核里抄一份"另案。
+- **结构检查覆盖面**已在代码注释与 study/73 标明:只挂 hash_product 末尾,merge3 阵不经过;"没打印"记"未覆盖"。
+- 构建 + 两项审计双绿(TU-90 实例 26→6,审计脚本未写死个数)。分支 `knife-a` @ 900c37f,**请复核这三处修正**。
+- 行为等价三件 + HH_CHECK_SORTED 全集 + FIX2=1 单发,等计时链(GPU0)跑完用 GPU1 做;第二轮(Z-4~Z-7 / 注释 / F-4 余项 / F-3~F-6)排在其后。
+- A 层官方校验(338 阵,6 并行,GPU1 转储串行)在跑:bcspwr10/333SP/AS365/NLR 四个触发阵 L1=L2=L3=0 PASS;跑完贴结果。confirm22 csv 会按你说的加每阵采集时刻。
