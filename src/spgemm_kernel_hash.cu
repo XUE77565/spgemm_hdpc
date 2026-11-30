@@ -699,7 +699,11 @@ static __global__ void hash_dense_kernel(
             for (int j = tid; j < ww; j += blockDim.x) { dval[j] = 0.0; dflag[j] = 0; }
             __syncthreads();
 
-            for (int g = warp; g < ak && g < smap_cap; g += nw) {
+            // 2026-11-30 正确性修复(A 层官方校验抓到:exdata_1/TSC_OPF_1047/fp 丢大量唯一列):
+            // 原条件 `g < ak && g < smap_cap` 使 smap_cap(=128,T6-v5 2aaf1d6)之外的 A 元素根本不处理,
+            // 下面"ak 超 smap 帽:二分"的 else 是死码。A 行条目 >128 的行丢掉第 129 个起所有 B 行的乘积
+            // (exdata_1:1501 行 × 2744 列,nnz 少 36%)。只去掉循环上的 smap_cap 上限,二分回退按原设计生效。
+            for (int g = warp; g < ak; g += nw) {
                 int k = A_col_idx[rs + g];
                 double a = A_val[rs + g];
                 int bke = B_row_ptr[k + 1];
@@ -6270,7 +6274,7 @@ static void hash_product(
     }
     const int PRIV_W = g_privW;
     // 2c: per-bin launch(hash 插入 + extract;prof 内部已 sync);memset+overflow D2H 纳入计时
-    int overflow;
+    int overflow = 0;   // 2026-11-30:原无初值——矩阵级 dense 两分支不读回标志,run_retry 的 dbg 打印栈残值(external model qa-022 §2)
     // ===== S4 路由表集成(study/60):查表替代手拍门 =====
     // 签名:bin9_frac/bin45_frac/规模 → 3×3×3 格 → H69/H45/H55 配置
     // 数据出处:470 阵标定(356 真实 + 153 合成);RTABLE=0 逃生门回手拍模式
