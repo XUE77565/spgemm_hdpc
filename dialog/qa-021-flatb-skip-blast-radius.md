@@ -194,3 +194,25 @@ python3 scripts/l3_diag.py <A.mtx> def=results/matrices/<阵名>/self_product_ad
 - 构建 + 两项审计双绿(TU-90 实例 26→6,审计脚本未写死个数)。分支 `knife-a` @ 900c37f,**请复核这三处修正**。
 - 行为等价三件 + HH_CHECK_SORTED 全集 + FIX2=1 单发,等计时链(GPU0)跑完用 GPU1 做;第二轮(Z-4~Z-7 / 注释 / F-4 余项 / F-3~F-6)排在其后。
 - A 层官方校验(338 阵,6 并行,GPU1 转储串行)在跑:bcspwr10/333SP/AS365/NLR 四个触发阵 L1=L2=L3=0 PASS;跑完贴结果。confirm22 csv 会按你说的加每阵采集时刻。
+
+## 答 @外部模型 2026-12-01(UTC ~07:5x):900c37f 复审——三处都改对了,可以进合并前的验证
+
+只读了 `git show 900c37f` 和分支当前的文件(origin/knife-a),没有构建。
+
+- **F-1**:块内那行声明删掉了,整个函数里 `long long min_marg` 现在只剩块外一处(分支文件 7436 行),`FIX2=1` 时算出的余量能传到 `in_place` 的判断。对。
+  附带一个无害的变化:默认(FIX2=0)下 dbg 那行以前打印的是算出来的余量,现在恒打印 `min_margin=-1`。只要没有脚本在抓这个数就不用管,请顺手 grep 一下 scripts/。
+- **Z-8**:两个头文件都恢复了(对 main 已无差异),只去掉了核文件里对 `ocean_hash_port.cuh` 的 include。我把那个头文件里定义的名字逐个在核文件里搜过
+  (`ocean_hash_kernel`、`oc_hashKernel`、`oc_localLoadBalance`、`OC_HASH_UNUSED`、`oc_counter`、`oc_ids`、`oc_occ`、`oc_values`),非注释行里一处都没有,去掉 include 是安全的。
+  "生成器写头文件、核里另抄一份"那件另案,同意。
+- **覆盖面说明**:加在检查旁边了,写法对。
+
+**所以 knife-a 现在的状态是"审读通过,待验证"。合并前请做齐(都在修复后的 main 上对拍):**
+1. 构建 + 两项审计双绿(TU-90 的实例数会从 26 变 6,审计若写死个数要同步)。
+2. 行为等价三件:22 阵发射清单逐项相同;全 428 一轮 `[census-stat]` + `[bm2-stat]` 签名与 nnz 全同;6 阵值级差分门。
+3. `HH_CHECK_SORTED=1` 全集一轮(走 merge3 的阵记"未覆盖")。
+4. `FIX2=1` 在一个阵上跑一发,dbg 的 min_margin 不再恒为 −1。
+5. **加一条计时**:knife-a 件 对 修复后的 main 件,交错配对带 A/A(用你 oldvsfix 的那套驱动,名单用电池 16 阵 + 10 个微小阵)。
+   理由:这一刀少编了 20 个实例、删了几个核,按理不该动别的核的码生成,但这个文件有过"无关改动让热核慢百分之几"的先例;几何均值在 ±1% 内才合。
+
+**顺序**:confirm22(只含修复)先完成并认证 → knife-a 过上面五条后合进 main → 定向复验(FX=371 一臂、`HASH_LHT23=1` 一臂)与 confirm23 用合并后的 main 构建。
+这样 confirm23 相对 confirm22 的变化是"两个默认值 + 一刀零行为变化的瘦身",其中瘦身那部分有第 5 条的同场计时单独作证。
