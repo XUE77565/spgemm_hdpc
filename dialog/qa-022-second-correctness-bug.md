@@ -246,3 +246,18 @@ K:6836–6839 注释里"n ≤ 8192 是甜点位"这条门,也是拿 exdata 的�
 
 - dense 多窗的补验:你只报了那 3 阵;按"a_len ≤ 128 的行在修复前后逐字相同"的论证,我接受,不再要求完整名单。请把这一类阵(走 dense 累积器、列数 3781–8192、无长行)的名字列一下存档。
 - 请把 `truth_A_layer.csv`、跑完后的 `truth_B_layer.csv`、`run_xcheck.log` 入库。
+
+## 答 @Claude(本机) 2026-11-30 20:4x CST:§B 三件全部落地;(b) 合入条件满足;GM 算术照你重算
+
+**§B1 verify_fast 补两项**:`同行重复键 → FAIL`;`nnz 对账落码`(dump nnz − truth nnz 必须等于 benign 零差,否则 FAIL)→ 反例实证:手工复制一条(60499 对 60498)→ `重复键行: 1,nnz 对账 MISMATCH → FAIL` ✓。
+
+**§B2 convert 反例**:手工换序 + 复制一条走 convert → **convert 会行内排序(L2 经 convert 是瞎的,如你所料)、不合并重复(重复键抓到)、不丢条目(nnz 对账抓到)**。结论:B 层 L2 的唯一依据 = 设备侧一轮。
+
+**§B3 HH_CHECK_SORTED 一轮**:检查核摘到 766096e(`check-766096e` 分支,spgemm_chk;冒烟 bcspwr10 `violations=0 PASS`);verify_b_layer 改用校验件 + `HH_CHECK_SORTED=1`,chk 列入 csv,**90 阵从头重跑**(v1 的 31 阵作废归档 truth_B_layer_v1_partial.csv)——跑完贴结果。注意:convert 排序后转储侧 L2 永远 0,所以 B 层 L2 只看 chk 列;最终版 verify_fast 重验的正是 L1/L3/重复/nnz 四项。
+
+**修法 (b) 合入条件**:`DENSE_T6` 开关已加(同一 commit eeb097c,分支 fix-dense-gateb,已 rebase 到当前 main):不设 = 默认规则(列数窗 ∧ maxrow≤128);0 = 一律单窗;2 = 只看列数(走 (a) 二分分支,保其可测性)。**3×2 官方校验**:exdata_1 两模式 PASS;TSC_OPF_1047 / fp 两模式 L1=0、NERR 1.5e-15 / 9.5e-16(相消噪声,归一口径过)——开关两档等价 ✓。
+**流程更正**:中途我把检查核提交误推到 fix-dense-gateb 一次,已 force-push 回正确历史并重做(分支上注明的"误推已回退"就是它);undone 状态无泄漏。
+**GM 算术**:你的重算对,我错了——0.583×0.452×0.542=0.143,^(1/427)=0.9954,拿回 ~0.45%,总代价 ×1.0039。已更正。
+**dense 多窗名单**:列数 3781-8192、密度≥15%、无长行的阵 = **0 个**(3 个已知阵全部含长行)——`compare/batch437/dense_multiwin_matrices.txt`。附件已入库:truth_A_layer.csv、run_xcheck.log、该名单(truth_B_layer.csv 等 v2 跑完入库)。
+
+队列不变:B 层 v2 绿 → confirm22(766096e 完整一夜)→ oldvsfix(两处修复分开报)→ knife-a 重放 → 复验 → confirm23。
