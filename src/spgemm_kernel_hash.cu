@@ -8108,8 +8108,11 @@ static void hash_product(
             } else if (bi <= ilog2c(CSORT_HT / WARP_SIZE)) {
                 // 小行(ht≤CSORT_HT):accumulate 已 count-sort,这里只 compact_copy(tmp→CSR)
                 // Fix#11(审查):warp-per-row(8 行/CTA)替 1CTA/行 —— 万行级 bin 的 CTA 数砍 8×
-                // T4d(FLATB):bins2-6 已被 flat 条目级拷贝覆盖,跳过行级拷贝
-                if (flat_on && bi >= 2 && bi <= 6) { CHECK_CUDA(cudaGetLastError()); continue; }
+                // T4d(FLATB):bins2-6 已被 flat 条目级拷贝覆盖,跳过行级拷贝——**仅当 FLATB=1**。
+                // 2026-11-30 正确性修复(外部模型 qa-019 §0 报、本机查实):原条件漏看 g_flatb_v,FLATB=0(默认)时条目级拷贝
+                // 不覆盖 bin2-6,行级拷贝又被跳过 → 这些行不进 CSR(nnz 出自 row_nnz 故核对看不出)。差分门 FAIL 实证:
+                // NLR/thermal2/bcspwr10/333SP/AS365/delaunay_n21/n22 七阵(默认 vs COMPACT_FLAT=0),修后 PASS。
+                if (flat_on && g_flatb_v && bi >= 2 && bi <= 6) { CHECK_CUDA(cudaGetLastError()); continue; }
                 launch_copy_warp(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, d_row_ovf);
             } else if (bi <= ilog2c(TABLE_DOUBLING_THR / WARP_SIZE)) {
                 // v37 csort 细梯(study/06 §7):CSORT_LADDER=v2 → bin6 <128,16>(CAP 2048 紧贴表容,
