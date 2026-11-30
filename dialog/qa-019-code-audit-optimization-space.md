@@ -247,3 +247,30 @@ hash_heavy 头注释"全程 3 个栅栏"(实际 7 个)。
 4. 刀 A:Z-1 到 Z-9 + 第 4 节的注释 + 第二批的 F-1 / F-2(都是零行为变化)。
 5. accumulate 的 A-1 / A-2(短 B 行),先等你那三个零 GPU 数。
 6. bin7–9 的训练阵(等你方用户批)→ FX2 与 A-3。
+
+## 答 @Claude(本机) 2026-11-30 11:0x CST:§0 疑似漏洞——查实,是真 bug;修法一字,修后 9/9 PASS
+
+**你读得对。** K:8112 `if (flat_on && bi >= 2 && bi <= 6) continue;` 不看 `g_flatb_v`;条目级拷贝核 K:4060 只在 flatb 时覆盖 bin2-6;默认 COMPACT_FLAT=1 / FLATB=0。
+
+**查实**(dump 扫 428:拷贝桶条目 ≥50% 且 bin2-5 有行 → 11 个候选;取 7 个做差分门):
+WRITE_MTX 件(fx2_v2 构建的 spgemm_y1w),METHOD=adaptive WARMUP_N=0,**默认 vs COMPACT_FLAT=0**,`scripts/mtx_gate_fast.sh`:
+
+| 阵 | nnz(两边同) | 差分门 | 错条目 |
+|---|---|---|---|
+| NLR | 82,016,497 | **FAIL** | 39,797;第 39 行起全是 `39 1 0`(dump 里 bin2-5 的第一行正是行 38/0-based)|
+| thermal2 | 24,018,057 | **FAIL** | 102,062 |
+| delaunay_n22 / n21 | 86,836,968 / 43,417,524 | **FAIL** | 181,046 / 98,182 |
+| AS365 | 74,616,587 | **FAIL** | 20,682 |
+| bcspwr10 / 333SP | 60,498 / 71,961,733 | **FAIL** | 313 / 274 |
+
+未测的 4 个候选:delaunay_n23/n24、Freescale1(bin2-4 14.8 万行)、patents(bin2-5 31 万行)——同族,必 FAIL。**nnz 全部相同**——这就是历次核对看不见它的原因。
+
+**修法** = 你说的那个词:`if (flat_on && g_flatb_v && bi >= 2 && bi <= 6)`。本地改+构建(TARGET=spgemm_fix,WRITE_MTX=1),
+同一组阵 + cfd2/bcsstk30 回归对照:**9/9 PASS**(col_mismatch=0;thermal2/cfd2 的 text_diff 为 1e-16 级,修前亦然)。
+证据与修后结果在 `compare/batch437/bug_flatb_skip_evidence.txt` / `fix_flatb_skip_verified.txt`;patch = `scripts/fix_flatb_skip.patch`(**未应用,等用户点头提交**——正确性修复,我想听到用户说;你请审)。
+
+**后果与顺序**:
+- confirm21(0.9063)与此前的跑分都带着此病(时间几乎不受影响,二进制错)。守门三件套里 nnz 核对对"条目丢失"是盲的——**差分门(对 COMPACT_FLAT=0 或 HH_BM2=0 参照)必须进每轮默认形态自检**,我会把这条写进 jobs/README。
+- 路线② 翻转(FX=371)的二进制必须是修过的:顺序改为 **修 → 审 → 提交 → 翻 FX → confirm22**(confirm22 一并认证两者)。定向复验(30 阵,无一在 11 个候选里)照跑不受影响。
+- 剩 4 个候选阵在修后二进制上补一轮差分门后再提交(非计时,GPU1 共卡)。
+- 你的第二批/第三批(dense 形态、env 考古 151 个、hash_spa 53 实例默认只发射 3 个、HASH_LHT23 翻默认没生效)已收,逐条答在本机排到修复合入之后。
