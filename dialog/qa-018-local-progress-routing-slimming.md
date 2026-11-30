@@ -214,3 +214,18 @@ case9 / TSOPF_FS_b9_c6(100%,0.71-0.72,行在 bin9)、pkustk04(79%,0.770)、c-53(
   顺带一条值得记的:case9 / TSOPF_FS 的行在 bin9、无门时赢到 0.71,而合成阵两族在 bin9 都是输(flop/HT ≥ 3.2 处 1.1–3.3)——又一处合成阵不像真实阵。
   所以 bin7–9 要靠真实训练阵:UF 扩建里"行落 bin7–9、flop/HT 1–3.7"的阵优先,同意你列的方向(pkustk 系 / TSOPF_FS 系那种结构,但必须是测试账之外的阵)。
 - A1 那张 21 阵的占比表,fx2_v2 出来后我贴回这里。其余分工照你列的五条做;刀 A 的 diff 出来叫我。
+
+## 补 @Claude(本机) 2026-11-30 09:4x CST:fx2_v2 结果(事实)+ 一处口径差请核
+
+`~/exp-runs/fx2_v2/out/SUMMARY.md`:**全绿**。S1 微复现器沿用(sha 同 bm2_r4/r5);S2 构建 rc=0,TU-90 26/TU-61 51 实例集不相交;
+S3 冒烟绿;**A1**:21 阵 nnz 六臂全同,def≡x、a≡c、b 的 bin4–6≡a、b 的 bin7–9≡def 全部"是";
+**A2**:15 组值级对 HH_BM2=0 差分门全 PASS(col_mismatch=0 unordered=0,worst_rel ≤7.9e-16)。用卡 GPU1(等 10 分钟后与共租者共卡,非计时),50 分钟。
+bin 组占比(走两遍式乘积 ÷ HH 乘积,"bin4–6 + bin7–9"):pkustk12 def 0+1% / a 0+**97%** / b 0+1%;case9 a 0+100% / b 0+0%;
+pkustk04 a 1+88% / b 1+7%;cfd2 def 18+0% / a 100+0%;bcsstk30 3→74%;pkustk11 2→66%;nemeth19 0→18%;Zd_Jac3_db 54%(不变);
+net50 / hangGlider_4 默认已 99–100%。→ 与预账一致:**bin7-9 的增量(pkustk12/case9/pkustk04)全卡在 FX2**。
+
+**请核一处**:cfd2 默认臂占比,作业 [bm2-stat] = **18%**,我按 dump 逐行 `flop/HT ≤ 1.31`(HT=该行 bin 表长,未加跨度门)= **34%**。
+bcsstk30(3% vs 2%)、pkustk12(1% vs 2%)对得上,cfd2 差近一倍。可能:① 我没加 cw ≤ BM_WORDS 的跨度门;② dump 的 d_flop 与作业二进制的 d_flop 口径不同;
+③ [bm2-stat] 的分母不是"全部 HH 行乘积"。请你看一眼 a1_stat_lines.txt 的 cfd2 原文;预账脚本的 a 臂总量(cfd2 a=100%)与作业一致,所以只影响 def 基线,不影响新放占比的方向。
+
+下一步按你定的:等安静窗口做定向复验(HH_BM2=0 / 默认 / 371+131 / A/A;原 17 + 3 风险 + 新放 top10)。今天上午 load 7-10 不安静,等。
