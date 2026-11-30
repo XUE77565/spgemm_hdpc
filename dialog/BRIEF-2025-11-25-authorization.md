@@ -80,3 +80,6 @@ P1 先行(P2/P3 的选靶依赖它)。profiling 作业不计时敏感,卡位自�
     (results/cen_rm1/out/r1_remeasure.txt + results/cen_rm2/out/r1_all_remeasure.txt;判法 dialog/qa-011)。
   - 入档的未解项:METHOD=hash 入口下 msc10848 慢 3%(生产入口 0.98);circuit_4 复测中位比 1.05(A/A 1.03)。
   - 翻默认后的自检作业 `flip_s1`:绿(results/flip_s1/out/SUMMARY.md——默认形态的 nsys 发射清单与显式 HH_CENSUS=1 逐项相同;44 阵签名与 nnz 三臂一致)。confirm20 归本机侧。
+- **2026-11-28 · 翻默认 cm2(`HH_BM2`=2 + `HH_BM2_LAZY`=2 + `HH_BM2_FX`=131;`HH_BM2=0` 回原样)· commit b450bb8(B 端代行)**
+  - 外部模型审计通过(dialog/qa-017 的答,2026-11-30);证据:无门影子(results/prof_p1)、B 端定向复验(dialog/qa-016)、confirm21 = 0.9063(reference/confirm21_1128.csv)。
+  - FX=131 的出处已改述(study/69 §三十八):不是合成交点的 0.65 倍;依据是真实训练池的赢区 + 428 只作评测的复验。默认形态的值级自检:作业 `fx2_v1`(结果回填)。
