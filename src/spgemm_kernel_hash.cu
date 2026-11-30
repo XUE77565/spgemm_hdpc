@@ -5895,13 +5895,8 @@ static void hash_product(
         g_xbit_host = (e && *e && atoi(e) > 0) ? 1 : 0;
         CHECK_CUDA(cudaMemcpyToSymbol(g_xbit_d, &g_xbit_host, sizeof(int)));
     }
-    // 刀Gv3:HH_SORTED 装载(hash_heavy 有序写)
-    static int g_hhs_host = -1;
-    if (g_hhs_host < 0) {
-        const char *e = getenv("HH_SORTED");
-        g_hhs_host = (e && *e && atoi(e) > 0) ? 1 : 0;
-        CHECK_CUDA(cudaMemcpyToSymbol(g_hh_sorted_d, &g_hhs_host, sizeof(int)));
-    }
+    // (刀 A Z-9 2026-11-30:此处原有 TU-90 读 HH_SORTED 并装载 g_hh_sorted_d 的 7 行——本 TU 不实例化 hash_heavy,
+    //  装载的符号副本无人读;生效的装载在 TU-61,K:5195。已删。)
     // HASH_ROWTIME=path:hash_spa 逐行执行周期(docs/66 采数,判 merge3 路由);null=生产零开销
     unsigned long long *d_rt = nullptr; FILE *hrt_f = nullptr; const char *hrt_path = getenv("HASH_ROWTIME");
     if (hrt_path && *hrt_path) {
@@ -6220,42 +6215,17 @@ static void hash_product(
     // 默认 0(2026-08-27 A/B 否决的是 hash_spa_hkv 残缺形态;刀E 重开为模板实例,SASS 定谳 inno/91 §1.5)
     if (g_hyb_tier < 0) { const char *e = getenv("HYB_TIER"); g_hyb_tier = (e && *e) ? atoi(e) : 0; }
 
-    // 2b: opt-in max SMEM(read-first 已入本体,RF/CAS 两实例化同待命 >48KB 表)
-    {
+    // 2b: opt-in max SMEM(本 TU 只发射 hash_spa_kernel<0,1>/<0,0>(retry 行,K:7376/7381);
+    //     刀 A Z-2 2026-11-30:原此处另有 18 行给本 TU 永不发射的 <…,90> 实例设属性——TU-61 发射的 <…,61> 实例在 K:5145-5173 自设,已删;
+    //     整块加一次性守卫(原每次调用 20 次 driver 调用)。)
+    static bool s_attr_done = false;
+    if (!s_attr_done) {
+        s_attr_done = true;
         size_t maxsm = (size_t)HASH_CAP * (sizeof(int) + sizeof(double));   // sh_col[int]+sh_val[double]
         if (maxsm > SMEM_DEFAULT_MAX - SMEM_STATIC_HEADROOM) {
             CHECK_CUDA(cudaFuncSetAttribute(hash_spa_kernel<0,1>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)maxsm));
             CHECK_CUDA(cudaFuncSetAttribute(hash_spa_kernel<0,0>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)maxsm));
         }
-        // spec91 刀E:VG 实例 opt-in(ids-only 表 ht×4B;HASH_CAP=16384 → 64KB > 48KB 默认)
-        size_t maxsm_vg = (size_t)HASH_CAP * sizeof(int);
-        if (maxsm_vg > SMEM_DEFAULT_MAX - SMEM_STATIC_HEADROOM)
-            CHECK_CUDA(cudaFuncSetAttribute(hash_spa_kernel<0,1,0,1>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)maxsm_vg));
-        // spec91 ①回归修复:仪器实例 <0,*,1> 同样需要 opt-in(ht≥4096 bin 的 48KB+静态 1296B
-        // 超 默认上限 → 发射 invalid argument,probe_hist 仪器路径直接崩;① 前仪器=运行时参数
-        // 共用 <0,*> 主实例(已 opt-in),模板化后成为独立实例漏了这里)
-        CHECK_CUDA(cudaFuncSetAttribute(hash_spa_kernel<0,1,1>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)maxsm));
-        CHECK_CUDA(cudaFuncSetAttribute(hash_spa_kernel<0,0,1>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)maxsm));
-        // spec91 刀F:LOG_HT 实例(bins 7-9 = ht 2^12/2^13/2^14)同需 opt-in
-        CHECK_CUDA(cudaFuncSetAttribute(hash_spa_kernel<0,1,0,0,12>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)maxsm));
-        CHECK_CUDA(cudaFuncSetAttribute(hash_spa_kernel<0,1,0,0,13>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)maxsm));
-        CHECK_CUDA(cudaFuncSetAttribute(hash_spa_kernel<0,1,0,0,14>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)maxsm));
-        // E3 修复(study/57 §四十六):WM_T 模板参后 LHT2 发射的是 <...,P2,0> 独立符号,
-        // 上面默认参(WM_T=-1)实例的 opt-in 不覆盖它们 → bins7-9 大表 launch invalid argument
-        // (c-64 实证,两 build 同崩;10-23 后只跑 Bump bins4/5 小表未暴露——批跑禁重建的活教训)
-        CHECK_CUDA(cudaFuncSetAttribute(hash_spa_kernel<0,1,0,0,7,0,0,0>,  cudaFuncAttributeMaxDynamicSharedMemorySize, (int)maxsm));
-        CHECK_CUDA(cudaFuncSetAttribute(hash_spa_kernel<0,1,0,0,8,0,0,0>,  cudaFuncAttributeMaxDynamicSharedMemorySize, (int)maxsm));
-        CHECK_CUDA(cudaFuncSetAttribute(hash_spa_kernel<0,1,0,0,9,0,0,0>,  cudaFuncAttributeMaxDynamicSharedMemorySize, (int)maxsm));
-        CHECK_CUDA(cudaFuncSetAttribute(hash_spa_kernel<0,1,0,0,10,0,0,0>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)maxsm));
-        CHECK_CUDA(cudaFuncSetAttribute(hash_spa_kernel<0,1,0,0,11,0,0,0>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)maxsm));
-        CHECK_CUDA(cudaFuncSetAttribute(hash_spa_kernel<0,1,0,0,12,0,0,0>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)maxsm));
-        CHECK_CUDA(cudaFuncSetAttribute(hash_spa_kernel<0,1,0,0,13,0,0,0>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)maxsm));
-        CHECK_CUDA(cudaFuncSetAttribute(hash_spa_kernel<0,1,0,0,14,0,0,0>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)maxsm));
-        // 刀F-主刀:素数紧档实例 opt-in(5449 档 64KB/16253 档 195KB 超 48K;2719 档 32KB 免)
-        CHECK_CUDA(cudaFuncSetAttribute(hash_spa_kernel<0,1,0,0,0,5449>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)maxsm));
-        CHECK_CUDA(cudaFuncSetAttribute(hash_spa_kernel<0,1,0,0,0,16253>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)maxsm));
-        CHECK_CUDA(cudaFuncSetAttribute(hash_spa_kernel<0,1,1,0,0,5449>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)maxsm));
-        CHECK_CUDA(cudaFuncSetAttribute(hash_spa_kernel<0,1,1,0,0,16253>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)maxsm));
     }
     // 2b-priv: warp 私有 SPA 门控(HASH_PRIV=1,HASH_PRIV_W 默认 8);仅 SMEM 可容纳的桶走 priv
     static int g_priv = -1, g_privW = PRIV_W_MAX;
@@ -7611,7 +7581,10 @@ static void hash_product(
     //      此时行 i 的写区间 [4A(i), 4A(i+1)) 恒低于任何 j>i 行的读区间 [8E(j),…) ✓(含 retry 行
     //      从 rk2 的写)。违例(retry 欠估累计 > 正常行富余)→ 回退旧路径。whale 阵省 C×12GB 级峰值。
     bool in_place = false;
-    {
+    static int g_fix2 = -1;   // 刀 A F-1(2026-11-30):余量检查的结果只在 FIX2=1 时用;默认 0 时整段跳过(零行为变化:此前 min_marg 算了也白算)
+    if (g_fix2 < 0) { const char *e = getenv("FIX2"); g_fix2 = (e && *e) ? atoi(e) : 0; }
+    long long min_marg = -1;
+    if (g_fix2) {
         long long *d_eoff = decltype(d_eoff)(dev_alloc((A_rows + 1) * sizeof(long long)));
         CHECK_CUDA(cudaMemset(d_eoff, 0, sizeof(long long)));
         thrust::inclusive_scan(thrust::make_transform_iterator(thrust::device_ptr<int>(d_est), ToLL()),
@@ -7625,13 +7598,11 @@ static void hash_product(
         CHECK_CUDA(cudaMemcpy(&min_marg, mmin.get(), sizeof(long long), cudaMemcpyDeviceToHost));
         // ⚠ 2026-08-27 rajat16 实测 294411 行内乱序(原 0)= 某紧凑路径交叉写读(疑 csort 多趟/
         //   gapped 区间重读)。默认关闭,守卫+代码保留,FIX2=1 可开(普通阵 margin 普遍 ≥0)
-        static int g_fix2 = -1;
-        if (g_fix2 < 0) { const char *e = getenv("FIX2"); g_fix2 = (e && *e) ? atoi(e) : 0; }
+        dev_free(d_eoff); dev_free(d_marg);
+    }
         in_place = (min_marg >= 0) && g_fix2 && ((long long)C_nnz_result > INPLACE_MIN_CNNZ)
                    && (dense_nr == 0) && (h_d3_n == 0) && !g_d5h_on && (k7_nr == 0);   // 方案5/D5H/K7 互斥:direct 写终态与 tmp 前缀紧缩重叠,且 est 已置 0 致 margin 失义
-        dev_free(d_eoff); dev_free(d_marg);
         dbg("[%s] compact in_place=%d (min_margin=%lld)\n", tag, (int)in_place, min_marg);
-    }
     void *dC = nullptr;
     int   *dC_ci; double *d_val_ip;
     if (in_place) {
@@ -8073,7 +8044,9 @@ static void hash_product(
                 launch_copy_warp(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, d_row_ovf);
                 CHECK_CUDA(cudaGetLastError());   // TEMP:定位
             } else if (bi == BIN_BATCH_S || (bi >= BIN_ESC8 && bi <= BIN_ESC128)) {
-                if (flat_on) continue;   // COMPACT_FLAT 已覆盖
+                // COMPACT_FLAT 已覆盖——但 25 号桶(BIN_ESC128)除外:条目级拷贝核与数条目核的名单只到 24(K:4032/4059),
+                // 跳过它就没人拷(与 11-30 修复的 bin2-6 漏拷同模式;ESC128 默认关,默认行为不变)。刀 A 2026-11-30
+                if (flat_on && bi != BIN_ESC128) continue;
                 // BATCH_S 行 est≤32(distinct ≤ 32 上界):串行 ≤32 次 = 0 闲 lane,CTA 3M→94K
                 if (g_compact_t)
                     hash_compact_copy_thread_kernel<<<(n + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(rows_ptr, n, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, d_row_ovf);
