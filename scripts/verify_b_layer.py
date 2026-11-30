@@ -18,7 +18,7 @@ def dump_one(m, p, binary, gpu):
     os.makedirs(f'{WORK}/results/matrices/{m}', exist_ok=True)
     env = dict(os.environ, **RUNENV, CUDA_VISIBLE_DEVICES=str(gpu))
     src0 = f'{WORK}/results/matrices/{m}/self_product_adaptive.mtx'
-    chk = ''
+    chk = ''; r = None
     if os.path.exists(src0) and os.path.getsize(src0) > 100:
         pass
     else:
@@ -27,8 +27,11 @@ def dump_one(m, p, binary, gpu):
       cm = re.search(r'\[check-sorted\] \S+ violations=(\d+) (PASS|FAIL)', r.stderr)
       chk = f'v={cm.group(1)},{cm.group(2)}' if cm else 'NOCHK'
     src = src0
-    if not os.path.exists(src) or os.path.getsize(src) < 100: return None, 'NODUMP:' + r.stderr[-150:].replace('\n', ' ')
-    mm = re.search(r'Result C:.*?nnz = (\d+)', r.stderr); printed = int(mm.group(1)) if mm else -1
+    if not os.path.exists(src) or os.path.getsize(src) < 100: return None, 'NODUMP:' + (r.stderr[-150:].replace('\n', ' ') if r is not None else 'reuse 无日志')
+    if r is not None:
+        mm = re.search(r'Result C:.*?nnz = (\d+)', r.stderr); printed = int(mm.group(1)) if mm else -1
+    else:
+        printed = -1
     if chk:   # 有 [check-sorted](非 merge3):convert 转 csr(秒级),L2 依据 = 设备侧
         csr = f'{WORK}/{m}.csr'
         try: subprocess.run([f'{OC}/convert', src, csr], check=True, capture_output=True, timeout=3600)
