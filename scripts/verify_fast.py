@@ -76,6 +76,10 @@ def main():
     same_row = np.empty(nnz, bool); same_row[0] = False; same_row[1:] = rows[1:] == rows[:-1]
     asc = np.empty(nnz, bool); asc[0] = True; asc[1:] = ~same_row[1:] | (cols[1:] >= cols[:-1])   # 官方口径:文件序 == 自身排序(允许相等)
     L2_bad = len(np.unique(rows[~asc]))   # 官方口径:文件序 == 自身排序(允许相等)
+    # 重复键检查(官方按列表比会抓到,集合差抓不到):同一行内 (col) 重复 → FAIL
+    dup_mask = same_row[1:] & (cols[1:] == cols[:-1])
+    dup_rows = np.unique(rows[np.r_[False, dup_mask]])
+    DUP_bad = len(dup_rows)
     # L1(与官方 verify_sorted_truth 逐字同口径):行内列集合比对;不等时按 eps = 1e-12×(行内 dump 最大值 + 行内真值最大值 + 1e-300)
     # 剔除两侧 |v| ≤ eps 的条目再比"显著集合",相等 → benign(相消显式零 / 极小残差),否则 L1 错行。
     def keys(rr, cc): return (rr.astype(np.int64) << 32) | cc.astype(np.int64)
@@ -119,12 +123,14 @@ def main():
             at_pos = np.minimum(np.searchsorted(atk, kd_s[in_truth]), atk.size - 1)
             nerr = np.abs(gv - tv) / np.maximum(AT.data[at_pos], 1e-300)
             nerr_max = float(nerr.max())
-    verdict = 'PASS' if (L1_bad == 0 and L2_bad == 0 and L3_bad == 0) else ('PASS(nerr)' if (L1_bad == 0 and L2_bad == 0 and L3_bad > 0 and nerr_max <= 1e-10) else 'FAIL')
+    nnz_ok = (nnz - T.nnz) == benign   # nnz 对账:dump 独有条目必须全部解释为显式零(官方 docstring 的"nnz 相同为硬条件"落码)
+    verdict = 'PASS' if (L1_bad == 0 and L2_bad == 0 and L3_bad == 0 and DUP_bad == 0 and nnz_ok) else ('PASS(nerr)' if (L1_bad == 0 and L2_bad == 0 and L3_bad > 0 and DUP_bad == 0 and nnz_ok and nerr_max <= 1e-10) else 'FAIL')
     print(f'== {c_path}')
     print(f'nnz: truth={T.nnz} dump={nnz}' + (f'  (显式零 benign {benign})' if benign else ''))
     print(f'L1 集合错行: {L1_bad}   (零抵消软判 benign: {benign})')
     print(f'L2 乱序行:   {L2_bad}')
     print(f'L3 数值错行: {L3_bad}   全局最大相对误差: {max_rel:.3e}   NERR_MAX: {nerr_max:.3e}')
+    print(f'重复键行: {DUP_bad}   nnz 对账: dump={nnz} truth={T.nnz} benign={benign} {"OK" if nnz_ok else "MISMATCH"}')
     print(f'判定: {verdict}   [{time.time()-t0:.0f}s, 解析 {t1-t0:.0f}s]')
     sys.exit(0 if verdict.startswith('PASS') else 1)
 
