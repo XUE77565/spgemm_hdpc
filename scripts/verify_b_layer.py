@@ -28,21 +28,33 @@ def dump_one(m, p, binary, gpu):
       chk = f'v={cm.group(1)},{cm.group(2)}' if cm else 'NOCHK'
     src = src0
     if not os.path.exists(src) or os.path.getsize(src) < 100: return None, 'NODUMP:' + r.stderr[-150:].replace('\n', ' ')
-    csr = f'{WORK}/{m}.csr'
-    try: subprocess.run([f'{OC}/convert', src, csr], check=True, capture_output=True, timeout=3600)
-    except Exception as e: os.remove(src); return None, f'CONVERT:{type(e).__name__}'
-    os.remove(src); shutil.rmtree(f'{WORK}/results/matrices/{m}', ignore_errors=True)
-    return csr, chk
-def verify_one(m, p, csr, chk=''):
+    mm = re.search(r'Result C:.*?nnz = (\d+)', r.stderr); printed = int(mm.group(1)) if mm else -1
+    if chk:   # 有 [check-sorted](非 merge3):convert 转 csr(秒级),L2 依据 = 设备侧
+        csr = f'{WORK}/{m}.csr'
+        try: subprocess.run([f'{OC}/convert', src, csr], check=True, capture_output=True, timeout=3600)
+        except Exception as e: os.remove(src); return None, f'CONVERT:{type(e).__name__}'
+        os.remove(src); shutil.rmtree(f'{WORK}/results/matrices/{m}', ignore_errors=True)
+        return csr, chk, printed
+    else:     # 无 [check-sorted](merge3/溢出回退,qa-022 裁决 1):保留 .mtx,直读文件序补 L2
+        keep = f'{WORK}/{m}_ordered.mtx'
+        shutil.move(src, keep); shutil.rmtree(f'{WORK}/results/matrices/{m}', ignore_errors=True)
+        return keep, chk, printed
+def verify_one(m, p, path, chk='', printed=-1):
     try:
-        r = subprocess.run(['python3', f'{WT}/scripts/verify_fast.py', p, csr], capture_output=True, text=True, timeout=14400, env=dict(os.environ, PYTHONWARNINGS='ignore'))
+        argv = ['python3', f'{WT}/scripts/verify_fast.py', p, path] + ([str(printed)] if printed > 0 else []) + (['--chunk-mb=1024'] if path.endswith('.mtx') else [])
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=14400, env=dict(os.environ, PYTHONWARNINGS='ignore'))
         o = r.stdout + r.stderr
         g = lambda pat: (re.search(pat, o).group(1) if re.search(pat, o) else '')
         L1 = g(r'L1 集合错行:\s*(\d+)'); L2 = g(r'L2 乱序行:\s*(\d+)'); L3 = g(r'L3 数值错行:\s*(\d+)'); mr = g(r'全局最大相对误差:\s*([\d.e+-]+)'); ne = g(r'NERR_MAX:\s*([\d.e+-]+)')
         verdict = 'PASS' if '判定: PASS' in o and '(nerr)' not in o else ('PASS(nerr)' if '判定: PASS(nerr)' in o else ('FAIL' if '判定: FAIL' in o else 'ERROR'))
-        return dict(mat=m, L1=L1, L2=L2, L3=L3, max_rel=mr, nerr=ne, chk=chk, verdict=verdict, note='' if verdict != 'ERROR' else o[-200:].replace('\n', ' '))
+        if not chk and verdict.startswith('PASS') and L2 == '0':
+            note2 = 'L2=直读转储(裁决1)'
+        elif not chk:
+            verdict = verdict if verdict == 'ERROR' else ('PASS(直读L2)' if L2 == '0' else verdict); note2 = 'L2=直读转储(裁决1)'
+        else: note2 = ''
+        return dict(mat=m, L1=L1, L2=L2, L3=L3, max_rel=mr, nerr=ne, chk=chk, verdict=verdict, note=(note2 + ' ') if note2 else '' + ('' if verdict != 'ERROR' else o[-200:].replace('\n', ' ')))
     finally:
-        try: os.remove(csr)
+        try: os.remove(path)
         except OSError: pass
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--bin', default='/tmp/mainwt/spgemm_chk'); ap.add_argument('--gpu', default='1'); ap.add_argument('--limit', type=int, default=0); ap.add_argument('--only', default='')
@@ -64,7 +76,7 @@ def main():
         while True:
             item = jobs.get()
             if item is None: jobs.task_done(); return
-            results.put(verify_one(*item[:3], chk=item[3])); jobs.task_done()
+            results.put(verify_one(*item)); jobs.task_done()
     threading.Thread(target=worker, daemon=True).start()
     with open(OUT, 'w', newline='') as f:
         w = csv.DictWriter(f, fieldnames=['mat', 'nnz', 'L1', 'L2', 'L3', 'max_rel', 'nerr', 'chk', 'verdict', 'note']); w.writeheader()
@@ -77,12 +89,13 @@ def main():
                 print(f"[{row['mat']}] {row['verdict']} L1={row['L1']} L2={row['L2']} L3={row['L3']} max_rel={row['max_rel']} nerr={row['nerr']} ({time.time()-t0:.0f}s)", flush=True); results.task_done()
         for m in todo:
             p = find_mtx(m); i += 1
-            csr, err = dump_one(m, p, a.bin, a.gpu)
-            if not csr:
-                row = dict(mat=m, nnz=nnz[m], L1='', L2='', L3='', max_rel='', nerr='', chk=err if err.startswith('v=') else '', verdict='DUMPFAIL', note=err[:150]); res.append(row); w.writerow(row); f.flush()
-                print(f'[{i}/{len(todo)}] {m}: DUMPFAIL {err[:80]}', flush=True); continue
+            got = dump_one(m, p, a.bin, a.gpu)
+            if len(got) == 2:
+                row = dict(mat=m, nnz=nnz[m], L1='', L2='', L3='', max_rel='', nerr='', chk='', verdict='DUMPFAIL', note=got[1][:150]); res.append(row); w.writerow(row); f.flush()
+                print(f'[{i}/{len(todo)}] {m}: DUMPFAIL {got[1][:80]}', flush=True); continue
+            path, chk, printed = got
             while True:
-                try: jobs.put((m, p, csr, err)); break
+                try: jobs.put((m, p, path, chk, printed)); break
                 except queue.Full: collect(block=True)
             collect(block=False)
         jobs.put(None); jobs.join()

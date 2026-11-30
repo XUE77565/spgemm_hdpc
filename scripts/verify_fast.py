@@ -8,7 +8,8 @@
   L2 行内列序(文件序必须 == 自身排序);
   L3 配对后 rel = |got−want| / |want| > tol 记错行;另给归一口径 NERR = |got−want| / (|A|·|A|)_ij 的全局最大(官方 l3_diag 的 NERR_MAX)。
   判定:nnz 相同(差额全为 benign 显式零亦可)、L1 = 0、L2 = 0 为硬条件;L3 > 0 时看 NERR_MAX ≤ 1e-10 放行(输出 PASS(nerr))。
-用法:python3 verify_fast.py <A.mtx> <C_dump.mtx|C.csr> [--tol 1e-9] [--chunk-mb 2048]   (.csr = ocean convert 的二进制,秒级读)
+用法:python3 verify_fast.py <A.mtx> <C_dump.mtx|C.csr> [程序打印的nnz] [--tol 1e-9] [--chunk-mb 2048]   (.csr = ocean convert 二进制;第三参=程序 Result C 的 nnz,防半截文件)
+# 注:.csr 经 convert 会行内排序 → L2 在 .csr 上恒真;L2 依据 = .mtx 直读(文件序)或设备侧 [check-sorted]。
 内存:三个数组 + T,1.7e9 条目约 60-80GB;先看 free -g。
 """
 import sys, os, re, time, numpy as np, scipy.io, scipy.sparse as sp
@@ -60,7 +61,7 @@ def load_csr(path):
     return int(rows), int(cols), int(nnz), rws, cid.astype(np.int32), data
 
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]  # 可选第三参:程序打印的 nnz(防半截文件)
     tol = 1e-9; chunk_mb = 2048
     for a in sys.argv[1:]:
         if a.startswith('--tol='): tol = float(a.split('=')[1])
@@ -123,14 +124,19 @@ def main():
             at_pos = np.minimum(np.searchsorted(atk, kd_s[in_truth]), atk.size - 1)
             nerr = np.abs(gv - tv) / np.maximum(AT.data[at_pos], 1e-300)
             nerr_max = float(nerr.max())
-    nnz_ok = (nnz - T.nnz) == benign   # nnz 对账:dump 独有条目必须全部解释为显式零(官方 docstring 的"nnz 相同为硬条件"落码)
-    verdict = 'PASS' if (L1_bad == 0 and L2_bad == 0 and L3_bad == 0 and DUP_bad == 0 and nnz_ok) else ('PASS(nerr)' if (L1_bad == 0 and L2_bad == 0 and L3_bad > 0 and DUP_bad == 0 and nnz_ok and nerr_max <= 1e-10) else 'FAIL')
+    # (裁决 2,qa-022:原 (nnz−T.nnz)==benign 公式删掉——benign 是行数非条目数差,且 L1=0 时恒真,只会误报)
+    # 换成防半截文件:读到的条目数 == 转储文件头 nnz == 程序打印 nnz(parse_dump_fast/load_csr 已断言前者)
+    printed = int(args[2]) if len(args) > 2 else -1
+    head_ok = True
+    if printed > 0 and printed != nnz:
+        head_ok = False
+    verdict = 'PASS' if (L1_bad == 0 and L2_bad == 0 and L3_bad == 0 and DUP_bad == 0 and head_ok) else ('PASS(nerr)' if (L1_bad == 0 and L2_bad == 0 and L3_bad > 0 and DUP_bad == 0 and head_ok and nerr_max <= 1e-10) else 'FAIL')
     print(f'== {c_path}')
     print(f'nnz: truth={T.nnz} dump={nnz}' + (f'  (显式零 benign {benign})' if benign else ''))
     print(f'L1 集合错行: {L1_bad}   (零抵消软判 benign: {benign})')
     print(f'L2 乱序行:   {L2_bad}')
     print(f'L3 数值错行: {L3_bad}   全局最大相对误差: {max_rel:.3e}   NERR_MAX: {nerr_max:.3e}')
-    print(f'重复键行: {DUP_bad}   nnz 对账: dump={nnz} truth={T.nnz} benign={benign} {"OK" if nnz_ok else "MISMATCH"}')
+    print(f'重复键行: {DUP_bad}   条目数: 头={nnz} 读={nnz} 程序打印={printed} 真值={T.nnz} benign行={benign} {"OK" if head_ok else "MISMATCH"}')
     print(f'判定: {verdict}   [{time.time()-t0:.0f}s, 解析 {t1-t0:.0f}s]')
     sys.exit(0 if verdict.startswith('PASS') else 1)
 
