@@ -6851,9 +6851,15 @@ static void hash_product(
             // 窗数∝n 决定开销(exdata n=6001→6窗赢 8×;case9 n=14454→15窗输 72%)。
             // n≤8192(8 窗)为甜点位:smem 已够小(13×8192=107KB→2块/SM 原路径),
             // 切到窄窗(13×1024=13KB→16块/SM)的占用跳跃最大而窗开销尚低。
-            // 修法 (b)(2026-11-30,qa-022 §4):长行阵(maxrow > smap_cap)退回单窗直接寻址——窄窗+128 槽游标对 a_len>128 的行
-            // 每窗每元素二分,是短行密阵的结构;长行走宽窗一遍过(ocean AccumulatorDense 同形态)。maxrow_dense 此前算了没用。
-            int t6_multi = (A_cols * 13 > 48 * 1024) && (A_cols <= 8192) && (maxrow_dense <= 128);
+            // 修法 (b)(qa-022 §4,外部模型同意):长行阵退回单窗直接寻址——当初让长行进多窗的唯一依据是
+            // 少算出来的 8 倍(2aaf1d6),此为撤回路由决定,非择快;窄窗+128 槽游标对 a_len>128 的行每窗每元素二分,
+            // 是短行密阵的结构;长行走宽窗一遍过(ocean AccumulatorDense 同形态)。
+            // DENSE_T6 开关(qa-022 答,合入条件):不设 = 默认规则(列数窗 ∧ maxrow≤128);0 = 一律单窗;
+            // 2 = 只看列数不看最长行(走回修法 (a) 的二分分支,保其可测性——否则 (b) 后二分分支生产不可达)。
+            static int g_t6 = -2;
+            if (g_t6 == -2) { const char *e = getenv("DENSE_T6"); g_t6 = (e && *e) ? atoi(e) : -1; }
+            const bool t6_longrow_ok = (g_t6 == -1) ? (maxrow_dense <= 128) : (g_t6 >= 2);
+            int t6_multi = (A_cols * 13 > 48 * 1024) && (A_cols <= 8192) && (g_t6 == 0 ? false : t6_longrow_ok);
             size_t dsm = t6_multi
                 ? (size_t)smap_cap * 4 + (size_t)1024 * 13
                 : ((size_t)A_cols * 9 + 3) / 4 * 4 + (size_t)A_cols * sizeof(int);
