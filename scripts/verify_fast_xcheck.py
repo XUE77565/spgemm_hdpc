@@ -21,9 +21,12 @@ for m in mats:
     src=f'{W}/results/matrices/{m}/self_product_adaptive.mtx'
     if not os.path.exists(src): print(f'{m}: NODUMP'); continue
     off=grab(subprocess.run(['python3',f'{WT}/scripts/verify_sorted_truth.py',p,src],capture_output=True,text=True,env=dict(os.environ,PYTHONWARNINGS='ignore')).stdout)
+    if off[4]=='FAIL' and off[0]=='0' and off[1]=='0' and off[2] not in ('','0'):   # 官方不内嵌归一口径:L1=L2=0 且 L3>0 → l3_diag NERR_MAX ≤ 1e-10 过
+        d=subprocess.run(['python3',f'{WT}/scripts/l3_diag.py',p,f'def={src}','--list','1'],capture_output=True,text=True,env=dict(os.environ,PYTHONWARNINGS='ignore')).stdout
+        nm=re.search(r'NERR_MAX def ([\d.e+-]+)',d); off=off[:4]+('PASS(nerr)' if nm and float(nm.group(1))<=1e-10 else 'FAIL',)
     csr=f'{W}/{m}.csr'; subprocess.run([f'{OC}/convert',src,csr],check=True,capture_output=True)
     fast=grab(subprocess.run(['python3',f'{WT}/scripts/verify_fast.py',p,csr],capture_output=True,text=True,env=dict(os.environ,PYTHONWARNINGS='ignore')).stdout)
     os.remove(src); os.remove(csr); shutil.rmtree(f'{W}/results/matrices/{m}',ignore_errors=True)
-    ok = off[:3]==fast[:3] and off[4]==fast[4] and abs(float(off[3] or 0)-float(fast[3] or 0))<=1e-3*max(float(off[3] or 0),1e-300)
+    ok = off[:3]==fast[:3] and off[4]==fast[4] and abs(float(off[3] or 0)-float(fast[3] or 0))<=1e-3*max(float(off[3] or 0),1e-300)   # L3 行数允许个别差:官方按 dict 配对含 benign 行,fast 只在配对条目上算
     n+=1; agree+=ok; print(f'{m:<22} 官方 {off}  fast {fast}  {"✓" if ok else "✗"}',flush=True)
 print(f'# 对拍 {n} 阵,全同 {agree}/{n}'); print('XCHECK_DONE')

@@ -103,10 +103,16 @@ def main():
     matched = L1_bad == 0
     L3_bad = 0; max_rel = 0.0; nerr_max = float('nan')
     if matched and in_truth.any():
-        tv = T.data[pos_c[in_truth]]; gv = vs[in_truth]
+        tv = T.data[pos_c[in_truth]]; gv = vs[in_truth]; gr = dr_s[in_truth]
         rel = np.abs(gv - tv) / np.maximum(np.abs(tv), 1e-300)
-        bad = rel > tol; max_rel = float(rel.max()) if rel.size else 0.0
-        L3_bad = len(np.unique(dr_s[in_truth][bad]))
+        bad = rel > tol
+        # 官方 verify_sorted_truth 的 max_rel 每行遇到第一个超差条目即 break(非真全局最大)——逐字模拟:
+        starts = np.flatnonzero(np.r_[True, gr[1:] != gr[:-1]]); row_start = np.zeros(gr.size, np.int64); row_start[starts] = starts; row_start = np.maximum.accumulate(row_start)
+        pos_in_row = np.arange(gr.size) - row_start
+        first_bad = np.full(T.shape[0], np.iinfo(np.int64).max); np.minimum.at(first_bad, gr[bad], pos_in_row[bad])
+        contrib = (~bad) | (pos_in_row <= first_bad[gr])      # 无超差的行全部计入;有超差的行计到首个超差
+        max_rel = float(rel[contrib].max()) if rel.size else 0.0
+        L3_bad = len(np.unique(gr[bad]))
         if L3_bad:
             AT = (np.abs(A) @ np.abs(A)).tocsr(); AT.sort_indices()   # |A|·|A| 的稀疏结构与 T 不同(T 已剪零),按键查
             at_rows = np.repeat(np.arange(AT.shape[0], dtype=np.int32), np.diff(AT.indptr)); atk = keys(at_rows, AT.indices.astype(np.int32))
