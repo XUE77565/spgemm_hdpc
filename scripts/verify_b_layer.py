@@ -9,7 +9,7 @@ faulthandler.register(signal.SIGUSR1)   # kill -USR1 <pid> 打印所有线程栈
 REPO = os.path.expanduser('~/spgemm-challenge'); WT = '/tmp/mainwt'; OC = f'{REPO}/ocean'
 SHADOW = os.path.expanduser('~/exp-runs/prof_p1/p1/shadow.csv')
 OUT = f'{WT}/compare/batch437/truth_B_layer.csv'; WORK = os.path.expanduser('~/truth_B')
-RUNENV = dict(USE_MEMPOOL='1', MP_HOST_MB='8192', D6EXP='0', METHOD='adaptive', WARMUP_N='0')
+RUNENV = dict(USE_MEMPOOL='1', MP_HOST_MB='8192', D6EXP='0', METHOD='adaptive', WARMUP_N='0', HH_CHECK_SORTED='1')   # qa-022 §B3:转储时设备侧行内序检查
 def find_mtx(m):
     for sub in ('ocean/square', 'first100'):
         p = f'{REPO}/data/{sub}/{m}.mtx'
@@ -18,30 +18,34 @@ def dump_one(m, p, binary, gpu):
     os.makedirs(f'{WORK}/results/matrices/{m}', exist_ok=True)
     env = dict(os.environ, **RUNENV, CUDA_VISIBLE_DEVICES=str(gpu))
     src0 = f'{WORK}/results/matrices/{m}/self_product_adaptive.mtx'
-    if os.path.exists(src0) and os.path.getsize(src0) > 100: pass
+    chk = ''
+    if os.path.exists(src0) and os.path.getsize(src0) > 100:
+        pass
     else:
       try: r = subprocess.run([binary, p], capture_output=True, text=True, env=env, cwd=WORK, timeout=3600)
       except subprocess.TimeoutExpired: return None, 'TIMEOUT'
+      cm = re.search(r'\[check-sorted\] \S+ violations=(\d+) (PASS|FAIL)', r.stderr)
+      chk = f'v={cm.group(1)},{cm.group(2)}' if cm else 'NOCHK'
     src = src0
     if not os.path.exists(src) or os.path.getsize(src) < 100: return None, 'NODUMP:' + r.stderr[-150:].replace('\n', ' ')
     csr = f'{WORK}/{m}.csr'
     try: subprocess.run([f'{OC}/convert', src, csr], check=True, capture_output=True, timeout=3600)
     except Exception as e: os.remove(src); return None, f'CONVERT:{type(e).__name__}'
     os.remove(src); shutil.rmtree(f'{WORK}/results/matrices/{m}', ignore_errors=True)
-    return csr, ''
-def verify_one(m, p, csr):
+    return csr, chk
+def verify_one(m, p, csr, chk=''):
     try:
         r = subprocess.run(['python3', f'{WT}/scripts/verify_fast.py', p, csr], capture_output=True, text=True, timeout=14400, env=dict(os.environ, PYTHONWARNINGS='ignore'))
         o = r.stdout + r.stderr
         g = lambda pat: (re.search(pat, o).group(1) if re.search(pat, o) else '')
         L1 = g(r'L1 集合错行:\s*(\d+)'); L2 = g(r'L2 乱序行:\s*(\d+)'); L3 = g(r'L3 数值错行:\s*(\d+)'); mr = g(r'全局最大相对误差:\s*([\d.e+-]+)'); ne = g(r'NERR_MAX:\s*([\d.e+-]+)')
         verdict = 'PASS' if '判定: PASS' in o and '(nerr)' not in o else ('PASS(nerr)' if '判定: PASS(nerr)' in o else ('FAIL' if '判定: FAIL' in o else 'ERROR'))
-        return dict(mat=m, L1=L1, L2=L2, L3=L3, max_rel=mr, nerr=ne, verdict=verdict, note='' if verdict != 'ERROR' else o[-200:].replace('\n', ' '))
+        return dict(mat=m, L1=L1, L2=L2, L3=L3, max_rel=mr, nerr=ne, chk=chk, verdict=verdict, note='' if verdict != 'ERROR' else o[-200:].replace('\n', ' '))
     finally:
         try: os.remove(csr)
         except OSError: pass
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('--bin', default='/tmp/mainwt/spgemm_fxw'); ap.add_argument('--gpu', default='1'); ap.add_argument('--limit', type=int, default=0); ap.add_argument('--only', default='')
+    ap = argparse.ArgumentParser(); ap.add_argument('--bin', default='/tmp/mainwt/spgemm_chk'); ap.add_argument('--gpu', default='1'); ap.add_argument('--limit', type=int, default=0); ap.add_argument('--only', default='')
     a = ap.parse_args(); os.makedirs(WORK, exist_ok=True)
     nnz = {}
     for r in csv.DictReader(open(SHADOW)):
@@ -60,10 +64,10 @@ def main():
         while True:
             item = jobs.get()
             if item is None: jobs.task_done(); return
-            results.put(verify_one(*item)); jobs.task_done()
+            results.put(verify_one(*item[:3], chk=item[3])); jobs.task_done()
     threading.Thread(target=worker, daemon=True).start()
     with open(OUT, 'w', newline='') as f:
-        w = csv.DictWriter(f, fieldnames=['mat', 'nnz', 'L1', 'L2', 'L3', 'max_rel', 'nerr', 'verdict', 'note']); w.writeheader()
+        w = csv.DictWriter(f, fieldnames=['mat', 'nnz', 'L1', 'L2', 'L3', 'max_rel', 'nerr', 'chk', 'verdict', 'note']); w.writeheader()
         for r in res: w.writerow(r)
         def collect(block):
             while True:
@@ -75,7 +79,7 @@ def main():
             p = find_mtx(m); i += 1
             csr, err = dump_one(m, p, a.bin, a.gpu)
             if not csr:
-                row = dict(mat=m, nnz=nnz[m], L1='', L2='', L3='', max_rel='', nerr='', verdict='DUMPFAIL', note=err[:150]); res.append(row); w.writerow(row); f.flush()
+                row = dict(mat=m, nnz=nnz[m], L1='', L2='', L3='', max_rel='', nerr='', chk=err if err.startswith('v=') else '', verdict='DUMPFAIL', note=err[:150]); res.append(row); w.writerow(row); f.flush()
                 print(f'[{i}/{len(todo)}] {m}: DUMPFAIL {err[:80]}', flush=True); continue
             while True:
                 try: jobs.put((m, p, csr, err)); break
