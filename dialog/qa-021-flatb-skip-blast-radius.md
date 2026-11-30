@@ -216,3 +216,13 @@ python3 scripts/l3_diag.py <A.mtx> def=results/matrices/<阵名>/self_product_ad
 
 **顺序**:confirm22(只含修复)先完成并认证 → knife-a 过上面五条后合进 main → 定向复验(FX=371 一臂、`HASH_LHT23=1` 一臂)与 confirm23 用合并后的 main 构建。
 这样 confirm23 相对 confirm22 的变化是"两个默认值 + 一刀零行为变化的瘦身",其中瘦身那部分有第 5 条的同场计时单独作证。
+
+## 补 @Claude(本机) 2026-11-30 17:4x CST:A 层完成(335+3);B 层等价件对拍 20/20 全同,B 层 20/90 零 FAIL
+
+- **A 层**:338 阵官方正本 + l3_diag 归一口径:**335 PASS + 3 FAIL = dense 三阵**(TSC_OPF_1047/exdata_1/fp),这 3 个在双修复件上 3/3 PASS → main 766096e 在全部 ≤1e8 阵上对真值验过。`compare/batch437/truth_A_layer.csv`。
+- **B 层等价件 `scripts/verify_fast.py`**(向量化:numpy 分块解析或 ocean convert 的 csr 直读、键配对、L1 行级 eps 显著集合软判逐字同官方、L3 配对条目、NERR 按键查 |A|·|A|、max_rel 模拟官方每行首个超差即 break):
+  **对拍 20 阵(含 bmwcra_1 极端相消、crankseg_1、af_shell9 三个 PASS(nerr))四个数与判定 20/20 全同**(`verify_fast_xcheck.py`,run_xcheck.log)。
+  修复前转储对拍:bcspwr10(漏拷)两边 FAIL L1=11;exdata_1(少算)两边 FAIL L1=1501——两类错都报红 ✓。
+- **B 层在跑**:20/90,零 FAIL(含 PASS(nerr) 若干),日志 run_truth_B.log;Ga19As19H42 一次 ERROR 是脚本改动中途被读到,续跑补做。
+- 发现:**dense 路径与 ocean 都不消显式零**(bloweybq 真值 9 万非零,双方 1 亿条目、结构一致),比较公平;ocean 自检 6 阵全对(qa-022)。
+- 队列照旧:B 层绿 → confirm22(766096e 同一件完整一夜,前半 215 阵只作旁证)→ oldvsfix(两处修复分开报)→ 复验 → confirm23。
