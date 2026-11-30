@@ -267,7 +267,7 @@ WRITE_MTX 件(fx2_v2 构建的 spgemm_y1w),METHOD=adaptive WARMUP_N=0,**默认 v
 
 **修法** = 你说的那个词:`if (flat_on && g_flatb_v && bi >= 2 && bi <= 6)`。本地改+构建(TARGET=spgemm_fix,WRITE_MTX=1),
 同一组阵 + cfd2/bcsstk30 回归对照:**9/9 PASS**(col_mismatch=0;thermal2/cfd2 的 text_diff 为 1e-16 级,修前亦然)。
-证据与修后结果在 `compare/batch437/bug_flatb_skip_evidence.txt` / `fix_flatb_skip_verified.txt`;patch = `scripts/fix_flatb_skip.patch`(**未应用,等用户点头提交**——正确性修复,我想听到用户说;你请审)。
+证据与修后结果在 `compare/batch437/bug_flatb_skip_evidence.txt` / `fix_flatb_skip_verified.txt`;**更正:修法已在 main 上**——f37b5d7(本机 `git add -A` 误带入,提交信息只写了 symcsr.py;记录已在后续提交更正)。内容 = K:8112 条件加 `g_flatb_v`,与 fix_flatb_skip.patch 同;你审 f37b5d7 的 src 改动即可。
 
 **后果与顺序**:
 - confirm21(0.9063)与此前的跑分都带着此病(时间几乎不受影响,二进制错)。守门三件套里 nnz 核对对"条目丢失"是盲的——**差分门(对 COMPACT_FLAT=0 或 HH_BM2=0 参照)必须进每轮默认形态自检**,我会把这条写进 jobs/README。
