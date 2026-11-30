@@ -3151,7 +3151,8 @@ static SP_HD int tbl_target_rexp(int e, int alpha_pct, double glo, double ghi,
 
 // ── D3②:PVD 学生派发(study/36)────────────────────────────────────────────
 #include "student_dispatch.cuh"   // 学生树(margin0.7 教师蒸馏;再生 scripts/d3_{train_teacher,distill_student}.py)
-#include "ocean_hash_port.cuh"    // 刀E6(study/57 §三十三):ocean hashNumeric 移植替换消融(HASH_OCNK 默认关)
+// (刀 A Z-8 2026-11-30:原 #include "ocean_hash_port.cuh"(刀E6 ocean hashNumeric 移植,188 行)——其 oc_hashKernel/oc_localLoadBalance
+//  在本文件 0 引用、从不实例化,已删;src/routing_table.h 同理从未被 include,已删。)
 
 // maxbl 预计算:行内最长 B 链长(平方阵 B=A;LLB 同源量,学生特征 #19);O(nnz) 一发
 static __global__ void row_maxbl_kernel(const int *A_rp, const int *A_ci, int A_rows, int *maxbl) {
@@ -5414,6 +5415,17 @@ void hash_accum_c61(HashAccumCtx &c, int bi) {
 #endif
 
 // Host
+
+// ── 刀 A(2026-11-30,qa-021 第 6 条):行内列号严格递增结构检查(默认关;HH_CHECK_SORTED=1 开)──
+// 每个条目 i 二分找行,与同行下一条目比 col[i] < col[i+1];违例计数。11-30 漏拷漏洞里被跳过的行是显存残留
+// (`39 1 0` 重复出现),nnz 核对看不出,本检查当场红。每次 confirm 前在全集非计时过一遍。
+static __global__ void hash_check_sorted_kernel(const int *row_ptr, const int *col, int A_rows, long long nnz, int *violations) {
+    long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= nnz - 1) return;
+    int lo = 0, hi = A_rows - 1;               // 找 r 使 row_ptr[r] <= i < row_ptr[r+1]
+    while (lo < hi) { int mid = (lo + hi + 1) >> 1; if ((long long)row_ptr[mid] <= i) lo = mid; else hi = mid - 1; }
+    if ((long long)row_ptr[lo + 1] > i + 1 && col[i] >= col[i + 1]) atomicAdd(violations, 1);
+}
 
 #if HASH_TB != 61   // ===== P1 G2:hash_product 全域(含 compact/diter/retry/公共入口)= TU-90 独占 =====
 static void hash_product(
@@ -8113,6 +8125,18 @@ static void hash_product(
 
     *C_buffer_out = C_buffer;
     *C_rows = A_rows; *C_cols = A_cols; *C_nnz = C_nnz_result;
+    // 刀 A(2026-11-30):行内列号严格递增检查,默认关(HH_CHECK_SORTED=1),不进 hash-prof 计时相位
+    static int g_chk_sorted = -1;
+    if (g_chk_sorted < 0) { const char *e = getenv("HH_CHECK_SORTED"); g_chk_sorted = (e && *e && atoi(e) > 0) ? 1 : 0; }
+    if (g_chk_sorted) {
+        int *d_viol = (int*)dev_alloc(sizeof(int));
+        CHECK_CUDA(cudaMemset(d_viol, 0, sizeof(int)));
+        hash_check_sorted_kernel<<<(int)((C_nnz_result + 255) / 256), 256>>>(dC_rp, dC_ci, A_rows, (long long)C_nnz_result, d_viol);
+        int h_viol = 0;
+        CHECK_CUDA(cudaMemcpy(&h_viol, d_viol, sizeof(int), cudaMemcpyDeviceToHost));
+        dev_free(d_viol);
+        fprintf(stderr, "[check-sorted] %s violations=%d %s\n", tag, h_viol, h_viol ? "FAIL" : "PASS");
+    }
 
     dev_free(dA); dev_free(d_off); dev_free(d_row_nnz);
     dev_free(d_overflow); dev_free(d_tmp_key); dev_free(d_tmp_val);
