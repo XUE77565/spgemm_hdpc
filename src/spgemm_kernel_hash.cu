@@ -7059,82 +7059,12 @@ static void hash_product(
                         total_est, n, d_seg_beg, d_seg_end));
                 }
             } else {
-                static int g_ht_shift = -1;   // HASH_HT_SHIFT(study/54 LF 弹性探针):bins≤6 表松弛位;默认 0=旧行为零变更
-                if (g_ht_shift < 0) { const char *e = getenv("HASH_HT_SHIFT"); g_ht_shift = (e && *e) ? atoi(e) : 0; }
-                int ht = (WARP_SIZE << bi) << ((bi <= 5) ? g_ht_shift : 0);
-                size_t smem_flat = (size_t)ht * (sizeof(int) + sizeof(double));
-                // spec 81 两级排序 hist 预算:3×1024×4B=12KB(仅 512≤ht≤1024 档——kernel 侧分支同界;
-                // bin5 表 12KB+12KB=24KB,256 线程 8 块 ×24KB=192KB < 228KB 不压 occupancy。
-                // ⚠ ht>CSORT_HT 档绝不能加:bin9 表 196KB+12KB=208KB > opt-in(HASH_CAP×12)→ 发射失败)
-                static int g_extract2 = -1;   // B'(09-24 用户授权默认全局开):两级计数排序;HASH_EXTRACT=0 逃生门
-                // (bin 级 dup 条件版试作判负:stat 核在 F2/msc 触发未定位 fault,且条件仅护 msc +0.06ms 绝对值——不值)
-                if (g_extract2 < 0) { const char *e = getenv("HASH_EXTRACT"); g_extract2 = (e && atoi(e) == 0) ? 0 : 1; }
-                if (g_extract2 && ht >= CS2_MIN_HT && ht <= CSORT_HT) smem_flat += 3 * 1024 * sizeof(int);
-                size_t smem_priv = (size_t)PRIV_W * ht * (sizeof(int) + sizeof(double));
-                // spec91 刀E:VG 发射所需 env statics + 块梯(原在下游 else 内,上提共用)
-                static int g_force_logG = -1;   // GFORCE(study/15 诊断):强制 G;0=正常梯
-                if (g_force_logG < 0) { const char *e = getenv("GFORCE"); g_force_logG = (e && *e) ? __builtin_ctz(atoi(e)) : 0; }
-                static int g_uo_x = -1;
-                if (g_uo_x < 0) { const char *e = getenv("HASH_UO_XTRACT"); g_uo_x = (e && *e && atoi(e) > 0) ? 1 : 0; }
-                static int g_rt_nox = -1;
-                if (g_rt_nox < 0) { const char *e = getenv("HASH_RT_NOEXTRACT"); g_rt_nox = (e && *e && atoi(e) > 0) ? 1 : 0; }
-                static int g_wm = -1;
-                if (g_wm < 0) { const char *e = getenv("HASH_WM"); g_wm = (e && *e && atoi(e) > 0) ? 1 : 0; }
-                // docs/44 per-bin block 梯(Ocean BLOCK_SIZES 同哲学)+ v37 修正梯(study/06 §7 F2 对拍):
-                //   默认 = 旧三档 64/256/512 + bi≥8→1024T(修 occupancy 缺陷:ht≥8192 表 ≥96KB ×512T
-                //   只驻 2 CTA = 1024 线程;1024T 恢复满格 2048。F2/电池已证)。
-                //   HASH_BLK_LADDER=legacy 纯旧三档;=6:384,7:768 逐档覆写(32 倍数,免重编)。
-                // (spec91 刀E:梯计算上提——VG 发射同吃 hblk;旧 hkv 固定 256T 是 8月否决的
-                //  病因之一:同 bin SMEM 路径 512/1024T,VG 256T = 行车道少 2-4× → 行延迟 4-5×)
-                static int g_blk_lad[HASH_LADDER_MAX_BIN + 1];
-                static int g_blk_init = -1;
-                if (g_blk_init < 0) {
-                    for (int b = 0; b <= HASH_LADDER_MAX_BIN; b++)
-                        g_blk_lad[b] = (b <= ilog2c(SMALL_SPAN_MAX / WARP_SIZE)) ? HASH_BLOCK_STRUCT / 4
-                                         : (b <= ilog2c(CSORT_HT / WARP_SIZE)) ? HASH_BLOCK_STRUCT : DENSE_BLK;
-                    const char *e = getenv("HASH_BLK_LADDER");
-                    if (e && !strcmp(e, "legacy")) {
-                        // 纯旧梯,不加默认覆写
-                    } else if (e && *e) {
-                        // 用户逐档覆写全权(不再叠加默认)
-                        for (char *s = strdup(e), *tok = strtok(s, ","); tok; tok = strtok(nullptr, ","))
-                        {
-                            int b, t;
-                            if (sscanf(tok, "%d:%d", &b, &t) == 2 && b >= 0 && b <= HASH_LADDER_MAX_BIN &&
-                                t > 0 && t <= 1024 && (t & 31) == 0)
-                                g_blk_lad[b] = t;
-                        }
-                    } else {
-                        for (int b = 8; b <= HASH_LADDER_MAX_BIN; b++) g_blk_lad[b] = 1024;   // 默认(×5 电池已证)
-                    }
-                    g_blk_init = 1;
-                }
-                int hblk = g_blk_lad[bi <= HASH_LADDER_MAX_BIN ? bi : HASH_LADDER_MAX_BIN];
-                static int g_vg45 = -1;   // 刀E2(study/57 §廿六):bin4→VG 空格补测——VAL_GMEM(L2 原生 RED.E.ADD.F64,免 smem CAST.SPIN 模拟税)×128T 窄块 = ocean <7,673> 耦合配置;默认关
-                if (g_vg45 < 0) { const char *e = getenv("HASH_VG45"); g_vg45 = (e && *e) ? atoi(e) : 0; }
-                    // ===== P1 cutover(study/58 附录A.1):本 TU(TU-90/sm90)只留 bi≤3 LHT2 主路;
-                    // bi≥4 及一切托付形态(VG/priv/escape/仪器/runtime)→ TU-61(compute_61)。
-                    // 实例集不相交:本 TU 仅实例化 LHT2 LHT∈{7,8};运行时形态只在 TU-61(免 TB_TAG)。
-                    static int g_lht = -1;
-                    if (g_lht < 0) { const char *e = getenv("HASH_LHT"); g_lht = (e && *e) ? (atoi(e) > 0 ? 1 : 0) : 1; }
-                    static int g_lht23 = -1;   // 刀A(study/57 tick2):bins2-3 常量折叠(sm90 LHT2 本 TU)。
-                    // P1 电池定谳(§五十六):默认必须 1——bins2-3 走 TU-61 运行时形态=病理(F2 acc 16×/c-64 9×);
-                    // =1 时 F2/TSOPF/c-64/bcsstk17 全部追平或超越双参考(刀A 九阵银行数据复现)。HASH_LHT23=0 逃生门(诊断用)。
-                    if (g_lht23 < 0) { const char *e = getenv("HASH_LHT23"); g_lht23 = (e && *e) ? (atoi(e) > 0 ? 1 : 0) : 1; }
-                    static int g_probe2 = -1;
-                    if (g_probe2 < 0) { const char *e = getenv("HASH_PROBE2"); g_probe2 = (e && *e) ? atoi(e) : 0; }
-                    if (false && bi <= 3 && g_lht && g_lht23 && probe_rf_on() && !d_phist && !g_wm) {   // §五十六:TU-90 untagged LHT7/8 = web-Google smem 越界雷(正确性级编译条件),封;bins2-3 全托 TU-61 tagged
-#define SPA_LAUNCH_LHT2(LHT_, P2_) hash_spa_kernel<0,1,0,0,(LHT_),0,(P2_),0><<<n, hblk, smem_flat, cur_s>>>( \
-        dA_rp, dA_ci, dA_val, dB_rp, dB_ci, dB_val, upper_tri, \
-        rows_ptr, n, ht, d_off, \
-        d_tmp_key, d_tmp_val, d_row_nnz, d_overflow, d_ovf_rows, d_ovf_cnt, d_row_ovf, \
-        d_flop, d_maxbl, g_llb, nullptr, nullptr, nullptr, d_rt, nullptr, nullptr, \
-        g_force_logG, g_uo_x, dB16, g_wm, nullptr, g_rt_nox, g_extract2, 0, nullptr)
-                        if (bi == 2) { if (g_probe2) SPA_LAUNCH_LHT2(7, 1); else SPA_LAUNCH_LHT2(7, 0); }
-                        else { if (g_probe2) SPA_LAUNCH_LHT2(8, 1); else SPA_LAUNCH_LHT2(8, 0); }   /* bi==3 */
-#undef SPA_LAUNCH_LHT2
-                        CHECK_CUDA(cudaGetLastError());
-                    } else {
+                    // 刀 A Z-1(2026-11-30):此处原有 ~75 行 TU-90 自己发射 bin2-3 LHT2 实例的准备(HASH_HT_SHIFT/HASH_EXTRACT/GFORCE/
+                    //   HASH_UO_XTRACT/HASH_RT_NOEXTRACT/HASH_WM/HASH_BLK_LADDER/HASH_VG45/HASH_LHT/HASH_LHT23/HASH_PROBE2 的读取、
+                    //   ht/smem_flat/smem_priv/hblk 计算)与 `if (false && …)` 封死的发射宏——TU-90 的 untagged LHT7/8 实例是
+                    //   web-Google smem 越界雷(§五十六),bins2-3 早已全托 TU-61 tagged 实例;这些 static 在本 TU 再无读者
+                    //   (TU-61 在 K:5200-5232 自读同一批 env)。连同 Z-2 少编 <0,1,0,0,7/8,0,…,0> 等实例。
+                    {
                         HashAccumCtx c61 = { dA_rp, dA_ci, dA_val, dB_rp, dB_ci, dB_val, rows_ptr, n,
         d_off, d_tmp_key, d_tmp_val, d_row_nnz, d_overflow, d_ovf_rows, d_ovf_cnt, d_row_ovf,
         d_flop, d_maxbl, d_rt, d_est, d_span_lo, d_span_len, 0, 0, hh_gfall_host, d_fus_unsort, d_phist, dB16, d_gv_bins, cur_s, tag,
