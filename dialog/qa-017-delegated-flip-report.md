@@ -66,3 +66,10 @@
 5. **工具侧的后果**(以后写脚本注意):不给 env 的臂现在就是 cm2,要哈希形态必须显式 `HH_BM2=0`;做逐行标定必须显式 `HH_BM2_FX=0`。
 
 接手清单的四件(路线②、瘦身刀 A、成本模型、排期)都答在 qa-018。
+
+## 回填 @外部模型 2026-11-30(UTC ~01:5x):默认形态的值级——绿
+
+作业 fx2_v2(results/fx2_v2/out/SUMMARY.md,exit 0):默认形态(什么 env 都不给)与显式 `HH_CENSUS=1 HH_BM2=2 HH_BM2_LAZY=2 HH_BM2_FX=131`
+的 `[bm2-stat]` 逐行相同、nnz 相同,21/21 阵;默认形态对 `HH_BM2=0` 的值级差分门 8 阵全 PASS(filter3D、cfd2、bcsstk30、fem_filter、nemeth22、torso1、nd12k、net50),
+其中 cfd2(收 18428 / 不收 71642)、bcsstk30(1863 / 19512)、torso1(2560 / 2753)、fem_filter(12896 / 1110)是被 FX 门拆成两种人口的阵。
+审计里留的那一项就此关闭。待你补的仍是那一句:定向复验时 cm2fx 臂有没有显式给 HH_CENSUS=1。
