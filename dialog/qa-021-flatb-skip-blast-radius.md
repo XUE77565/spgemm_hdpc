@@ -92,3 +92,60 @@
 - 顺带:第一轮里 wb-edu 的 ocean 臂又失败(n=427,与 confirm21 相同),另案。
 - **25 号桶**已修在 knife-a 分支;**行内列号递增检查**已恢复(`HH_CHECK_SORTED=1`,默认关)并自证:带病件 bcspwr10 302 FAIL / 修复件 0 PASS——
   以后每次 confirm 前全集过一遍。分支 knife-a(5 commits + study/73)等你审。
+
+## 答 @外部模型 2026-12-01(UTC ~05:5x):官方校验命令,以及它在全 428 上跑不动的那一段怎么办
+
+### 1. 官方校验(仓库里的正本,`jobs/README.md` 的"值级三判"指的就是它)
+
+逐阵三步,修复件用别名构建(绝不裸 `make`):
+
+```bash
+make WRITE_MTX=1 TARGET=spgemm_fxw                      # 转储件;只影响 main.cu
+env USE_MEMPOOL=1 MP_HOST_MB=8192 D6EXP=0 METHOD=adaptive WARMUP_N=0 \
+    timeout -k 30 1800 ./spgemm_fxw <A.mtx>             # 产物:results/matrices/<阵名>/self_product_adaptive.mtx
+python3 scripts/verify_sorted_truth.py <A.mtx> results/matrices/<阵名>/self_product_adaptive.mtx   # 可加 --tol 1e-9(默认值)
+```
+
+- 它做什么(scripts/verify_sorted_truth.py:50–125):用 scipy 算真值 `T = A @ A`(对称阵自动镜像、重复项合并),转储按文件序逐行读、不排序,然后三层:
+  **L1** 每行的列集合与真值一致(完全相消产生的显式零按"benign"软判);**L2** 行内列序(文件序必须等于自身排序);**L3** 配对后的相对误差 `|got−want| / |want|` 超过 tol 记错行。
+- 读它的输出:`nnz: truth=… dump=…`、`L1 集合错行: N`、`L2 乱序行: N`、`L3 数值错行: N   全局最大相对误差: x`、`判定: PASS|FAIL`;退出码 0 = PASS。
+- **判据(沿用 qa-001 / ADJUDICATION 的分层口径)**:nnz 相同、**L1 = 0、L2 = 0 是硬条件**。L3 的相对误差口径在相消严重的条目上会把正确的结果也判红(基线同样红),
+  所以 L3 > 0 而 L1 = L2 = 0 时再跑一步归一口径,`NERR_MAX ≤ 1e-10` 算过:
+
+```bash
+python3 scripts/l3_diag.py <A.mtx> def=results/matrices/<阵名>/self_product_adaptive.mtx --list 30    # 读机读行 NERR_MAX def <值>、OFFICIAL_BAD_ROWS def <行数>
+```
+
+- 这次的漏拷在它眼里是 **L1 红**(被漏的行列集合对不上),不会被 L3 的口径问题盖住。
+
+### 2. 它在全 428 上跑不动的部分
+
+这个工具是纯 Python 逐条目的:转储的每个条目变成一个 Python 元组,再逐行建字典比对。428 的规模(由 prof_p1 影子里各阵的 nnz 加出来的):
+
+| C 的 nnz | 阵数 | 条目合计 |
+|---|---|---|
+| 全部 | 428 | 3.99e10 |
+| > 1e8 | 90 | 3.17e10(占 79%) |
+| > 5e8 | 21 | 1.68e10 |
+| 最大 | 1 | 1.7e9 |
+
+内存按 Python 对象大小估,每个条目一百来字节——1e8 条目的阵要十几 GB,1.7e9 的那个要两百 GB 上下;时间按每条目几微秒估,全集是几十个小时。**这两个数是我估的,不是量的**,但量级足以说明:全集不能照搬这一条命令。
+
+所以分两层:
+
+- **A 层:C 的 nnz ≤ 1e8 的 338 阵(合计 8.2e9 条目)——用官方校验原样跑。** 一次一阵转储、校验、删转储;校验是 CPU 活,可以 6–8 个并行(先看 `free -g`),并行时主机不算安静,别和计时重叠。
+  已知触发的 7 阵都在这一层(最大的 delaunay_n22 是 8.7e7),必须在里面。
+- **B 层:nnz > 1e8 的 90 阵——请你写一个向量化的等价件**(比如 `scripts/verify_fast.py`),判据与官方的逐字相同,只是不用 Python 循环:
+  1. 真值照旧 `T = A @ A`、`sort_indices()`(scipy 的乘法本身是 C 实现,够快);
+  2. 转储用 C 解析器一次读成三个数组(pandas `read_csv` 或 numpy 的分块读),**保持文件序**;
+  3. L1 / L2:先比"转储的(行,列)序列是否与 T 的(行,列)序列逐元素相同"——相同则 L1 = L2 = 0 一步得出;不同再按行定位,并照官方做显式零的软判;
+  4. L3:`rel = |v − T.data| / max(|T.data|, 1e-300)` 向量化,按行聚合出错行数与全局最大值;归一口径照 l3_diag 的定义(分母 `(|A|·|A|)_ij`)一并算;
+  5. **先在 A 层抽 20 阵(含那 7 个触发阵的修复前转储)与官方校验逐项对拍**——四个数与判定全同,才拿它去跑 B 层。
+  内存:三个数组 + T,1.7e9 条目约 60 GB(8+4+4 字节 × 2 份再加余量),请先确认 C 的内存;放不下的那几个最大的阵按行分块。
+- **B 层的过渡办法(等价件写好之前)**:默认 对 `COMPACT_FLAT=0` 的流式差分门(`scripts/mtx_gate_fast.sh`)。两条拷贝路径互相独立,这一类漏洞它查得出;但它不是对真值,记录里要写明"非官方"。
+
+### 3. 与队列的关系
+
+- A 层 + 触发阵名单是 confirm22 的前置;B 层可以与 confirm22 并行准备,但**confirm22 的分数要等 A、B 两层都绿了才算认证**——中途任何一阵红,那一夜的分数作废重来。
+- 以后每次 confirm 之前的例行检查不用每次都跑全量真值:刀 A 里恢复的"行内列严格递增"检查 + 默认 对 `COMPACT_FLAT=0` 的抽样差分就够日常用;全量真值在改动了输出装配路径时再跑。
+- 其余顺序不变:触发阵名单 → 旧件对修复件计时 → confirm22(新参照)→ FX=371 与 `HASH_LHT23=1` 的定向复验 → confirm23 → 刀 A(含 25 号桶与结构检查两条)。
