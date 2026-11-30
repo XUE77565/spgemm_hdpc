@@ -4798,11 +4798,13 @@ static inline int hh_bm_words_for_bin(int bi)
 // HH bin 的行表划成"合格行靠前 / 其余靠后"(d_sort2,与 d_sort 同布局),合格行交两遍式核,其余行仍由
 // **原样的 hash_heavy 实例**处理(hash_heavy_kernel 源码与基线逐字相同)。划分核顺带出每 bin 的合格行数、
 // Σflop 与合格行 SMEM 需求上界,挂既有 D2H 批回宿主(零新增同步)。
-// 门(全是 env,默认 0=不设):flop×100 ≤ FX×HT、cw×100 ≤ CX×HT(cw=⌈span/32⌉,HT=该 bin 表长)。
+// 门(env;0=不设):flop×100 ≤ FX×HT、cw×100 ≤ CX×HT(cw=⌈span/32⌉,HT=该 bin 表长)。FX 管 bin4–6,FX2 管 bin7–9
+// (不给 FX2 就跟 FX);默认 FX=131、CX=0,出处见 bm2_cfg()。
 struct Bm2Cfg {
     int mode;        // 值区模式:0 关 / 1 值区 SMEM / 2 值直写全局
     int leg1;        // 1=legacy 形态(翻 bin)的 bin 也用;默认 0(r2/r3:legacy 形态输)
-    int fx, cx;      // 行门
+    int fx, cx;      // 行门(fx 管 bin4–6)
+    int fx2;         // bin7–9 的 flop 门(HH_BM2_FX2;不给 = 跟 fx)。分开的理由:真实训练池的行只落在 bin4/5,bin7–9 没有可用的训练读数
     int bins;        // bin 位掩码
     int binmin;      // bin 内合格 Σflop 占比(%)≥ 本值才启用
     int p1;          // Pass1 列来源:0=B_ci / 1=B16 列字段
@@ -4810,7 +4812,7 @@ struct Bm2Cfg {
     int nnzmax;      // 矩阵级门:A 的 nnz ≤ 本值才启用(0=不设)。出处:两遍式多读一趟 B,B 装不进 L2 的大阵上吃亏
                      // (dialog/qa-004 的矩阵级 L2 轴;属 L1 分发层,门值待判别实验/粗标定定)
     int stat;        // 1=每 bin 打一行 [bm2-stat]
-    int lazy;        // 行表划分的时机:1(默认)=binning 的既有同步点之后、只在确有 HH 行且形态允许时才划分(v3.1);
+    int lazy;        // 行表划分的时机(默认 2,b450bb8 起):1=binning 的既有同步点之后、只在确有 HH 行且形态允许时才划分(v3.1);
                      // 0=门普查之后单独一次发射、每次都划分(v3 原样);2=并进门普查的那一次发射(需门普查走单发射版,即 HH_CENSUS≠0;否则退回 1)。
                      // 见 hash_product 里 BM2_PART 处的说明
 };
@@ -4820,15 +4822,20 @@ static inline const Bm2Cfg &bm2_cfg()
     static bool init = false;
     if (!init) {
         auto geti = [](const char *k, int dflt) { const char *e = getenv(k); return (e && *e) ? (int)strtol(e, nullptr, 0) : dflt; };
-        // 想法二翻转(study/69 §三十八,2026-11-28):默认开 cm2 形态(值直写全局 + 按需划分 + FX 门)。
-        // 用户授权本机侧代行(外部模型周限额;证据链:影子428(prof_p1)+B验证(qa-016,11输家全回1.0-1.03,
-        // nnz 全同,A/A 净)+值级三处(cen_rm1 R2 生产入口 31.7万行)。
-        // FX=131 出处:syn_c1 合成标定 bin8 交点 2.02×0.65(取紧);B 实测空带 (2.4,10),保守取 1.31。
-        // 逃生门:HH_BM2=0 关闭,恢复原哈希形态。
+        // 默认形态(b450bb8,2026-11-28,B 端代行翻转;审计与出处见 study/69 §三十八、dialog/qa-017):
+        //   HH_BM2=2(值直写全局)+ HH_BM2_LAZY=2(划分并进门普查)+ HH_BM2_FX=131(每行 flop/HT ≤ 1.31 才走两遍式)。
+        //   HH_BM2=0 回原哈希形态;HH_BM2_FX=0 不设门(标定作业必须显式给 0)。
+        // FX=131 的出处:事先定的取法是"训练数据上 R=1 交点的 0.65 倍"(dialog/qa-013),syn_c1 按它出的数是 0.65×2.02。
+        //   事后拆开看,2.02 是合成阵两族(列连续 / 列按 16 步长)混在一格里的读数,不是哪条曲线的交点,合成阵也没过
+        //   "与真实训练池在重叠段接得上"这一条;所以 131 现在的依据是:它在真实训练池的赢区之内(训练池到 flop/HT≈5.7
+        //   才持平),并在 428 上只作评测地验过(qa-016 定向复验、confirm21)。428 的读数不是取值依据。
+        //   要放宽只能按训练数据来:真实训练池的交点 5.71 × 0.65 = 3.71,且只对它覆盖的 bin4/5 成立(→ FX);bin7–9 等训练数据(→ FX2)。
         c.mode = geti("HH_BM2", 2);
         if (c.mode < 0 || c.mode > 2) c.mode = 0;
         c.leg1 = geti("HH_BM2_L1", 0) > 0 ? 1 : 0;
         c.fx = geti("HH_BM2_FX", 131);
+        c.fx2 = geti("HH_BM2_FX2", -1);
+        if (c.fx2 < 0) c.fx2 = c.fx;             // 不给 = 跟 FX(行为与只有一个 FX 时相同)
         c.cx = geti("HH_BM2_CX", 0);
         c.bins = geti("HH_BM2_BINS", 0x3b0);     // bin4/5/7/8/9;bin6 默认不走 hash_heavy(HASH_H69=2 时自行加上 0x40)
         c.binmin = geti("HH_BM2_BINMIN", 0);
@@ -4920,7 +4927,7 @@ static __global__ void hh_gate_census1_kernel(const int *d_sort, const int *bin_
 // 按 lane 序落位,所以两段内部都近似保持原行序,相邻块仍读相邻的 B 行)。
 static __global__ void hh_bm2_part_kernel(const int *d_sort, const int *bin_off,
                                           const int *d_span_len, const int *d_flop, const long long *d_off,
-                                          int bins_mask, int vmode, int fx, int cx, int smx,
+                                          int bins_mask, int vmode, int fx, int fx2, int cx, int smx,
                                           int *d_sort2, int *cur /* [2*N_BINS],已清零 */, long long *out /* [BM2_NOUT*N_BINS],已清零 */)
 {
     const int t = blockIdx.x * blockDim.x + threadIdx.x;
@@ -4937,9 +4944,10 @@ static __global__ void hh_bm2_part_kernel(const int *d_sort, const int *bin_off,
             const int cw = (int)(((unsigned)sl + 31u) >> 5);
             const int cap = (int)(d_off[i + 1] - d_off[i]);
             const int ht = bm2_ht_for_bin(bi);
+            const int fxb = (bi >= 7) ? fx2 : fx;
             fl = (long long)d_flop[i];
             if (sl > 0 && hh_bm2_fits(cw, cap, bm2_budget_words(bi, smx), vmode)
-                && (fx <= 0 || fl * 100LL <= (long long)fx * ht)
+                && (fxb <= 0 || fl * 100LL <= (long long)fxb * ht)
                 && (cx <= 0 || (long long)cw * 100LL <= (long long)cx * ht)) {
                 take = 1;
                 need = hh_bm2_sv_off(cw) + ((vmode == 1) ? 2 * cap : 0);
@@ -5003,7 +5011,7 @@ static __global__ void hh_bm2_part_kernel(const int *d_sort, const int *bin_off,
 // 这样开 HH_BM2 不多发射也不多同步,相对原样的逐 bin 普查还少 5 次发射。
 static __global__ void hh_census_part_kernel(const int *d_sort, const int *bin_off,
                                              const int *d_span_len, const int *d_flop, const long long *d_off,
-                                             int bins_mask, int vmode, int fx, int cx, int smx,
+                                             int bins_mask, int vmode, int fx, int fx2, int cx, int smx,
                                              int *d_sort2, int *cur /* [2*N_BINS],已清零 */, long long *out /* [BM2_NOUT*N_BINS],已清零 */,
                                              long long *gf /* [2*N_BINS],已清零 */)
 {
@@ -5024,8 +5032,9 @@ static __global__ void hh_census_part_kernel(const int *d_sort, const int *bin_o
             const int cw = (int)(((unsigned)sl + 31u) >> 5);
             const int cap = (int)(d_off[i + 1] - d_off[i]);
             const int ht = bm2_ht_for_bin(bi);
+            const int fxb = (bi >= 7) ? fx2 : fx;
             if (sl > 0 && hh_bm2_fits(cw, cap, bm2_budget_words(bi, smx), vmode)
-                && (fx <= 0 || fl * 100LL <= (long long)fx * ht)
+                && (fxb <= 0 || fl * 100LL <= (long long)fxb * ht)
                 && (cx <= 0 || (long long)cw * 100LL <= (long long)cx * ht)) {
                 take = 1;
                 need = hh_bm2_sv_off(cw) + ((vmode == 1) ? 2 * cap : 0);
@@ -6092,7 +6101,7 @@ static void hash_product(
     BM2_PREP(); \
     hh_bm2_part_kernel<<<((GRID_) + 255) / 256, 256>>>( \
         d_sort, d_offb, d_span_len, d_flop, d_off, \
-        (MASK_), bc_.mode, bc_.fx, bc_.cx, bc_.smx, s_bm2_sort2, (int *)(s_bm2_ctr + BM2_CNT_BYTES), (long long *)s_bm2_ctr); \
+        (MASK_), bc_.mode, bc_.fx, bc_.fx2, bc_.cx, bc_.smx, s_bm2_sort2, (int *)(s_bm2_ctr + BM2_CNT_BYTES), (long long *)s_bm2_ctr); \
     if (SYNC_) { CHECK_CUDA(cudaMemcpy(bm2c_host, s_bm2_ctr, BM2_CNT_BYTES, cudaMemcpyDeviceToHost)); } \
     else       { CHECK_CUDA(cudaMemcpyAsync(bm2c_host, s_bm2_ctr, BM2_CNT_BYTES, cudaMemcpyDeviceToHost)); } \
     bm2_rows2_host = s_bm2_sort2; } while (0)
@@ -6106,7 +6115,7 @@ static void hash_product(
             if (bm2_when == 2)               // 单发射门普查 + HH_BM2_LAZY=2:门普查 + 行表划分合一(普查结果逐位相同)
                 hh_census_part_kernel<<<(A_rows + 255) / 256, 256>>>(
                     d_sort, d_offb, d_span_len, d_flop, d_off,
-                    bm2_cfg().bins & 0x3f0, bm2_cfg().mode, bm2_cfg().fx, bm2_cfg().cx, bm2_cfg().smx,
+                    bm2_cfg().bins & 0x3f0, bm2_cfg().mode, bm2_cfg().fx, bm2_cfg().fx2, bm2_cfg().cx, bm2_cfg().smx,
                     s_bm2_sort2, (int *)(s_bm2_ctr + BM2_CNT_BYTES), (long long *)s_bm2_ctr, d_gfall);
             else if (hh_census_cfg().mode)   // 默认:单发射 + warp 归约(结果与原样逐位相同);HH_CENSUS=0 走下面的原样逐 bin 发射
                 hh_gate_census1_kernel<<<(A_rows + 255) / 256, 256>>>(d_sort, d_offb, d_span_len, d_flop, d_gfall);
