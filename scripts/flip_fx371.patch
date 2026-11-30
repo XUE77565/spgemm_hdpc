@@ -1,0 +1,25 @@
+diff --git a/src/spgemm_kernel_hash.cu b/src/spgemm_kernel_hash.cu
+index 821c887..cd12956 100644
+--- a/src/spgemm_kernel_hash.cu
++++ b/src/spgemm_kernel_hash.cu
+@@ -4830,12 +4830,17 @@ static inline const Bm2Cfg &bm2_cfg()
+         //   "与真实训练池在重叠段接得上"这一条;所以 131 现在的依据是:它在真实训练池的赢区之内(训练池到 flop/HT≈5.7
+         //   才持平),并在 428 上只作评测地验过(qa-016 定向复验、confirm21)。428 的读数不是取值依据。
+         //   要放宽只能按训练数据来:真实训练池的交点 5.71 × 0.65 = 3.71,且只对它覆盖的 bin4/5 成立(→ FX);bin7–9 等训练数据(→ FX2)。
++        // 翻转(2026-11-30,B 端代行,用户授权;dialog/qa-018 外部模型裁决 + 放行):
++        //   HH_BM2_FX 131 → 371(真实训练池交点 5.71 × 0.65,只覆盖 bin4/5,放行 bin4–6 的行);
++        //   HH_BM2_FX2 显式默认 131(bin7–9 没有训练读数,不跟着 FX 走;给 -1 仍可跟 FX)。
++        //   三绿:fx2_v2 值级+划分统计(results/fx2_v2)、定向复验 scripts/reverify_fx371.py(30 阵 × 21 轮四臂,A/A 认证)、影子 428(qa-016/018)。
++        //   逃生门:HH_BM2_FX=131 HH_BM2_FX2=-1 回 b450bb8 形态;HH_BM2=0 回哈希形态。
+         c.mode = geti("HH_BM2", 2);
+         if (c.mode < 0 || c.mode > 2) c.mode = 0;
+         c.leg1 = geti("HH_BM2_L1", 0) > 0 ? 1 : 0;
+-        c.fx = geti("HH_BM2_FX", 131);
+-        c.fx2 = geti("HH_BM2_FX2", -1);
+-        if (c.fx2 < 0) c.fx2 = c.fx;             // 不给 = 跟 FX(行为与只有一个 FX 时相同)
++        c.fx = geti("HH_BM2_FX", 371);
++        c.fx2 = geti("HH_BM2_FX2", 131);
++        if (c.fx2 < 0) c.fx2 = c.fx;             // 显式给 -1 = 跟 FX(单 FX 时代的行为)
+         c.cx = geti("HH_BM2_CX", 0);
+         c.bins = geti("HH_BM2_BINS", 0x3b0);     // bin4/5/7/8/9;bin6 默认不走 hash_heavy(HASH_H69=2 时自行加上 0x40)
+         c.binmin = geti("HH_BM2_BINMIN", 0);
