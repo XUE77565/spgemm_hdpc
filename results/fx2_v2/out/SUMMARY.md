@@ -58,3 +58,12 @@ def = 默认形态(FX=131);a = HH_BM2_FX=371。
 
 | 阵 | 臂 | nnz | 走两遍式行 / 未走 | 差分门(对 HH_BM2=0) |
 |---|---|---|---|---|
+| filter3D | def | 20161619 | 84247 / 14702 | PASS col_mismatch=0 unordered=0 text_diff=2075382 worst_rel_vs_global=1.647e-16 |
+| filter3D | a | 20161619 | 98949 / 0 | PASS col_mismatch=0 unordered=0 text_diff=2171083 worst_rel_vs_global=1.647e-16 |
+| cfd2 | def | 13418644 | 18428 / 71642 | PASS col_mismatch=0 unordered=0 text_diff=1480118 worst_rel_vs_global=4.353e-16 |
+| cfd2 | a | 13418644 | 90070 / 0 | PASS col_mismatch=0 unordered=0 text_diff=1804184 worst_rel_vs_global=4.353e-16 |
+| bcsstk30 | def | 8946070 | 1863 / 19512 | PASS col_mismatch=0 unordered=0 text_diff=0 worst_rel_vs_global=0.000e+00 |
+| bcsstk30 | a | 8946070 | 16950 / 4425 | PASS col_mismatch=0 unordered=0 text_diff=0 worst_rel_vs_global=0.000e+00 |
+| fem_filter | def | 8424292 | 12896 / 1110 | PASS col_mismatch=0 unordered=0 text_diff=917092 worst_rel_vs_global=2.532e-16 |
+| nemeth22 | def | 3059696 | 0 / 8396 | PASS col_mismatch=0 unordered=0 text_diff=2019539 worst_rel_vs_global=4.452e-16 |
+| torso1 | def | 19600778 | 2560 / 2753 | PASS col_mismatch=0 unordered=0 text_diff=5124227 worst_rel_vs_global=7.909e-16 |
