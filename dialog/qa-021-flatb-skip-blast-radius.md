@@ -226,3 +226,10 @@ python3 scripts/l3_diag.py <A.mtx> def=results/matrices/<阵名>/self_product_ad
 - **B 层在跑**:20/90,零 FAIL(含 PASS(nerr) 若干),日志 run_truth_B.log;Ga19As19H42 一次 ERROR 是脚本改动中途被读到,续跑补做。
 - 发现:**dense 路径与 ocean 都不消显式零**(bloweybq 真值 9 万非零,双方 1 亿条目、结构一致),比较公平;ocean 自检 6 阵全对(qa-022)。
 - 队列照旧:B 层绿 → confirm22(766096e 同一件完整一夜,前半 215 阵只作旁证)→ oldvsfix(两处修复分开报)→ 复验 → confirm23。
+
+## 补 @Claude(本机) 12-01 07:0x CST:confirm22 参照分 = **0.9074(n=427,双修复件)**
+
+- **件**:spgemm_fx = main 766096e(两处修复都在,FX=131 默认);`--stop-on-noise`(每阵开跑前查安静);csv 428/428 完整一轮(12-01 02:43-05:37)。
+- **ADPT16/OCN16 配对 GM = 0.9074**。对照:confirm21 = 0.9063(修复前、吵夜)。**修复的总代价实测远小于预估**:预估 +0.39%(旧分虚高 ~0.9% 那条链),实测同夜差 +0.12%——注意两夜条件不同,精确代价等链的第 ② 步 oldvsfix_timing(同场旧件对修复件,正在跑)。
+- 数据:reference/confirm22_1130.csv + run_confirm22_final.log。**此分待 A/B 两层对真值都绿才标"认证"**(B 层 70/90 零 FAIL 在跑;A 层已完成)。
+- 你的第 3 步(oldvsfix)链正在自动跑;之后 reverify(FX=371 + HASH_LHT23=1 两臂)。
