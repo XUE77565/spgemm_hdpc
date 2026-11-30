@@ -5,7 +5,7 @@
 口径:compute-only(WARMUP_N=3)/ocean total_time,同 batch437;同日=同日配对纪律。
 输出:compare/batch437/confirm22_1130.csv;断点续跑(有值即跳)。
 """
-import csv, json, math, os, re, shutil, subprocess, datetime
+import csv, json, math, os, re, shutil, subprocess, datetime, sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = "/tmp/mainwt/spgemm_fx"  # confirm22 = 只含 FLATB 修复的件(qa-021 队列重排:作新参照分;FX 翻转留到 confirm23)
@@ -67,8 +67,31 @@ def ocn(m, p):
     except Exception as e:
         return None, f"ERR:{type(e).__name__}"
 
-print(f"# confirm22 认证批启动 {datetime.datetime.now():%m-%d %H:%M} BIN=FX=371/FX2=131 翻转形态", flush=True)
+STOP_ON_NOISE = '--stop-on-noise' in sys.argv
+def quiet():
+    """安静判据(qa-018/qa-021):load1≤5、无非本用户 >50%CPU 进程、两张卡上零计算进程(本脚本自己不起跑时)。"""
+    try:
+        l1 = float(open('/proc/loadavg').read().split()[0])
+        ps = subprocess.run(['ps', '-eo', 'user:20=,pcpu='], capture_output=True, text=True).stdout.splitlines()
+        fg = sum(1 for l in ps if l.strip() and not l.strip().startswith('xueyizhou') and float(l.split()[-1]) > 50.0)
+        gp = len([l for l in subprocess.run(['nvidia-smi', '--query-compute-apps=pid', '--format=csv,noheader'], capture_output=True, text=True).stdout.splitlines() if l.strip()])
+        return l1 <= 5 and fg == 0 and gp == 0
+    except Exception:
+        return False
+if STOP_ON_NOISE:
+    import time as _t
+    waited = 0
+    while not quiet():
+        if waited == 0: print(f"# 不安静,等待(load1={open('/proc/loadavg').read().split()[0]}) {datetime.datetime.now():%H:%M}", flush=True)
+        _t.sleep(30); waited += 30
+        if waited % 600 == 0: print(f"# 仍在等安静 {waited//60} 分钟 {datetime.datetime.now():%H:%M}", flush=True)
+print(f"# confirm22 认证批启动 {datetime.datetime.now():%m-%d %H:%M} BIN=修复件 spgemm_fx(FX=131 默认;只含 FLATB 修复)", flush=True)
 for i, (m, p) in enumerate(mats):
+    if STOP_ON_NOISE:
+        _w = 0
+        while not quiet():
+            if _w == 0: print(f"# [{i+1}/{len(mats)}] 前不安静,等待 {datetime.datetime.now():%H:%M}", flush=True)
+            _t.sleep(30); _w += 30
     cur = rows.get(m, (None, None, ""))
     if cur[0] is None:
         cur = (adpt2(m, p)[0], cur[1], "")
