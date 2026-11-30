@@ -3151,8 +3151,9 @@ static SP_HD int tbl_target_rexp(int e, int alpha_pct, double glo, double ghi,
 
 // ── D3②:PVD 学生派发(study/36)────────────────────────────────────────────
 #include "student_dispatch.cuh"   // 学生树(margin0.7 教师蒸馏;再生 scripts/d3_{train_teacher,distill_student}.py)
-// (刀 A Z-8 2026-11-30:原 #include "ocean_hash_port.cuh"(刀E6 ocean hashNumeric 移植,188 行)——其 oc_hashKernel/oc_localLoadBalance
-//  在本文件 0 引用、从不实例化,已删;src/routing_table.h 同理从未被 include,已删。)
+// (刀 A Z-8 2026-11-30,审读后收窄:本文件对 "ocean_hash_port.cuh" 的 include 去掉——其 oc_hashKernel/oc_localLoadBalance 在本文件 0 引用、从不实例化;
+//  头文件本身保留:tools/calib_station.cu、tools/ocn_ab.cu、tools/realdata_bench.cu 仍 include 它。src/routing_table.h 是 scripts/gen_routing_table.py
+//  的生成产物(与本文件内联表已不一致),保留;"生成器写头文件 vs 核里抄一份"另案定。)
 
 // maxbl 预计算:行内最长 B 链长(平方阵 B=A;LLB 同源量,学生特征 #19);O(nnz) 一发
 static __global__ void row_maxbl_kernel(const int *A_rp, const int *A_ci, int A_rows, int *maxbl) {
@@ -7442,7 +7443,7 @@ static void hash_product(
         // margin = min_j (E(j) − C_rp[j]);dC_rp 是 int(实际行和 ≤ 2^31 保证:C_nnz 是 int)
         long long *d_marg = decltype(d_marg)(dev_alloc((A_rows + 1) * sizeof(long long)));
         margin_kernel<<<(A_rows + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(d_eoff, dC_rp, A_rows + 1, d_marg);
-        long long min_marg;
+        // (刀 A 审读更正 2026-11-30:原此处有块内 `long long min_marg;` 声明,与上方块外声明遮蔽 → FIX2=1 时 in_place 恒假;已删)
         thrust::device_ptr<long long> mmin = thrust::min_element(thrust::device_ptr<long long>(d_marg), thrust::device_ptr<long long>(d_marg) + A_rows + 1);
         CHECK_CUDA(cudaMemcpy(&min_marg, mmin.get(), sizeof(long long), cudaMemcpyDeviceToHost));
         // ⚠ 2026-08-27 rajat16 实测 294411 行内乱序(原 0)= 某紧凑路径交叉写读(疑 csort 多趟/
@@ -8126,6 +8127,8 @@ static void hash_product(
     *C_buffer_out = C_buffer;
     *C_rows = A_rows; *C_cols = A_cols; *C_nnz = C_nnz_result;
     // 刀 A(2026-11-30):行内列号严格递增检查,默认关(HH_CHECK_SORTED=1),不进 hash-prof 计时相位
+    // 覆盖面(审读标注):只挂在 hash_product 末尾——走 merge3 的阵不经过这里,不会打印 [check-sorted];
+    // 全集过时"没有这一行"记为"未覆盖"(非 PASS),merge3 输出另用差分门/官方校验抽查。
     static int g_chk_sorted = -1;
     if (g_chk_sorted < 0) { const char *e = getenv("HH_CHECK_SORTED"); g_chk_sorted = (e && *e && atoi(e) > 0) ? 1 : 0; }
     if (g_chk_sorted) {
