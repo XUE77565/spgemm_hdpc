@@ -5512,6 +5512,16 @@ void hash_accum_c61(HashAccumCtx &c, int bi) {
 
 // Host
 
+// ── 刀 A 的行内列号严格递增检查核,摘到校验件上(qa-022 §B3:HH_CHECK_SORTED=1,B 层 90 阵一轮)──
+// 只在 D2H 之后读设备 CSR,不动计算;走 merge3 的阵不经过它。
+static __global__ void hash_check_sorted_kernel(const int *row_ptr, const int *col, int A_rows, long long nnz, int *violations) {
+    long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= nnz - 1) return;
+    int lo = 0, hi = A_rows - 1;               // 找 r 使 row_ptr[r] <= i < row_ptr[r+1]
+    while (lo < hi) { int mid = (lo + hi + 1) >> 1; if ((long long)row_ptr[mid] <= i) lo = mid; else hi = mid - 1; }
+    if ((long long)row_ptr[lo + 1] > i + 1 && col[i] >= col[i + 1]) atomicAdd(violations, 1);
+}
+
 #if HASH_TB != 61   // ===== P1 G2:hash_product 全域(含 compact/diter/retry/公共入口)= TU-90 独占 =====
 static void hash_product(
     void *A_buffer, int A_rows, int A_cols, int A_nnz, bool att,
@@ -8306,6 +8316,18 @@ static void hash_product(
 
     *C_buffer_out = C_buffer;
     *C_rows = A_rows; *C_cols = A_cols; *C_nnz = C_nnz_result;
+    // 校验件专用(qa-022 §B3):默认关,HH_CHECK_SORTED=1 打印行内严格递增检查结果
+    static int g_chk_sorted = -1;
+    if (g_chk_sorted < 0) { const char *e = getenv("HH_CHECK_SORTED"); g_chk_sorted = (e && *e && atoi(e) > 0) ? 1 : 0; }
+    if (g_chk_sorted) {
+        int *d_viol = (int*)dev_alloc(sizeof(int));
+        CHECK_CUDA(cudaMemset(d_viol, 0, sizeof(int)));
+        hash_check_sorted_kernel<<<(int)((C_nnz_result + 255) / 256), 256>>>(dC_rp, dC_ci, A_rows, (long long)C_nnz_result, d_viol);
+        int h_viol = 0;
+        CHECK_CUDA(cudaMemcpy(&h_viol, d_viol, sizeof(int), cudaMemcpyDeviceToHost));
+        dev_free(d_viol);
+        fprintf(stderr, "[check-sorted] %s violations=%d %s\n", tag, h_viol, h_viol ? "FAIL" : "PASS");
+    }
 
     dev_free(dA); dev_free(d_off); dev_free(d_row_nnz);
     dev_free(d_overflow); dev_free(d_tmp_key); dev_free(d_tmp_val);
