@@ -15,6 +15,7 @@ import os, sys, csv, struct, collections, statistics
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from wb_prep import DUMP, UDIR, NT, HT, load_dump
+BM2_BINS = {4, 5, 7, 8, 9}   # HH_BM2_BINS 默认 0x3b0;bin6 默认走 hash_spa(HASH_H69=2 才进 HH),不受 cm2 影响(11-30 修:原 0-9 过宽)
 
 SHADOW = os.path.expanduser('~/exp-runs/prof_p1/p1/shadow.csv')
 P_I = 4.97e11
@@ -46,7 +47,7 @@ def predict(mat, bm2_rows=None):
     bk = d['bkid']; F = d['flop'].astype(np.int64); U = d['U']; al = d['a_len'].astype(np.int64)
     T_hh = T_bm2 = 0.0; det = []
     for b in sorted(set(bk.tolist())):
-        if b not in HT:
+        if b not in BM2_BINS:
             continue
         idx = np.nonzero(bk == b)[0]
         if bm2_rows is not None:
