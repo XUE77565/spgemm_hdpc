@@ -20,7 +20,7 @@
 import csv, os, re, sys, subprocess, time, statistics, datetime, argparse
 
 REPO = os.path.expanduser('~/spgemm-challenge')
-BIN = os.path.expanduser('~/exp-runs/fx2_v2/code/spgemm_y1')
+BIN = '/tmp/mainwt/spgemm_fx'   # 修复件(main HEAD,含 f37b5d7 修复);原 spgemm_y1 带病,qa-021 后不再用于计时
 OUT = os.path.join(REPO, 'compare/batch437/reverify_fx371.csv')
 ROUNDS = 21
 TOT = re.compile(r'TOTAL\(GPU\)\s+([\d.]+)')

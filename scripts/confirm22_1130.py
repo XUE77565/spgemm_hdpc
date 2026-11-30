@@ -8,7 +8,7 @@
 import csv, json, math, os, re, shutil, subprocess, datetime
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BIN = "/tmp/spgemm_c22"  # confirm22:main 翻 FX=371/FX2=131 后的件(默认形态;patch scripts/flip_fx371.patch)
+BIN = "/tmp/mainwt/spgemm_fx"  # confirm22 = 只含 FLATB 修复的件(qa-021 队列重排:作新参照分;FX 翻转留到 confirm23)
 OUT = os.path.join(REPO, "compare", "batch437")
 CSRTMP = "/tmp/confirm17_csr"
 os.makedirs(CSRTMP, exist_ok=True)
