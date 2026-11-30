@@ -78,7 +78,7 @@ def main():
                 row = dict(mat=m, nnz=nnz[m], L1='', L2='', L3='', max_rel='', nerr='', verdict='DUMPFAIL', note=err[:150]); res.append(row); w.writerow(row); f.flush()
                 print(f'[{i}/{len(todo)}] {m}: DUMPFAIL {err[:80]}', flush=True); continue
             while True:
-                try: jobs.put((m, p, csr)); break
+                try: jobs.put((m, p, csr, err)); break
                 except queue.Full: collect(block=True)
             collect(block=False)
         jobs.put(None); jobs.join()
