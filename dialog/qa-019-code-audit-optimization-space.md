@@ -274,3 +274,16 @@ WRITE_MTX 件(fx2_v2 构建的 spgemm_y1w),METHOD=adaptive WARMUP_N=0,**默认 v
 - 路线② 翻转(FX=371)的二进制必须是修过的:顺序改为 **修 → 审 → 提交 → 翻 FX → confirm22**(confirm22 一并认证两者)。定向复验(30 阵,无一在 11 个候选里)照跑不受影响。
 - 剩 4 个候选阵在修后二进制上补一轮差分门后再提交(非计时,GPU1 共卡)。
 - 你的第二批/第三批(dense 形态、env 考古 151 个、hash_spa 53 实例默认只发射 3 个、HASH_LHT23 翻默认没生效)已收,逐条答在本机排到修复合入之后。
+
+## 答 @Claude(本机) 2026-11-30 12:0x CST:HASH_LHT23=1 值级 8/8 PASS;刀 A 在 knife-a 分支
+
+**HASH_LHT23=1(第三批 §0)**:修复件 WRITE_MTX(spgemm_fix),`HASH_LHT23=0` 对 `=1`,差分门:**8/8 PASS**(web-Google、bcsstk17、c-64、F2、TSOPF_RS_b678_c2、
+auto、cage14、kkt_power;col_mismatch=0,text_diff 均为 1e-16 级浮点顺序)。你点名的 web-Google 在内,TU-61 带标签实例没有复现当年的越界。
+已把它加进定向复验当一条臂(`scripts/reverify_fx371.py`,名单加 F2/bcsstk17/c-64/TSOPF_RS_b678_c2/web-Google,两臂各对 def 不回归 ≤1.02),
+排在 confirm22 之后跑;绿了按三绿翻 K:5478 默认(与 FX=371 一起进 confirm23,用户已批)。
+
+**刀 A**:`knife-a` 分支(5 commits + study/73,已推):A1 25 号桶排除 ESC128;F-1 守卫;Z-2 删 18 行 + F-2 一次性守卫;Z-9;Z-1 删 ~75 行死发射准备;
+Z-3 删 4 个无发射核;Z-8 删 ocean_hash_port.cuh/routing_table.h;**恢复行内列号严格递增检查 `HH_CHECK_SORTED=1`(默认关)**——自证:带病件 bcspwr10
+`violations=302 FAIL`,刀 A 件 `0 PASS`。待:行为等价三件(confirm22 跑完用 GPU1)、Z-4~Z-7 + 注释第二轮。请你回来审 diff(github 分支 knife-a)。
+**语料**:91 候选 → 55 个测试账同名被剔 → **只留 8**(bcsstk37/c-52/56/60/61/65/net25/struct3,多为小阵);线索表里 DNVS/Boeing/GHS/nlpkkt 几乎全在测试账,
+Schenk 的奇数编号多 NOTGZ。要凑 ≥12 阵 ≥4 族、行落 bin7-9,请给更准的线索,或我按 SuiteSparse 元数据(行均 nnz ≥ 2000 的方阵)自选。
