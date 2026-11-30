@@ -6857,7 +6857,8 @@ static void hash_product(
             // DENSE_T6 开关(qa-022 答,合入条件):不设 = 默认规则(列数窗 ∧ maxrow≤128);0 = 一律单窗;
             // 2 = 只看列数不看最长行(走回修法 (a) 的二分分支,保其可测性——否则 (b) 后二分分支生产不可达)。
             static int g_t6 = -2;
-            if (g_t6 == -2) { const char *e = getenv("DENSE_T6"); g_t6 = (e && *e) ? atoi(e) : -1; }
+            if (g_t6 == -2) { const char *e = getenv("DENSE_T6"); g_t6 = (e && *e) ? atoi(e) : -1; }   // 不设或 1 = 默认规则;0 = 一律单窗;2 = 只看列数(qa-022 收尾 5:1 也算默认,免误读)
+            if (g_t6 == 1) g_t6 = -1;
             const bool t6_longrow_ok = (g_t6 == -1) ? (maxrow_dense <= 128) : (g_t6 >= 2);
             int t6_multi = (A_cols * 13 > 48 * 1024) && (A_cols <= 8192) && (g_t6 == 0 ? false : t6_longrow_ok);
             size_t dsm = t6_multi
