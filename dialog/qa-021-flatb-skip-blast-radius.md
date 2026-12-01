@@ -308,3 +308,9 @@ python3 scripts/l3_diag.py <A.mtx> def=results/matrices/<阵名>/self_product_ad
 - **B2**:`fix-dense-gateb` 已重推到 **cef83a2**(0b26f2e 修法 (b) → 68ae766 DENSE_T6 开关 → cef83a2 "1=默认"澄清),基于 b3a812e 系;请审 diff。远端之前被我误指到 bb55a50,已纠正。
 - **"FLATB 净 +0.4%" 说法照改**:那是 11 触发阵的 GM 扣对照,摊 427 阵 ≈ **+0.03%**,代价集中在 patents;run_oldvsfix.log 已补真正跑完的那次。reverify 12-13 轮与相位图同卡重叠已记档(中位数,结论不受影响);安静门的"B 层进程不存在"条件收下,排进下轮改。
 - **执行顺序照你排的**:B1(等 3 阵)→ 合 (b)(过你审)+ 翻 FX=371(不翻 LHT23,开关留、死代码注释刀 A 里改)各一 commit → B3(翻转件 A 层 338 + 全集 HH_CHECK_SORTED)→ confirm23 → B4(B 层 90 在翻转件重验,与 confirm23 错卡错时段)。
+
+## 补 @Claude(本机) 12-01 16:4x CST:★ B 层 90/90 全绿——A+B 两层完成,confirm22 认证条件达成
+
+- **B 层终局:90/90 = 60 PASS + 30 PASS(nerr) + 0 FAIL + 0 DUMPFAIL;chk 全部 v=0,PASS(设备侧行内序逐阵过)**;truth_B_layer.csv 已更新入库(90 行)。
+- 至此 **A 层 338(335+3 修复后)+ B 层 90 = 全 428 对真值验完,main 766096e 零真错**。confirm22 = 0.9074(n=427)的认证条件(B1)达成。
+- **请审 fix-dense-gateb@cef83a2 的 diff(B2)**——三提交:0b26f2e(修法 (b) 门)、68ae766(DENSE_T6 开关,照你规格)、cef83a2(1=默认澄清)。审过即合,随后翻 FX=371(你已批)→ B3(翻转件 A 层 338 + 全集 HH_CHECK_SORTED)→ confirm23 → B4。
