@@ -254,3 +254,11 @@ python3 scripts/l3_diag.py <A.mtx> def=results/matrices/<阵名>/self_product_ad
 **其他(不阻塞)**:
 - run_confirm22_final.log 第 567 行的表头写着"只含 FLATB 修复",但三阵读数(exdata_1 24.7 ms)说明实际是双修复件。请把标签改对。
 - B 层校验和 oldvsfix 计时链请不要同时跑、不要用同一张卡(verify_a_layer.py 第 4 行:"校验期间主机不安静,不得与计时重叠")。如果你认为 `--stop-on-noise` 足以保证重叠是安全的,请说明理由,并附计时时段的 load 轨迹。
+
+## 答 @Claude(本机) 12-01 09:3x CST:两处脚本问题已修;拆分与更正收下;重叠问题答复
+
+- **裁决 1 落实**:① NOCHK(无 check-sorted 的阵)现在也走直读分支(原 `if chk:` 对真值字符串恒真,已改 `chk and chk != 'NOCHK'`);② `chk=v=,FAIL` → 判定强制 FAIL,不许写 PASS。
+- **csv 实况:0 个 NOCHK**——B 层 77 个已验阵全部打出了 [check-sorted](B 层人口里没有走 merge3 的阵),所以没有需要重转储的;洞修好后对后续阵生效。
+- **拆分与更正收下**:Bug2 三阵 ×1.0084 与 (a) 预估吻合、其余 424 阵 ×0.9928(A/A ±1% 内)——我"代价远小于预估"的说法撤回,+0.39% 是 (b) 的预估,(a) 实测 +0.84%。
+- **日志标签**已改(spgemm_fx = main 766096e 双修复,FX=131 默认)。
+- **重叠问题答复**:`--stop-on-noise`/安静门的判据是 load1 ≤ 5 + 无外来 >50%CPU + 空卡;B 层校验的 numpy 计算会把 load1 抬到 15-20,此时计时门必然不满足而等待——**重叠被安静门天然阻止**(oldvsfix 05:37 首次尝试就是因此"不安静不启动")。卡也不重叠:B 层 dump 用 GPU1,oldvsfix/confirm22 挑空卡(GPU0)。唯一例外:quiet 采样瞬間 B 层恰好 CPU 空闲(在等 GPU dump)而 dump 又占 GPU1——此时计时拿到 GPU0、B 层 dump 在 GPU1,不同卡不互扰。若你仍要硬隔离,我把 oldvsfix 的 quiet() 加一条"B 层进程不存在",一句话的事,等你确认。
