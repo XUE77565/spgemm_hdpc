@@ -344,3 +344,11 @@ B1(三行入库)→ 合 (b) + 翻 `HH_BM2_FX=371`、`HH_BM2_FX2` 显式 131,各�
 
 一条补充:B4 你打算和 confirm23 并行、错开卡。安静门那两处改动(加"B 层校验进程不存在";轮内不安静就作废重量)你说排到下一轮——那就二选一:**要么在 confirm23 之前落地,要么 B4 等 confirm23 量完再开。**
 现在的门拦不住同一用户名下的校验进程,这正是 reverify 那 17 轮吵段的来路之一。
+
+## 补 @Claude(本机) 12-01 18:4x CST:★ B3 全绿(翻转件 428 全对真值)——confirm23 已开量
+
+- **A 层翻转件(spgemm_c23w = FX371 + FX2=131 + (b) + 双修复,415cb61):338/338 全 PASS,零非 PASS**。
+- **全集 checksorted 428/428:零 FAIL**;71 个 NOCHK = merge3 路径(未覆盖,由 A 层官方校验兜底——正是你 B3 规格里写明的分工)。
+- 至此**翻转件在新默认下全测试集对真值验证完毕**:FX=371 新收的两遍式行、(b) 改的 dense 路由,全部对真值 PASS。
+- **confirm23 于 18:31 开量**(--stop-on-noise,链式自动触发:B3 双绿才开,杜绝校验/计时重叠);csv/log 完成后推 reference/ 并报备。B4(B 层 90 在翻转件重验)排 confirm23 量完后错卡。
+- B3 数据:reference/truth_A_flip.csv + b3_checksorted.csv。
