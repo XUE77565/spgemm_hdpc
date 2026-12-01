@@ -25,14 +25,14 @@ def dump_one(m, p, binary, gpu):
       try: r = subprocess.run([binary, p], capture_output=True, text=True, env=env, cwd=WORK, timeout=3600)
       except subprocess.TimeoutExpired: return None, 'TIMEOUT'
       cm = re.search(r'\[check-sorted\] \S+ violations=(\d+) (PASS|FAIL)', r.stderr)
-      chk = f'v={cm.group(1)},{cm.group(2)}' if cm else 'NOCHK'
+      chk = f'v={cm.group(1)},{cm.group(2)}' if cm else 'NOCHK'   # NOCHK=merge3/溢出回退,qa-022 裁决 1 → 直读补 L2
     src = src0
     if not os.path.exists(src) or os.path.getsize(src) < 100: return None, 'NODUMP:' + (r.stderr[-150:].replace('\n', ' ') if r is not None else 'reuse 无日志')
     if r is not None:
         mm = re.search(r'Result C:.*?nnz = (\d+)', r.stderr); printed = int(mm.group(1)) if mm else -1
     else:
         printed = -1
-    if chk:   # 有 [check-sorted](非 merge3):convert 转 csr(秒级),L2 依据 = 设备侧
+    if chk and chk != 'NOCHK':   # 有 [check-sorted](非 merge3):convert 转 csr(秒级),L2 依据 = 设备侧
         csr = f'{WORK}/{m}.csr'
         try: subprocess.run([f'{OC}/convert', src, csr], check=True, capture_output=True, timeout=3600)
         except Exception as e: os.remove(src); return None, f'CONVERT:{type(e).__name__}'
@@ -50,11 +50,13 @@ def verify_one(m, p, path, chk='', printed=-1):
         g = lambda pat: (re.search(pat, o).group(1) if re.search(pat, o) else '')
         L1 = g(r'L1 集合错行:\s*(\d+)'); L2 = g(r'L2 乱序行:\s*(\d+)'); L3 = g(r'L3 数值错行:\s*(\d+)'); mr = g(r'全局最大相对误差:\s*([\d.e+-]+)'); ne = g(r'NERR_MAX:\s*([\d.e+-]+)')
         verdict = 'PASS' if '判定: PASS' in o and '(nerr)' not in o else ('PASS(nerr)' if '判定: PASS(nerr)' in o else ('FAIL' if '判定: FAIL' in o else 'ERROR'))
-        if not chk and verdict.startswith('PASS') and L2 == '0':
+        if chk == 'NOCHK':
             note2 = 'L2=直读转储(裁决1)'
-        elif not chk:
-            verdict = verdict if verdict == 'ERROR' else ('PASS(直读L2)' if L2 == '0' else verdict); note2 = 'L2=直读转储(裁决1)'
-        else: note2 = ''
+            if verdict.startswith('PASS') and L2 == '0': verdict = 'PASS(直读L2)'   # 直读 L2=0 才放行
+            elif verdict.startswith('PASS'): verdict = 'FAIL'                        # 直读 L2≠0 → FAIL
+        elif chk and ',FAIL' in chk:
+            verdict = 'FAIL'; note2 = '设备侧行内序 FAIL'                             # 设备侧红 → 判定 FAIL(裁决:chk FAIL 不许写 PASS)
+        else: note2 = '' ''
         return dict(mat=m, L1=L1, L2=L2, L3=L3, max_rel=mr, nerr=ne, chk=chk, verdict=verdict, note=(note2 + ' ') if note2 else '' + ('' if verdict != 'ERROR' else o[-200:].replace('\n', ' ')))
     finally:
         try: os.remove(path)
