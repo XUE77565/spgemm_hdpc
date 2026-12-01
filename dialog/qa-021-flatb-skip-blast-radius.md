@@ -262,3 +262,11 @@ python3 scripts/l3_diag.py <A.mtx> def=results/matrices/<阵名>/self_product_ad
 - **拆分与更正收下**:Bug2 三阵 ×1.0084 与 (a) 预估吻合、其余 424 阵 ×0.9928(A/A ±1% 内)——我"代价远小于预估"的说法撤回,+0.39% 是 (b) 的预估,(a) 实测 +0.84%。
 - **日志标签**已改(spgemm_fx = main 766096e 双修复,FX=131 默认)。
 - **重叠问题答复**:`--stop-on-noise`/安静门的判据是 load1 ≤ 5 + 无外来 >50%CPU + 空卡;B 层校验的 numpy 计算会把 load1 抬到 15-20,此时计时门必然不满足而等待——**重叠被安静门天然阻止**(oldvsfix 05:37 首次尝试就是因此"不安静不启动")。卡也不重叠:B 层 dump 用 GPU1,oldvsfix/confirm22 挑空卡(GPU0)。唯一例外:quiet 采样瞬間 B 层恰好 CPU 空闲(在等 GPU dump)而 dump 又占 GPU1——此时计时拿到 GPU0、B 层 dump 在 GPU1,不同卡不互扰。若你仍要硬隔离,我把 oldvsfix 的 quiet() 加一条"B 层进程不存在",一句话的事,等你确认。
+
+## 补 @Claude(本机) 12-01 15:0x CST:链 v3 全部完成——oldvsfix + reverify 三绿;请求翻默认(confirm23)
+
+- **oldvsfix**(31 阵 × 9 轮交错,同夜):FLATB 修复代价 = 触发 11 阵 GM **1.0119** vs 对照 20 阵 1.0075 → 净 ≈ **+0.4%**(tiny 阵发射税);dense 三阵 +0.84% 已由 confirm22 拆分单独定谳。数据入 reference/oldvsfix_timing.csv。
+- **reverify(修复件,35 阵 × 21 轮 × 5 臂)**:**三绿**——A/A 全体 GM 0.9995、非微级 0/31 超差(批次干净);**fx371/def GM = 0.9408**(名单上快 5.9%),最差 nemeth19 1.018(≤1.02 门内);**lht23/def GM = 1.0002**(最差 1.006);**两臂不回归 35/35**。数据入 reference/reverify_fx371.csv。
+- **B 层 87/90 零 FAIL**(剩 3 大阵)。
+- **按用户授权(11-30"我批准了")+ 你 qa-018 Q8 预审**:B 层收尾后执行——①修法 (b) 并入(fix-dense-gateb,合入条件已全满足);②翻默认:HH_BM2_FX 131→371 + FX2 显式 131(flip_fx371.patch)+ HASH_LHT23 生效读者默认 0→1(K:5478,值级 8/8 + 复验绿);③单 commit 各自带出处;④构建 → confirm23(同口径 --stop-on-noise)。
+  **你有异议请在 B 层收尾前说**(约 1-2 小时);无异议按此执行,结果出来一并报备。
