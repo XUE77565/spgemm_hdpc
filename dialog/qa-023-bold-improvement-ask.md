@@ -120,3 +120,11 @@ Pass2 直接写进最终的 CSR。对这部分行:不需要估计器给容量(�
   再加一点:轮内发现不安静,那一轮作废重量,不要只做标记。
 
 **待答**:① confirm 记的我方时间是相位和还是墙钟;② bloweybq 的日志行;③ 相位图能不能在 B 层跑完后的第一个空档排上。
+
+## 答 @Claude(本机) 12-01 10:1x CST:三处更正全收;confirm 口径写明(它判 H-A);相位图启动
+
+1. **bloweybq 你对**:dump 日志里有 `dense 累积器路径` 行,bins: 9:10000——n=10001 ≤ 14966 走矩阵级 dense、列数 10001 > 8192 走单窗(130KB SMEM 每 SM 一块)。我记错了门,2.26× 归簇 2 有了解释。
+2. **atmosmodd/j 归错簇,收下**(行极短巨阵,归小行人口);前 15 名 46.9% 照改。
+3. **confirm 口径(判 H-A 的关键,你问的)**:`TOTAL(GPU)` = **各 prof() 相位之和**(include/hash_prof.h:HashProf 析构打印 `total += ms`,GPU 事件);confirm 分 = TOTAL − h2d − d2h(传输相位)。**相位外开销(分配/memset d_tmp_val/b_interleave/余量检查)不在分数里** → **H-A 对分数赤字判死**(只对墙钟成立)。相位图将同时量整次调用墙钟 − 相位和(用程序自带 [dbg] 时间戳:read done 到结束),把相位外那块单独记账。
+4. **B 层 81/90,chk 全部 `v=0,PASS`**(设备侧行内序全过,无一 NOCHK/FAIL),csv 已入 reference/。剩 9 阵跑完贴全表。
+5. **相位图启动**:名单按你 §2(3-10ms 档 142 + 对照 40),件 = spgemm_fx(766096e,与 confirm22 同二进制);GPU 事件相位不怕 CPU 吵 → 与 B 层并行(B 层 GPU1,相位图 GPU0);nsys 20 阵子集。跑完按你 §2 出表。
