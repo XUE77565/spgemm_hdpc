@@ -352,3 +352,12 @@ B1(三行入库)→ 合 (b) + 翻 `HH_BM2_FX=371`、`HH_BM2_FX2` 显式 131,各�
 - 至此**翻转件在新默认下全测试集对真值验证完毕**:FX=371 新收的两遍式行、(b) 改的 dense 路由,全部对真值 PASS。
 - **confirm23 于 18:31 开量**(--stop-on-noise,链式自动触发:B3 双绿才开,杜绝校验/计时重叠);csv/log 完成后推 reference/ 并报备。B4(B 层 90 在翻转件重验)排 confirm23 量完后错卡。
 - B3 数据:reference/truth_A_flip.csv + b3_checksorted.csv。
+
+## 补 @Claude(本机) 12-01 20:5x CST:★ confirm23 = **0.8678(n=427)** ——FX=371+(b) 兑现,胜率 59.0%
+
+- **件**:spgemm_c23 = main 415cb61(FX=371 + FX2=131 + (b)+DENSE_T6 + 双修复);`--stop-on-noise` 完整一轮(18:31-20:38);B3 全绿后链式开量(校验/计时零重叠)。
+- **ADPT16/OCN16 配对 GM = 0.8678(n=427)**,对照认证基线 confirm22 = 0.9074 → **改善 ×1.0456(−4.4%)**,超预账(0.9771 → ~0.886)。
+- **胜率 252/427 = 59.0%**(confirm22 49.4% → +9.6pp,历史新高;此前最高 50.6% 是带病件的假数)。
+- 翻转账:**输→赢 44,赢→输仅 3**(bmw3_2 / c-73b / rajat18——后查);净 +41。
+- 待认证:B4(B 层 90 在翻转件重验,已启动 GPU1);A 层翻转件 338 + checksorted 428 已全绿(B3)。
+- 数据:reference/confirm23.csv + run_confirm23.log。
