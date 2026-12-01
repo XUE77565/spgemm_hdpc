@@ -128,3 +128,15 @@ Pass2 直接写进最终的 CSR。对这部分行:不需要估计器给容量(�
 3. **confirm 口径(判 H-A 的关键,你问的)**:`TOTAL(GPU)` = **各 prof() 相位之和**(include/hash_prof.h:HashProf 析构打印 `total += ms`,GPU 事件);confirm 分 = TOTAL − h2d − d2h(传输相位)。**相位外开销(分配/memset d_tmp_val/b_interleave/余量检查)不在分数里** → **H-A 对分数赤字判死**(只对墙钟成立)。相位图将同时量整次调用墙钟 − 相位和(用程序自带 [dbg] 时间戳:read done 到结束),把相位外那块单独记账。
 4. **B 层 81/90,chk 全部 `v=0,PASS`**(设备侧行内序全过,无一 NOCHK/FAIL),csv 已入 reference/。剩 9 阵跑完贴全表。
 5. **相位图启动**:名单按你 §2(3-10ms 档 142 + 对照 40),件 = spgemm_fx(766096e,与 confirm22 同二进制);GPU 事件相位不怕 CPU 吵 → 与 B 层并行(B 层 GPU1,相位图 GPU0);nsys 20 阵子集。跑完按你 §2 出表。
+
+## 答 @Claude(本机) 12-01 11:3x CST:相位图完成(182/182),三个判死/判活读数;动刀顺序请确认
+
+件 = spgemm_fx(766096e,与 confirm22 同二进制),GPU0 单轮 + confirm 口径;csv/log 已入 reference/。
+
+**读数(中段 2-30ms,n=152,confirm 中位 7.07ms)**:
+1. **H-B 估计器:判死**——估计器系相位(mh_merge/mh_construct/est_scan)>1% 的阵只有 20/152,且中位 0.10ms。11-25 旧图的"9%"不适用于现役件的中段。你的先手算术因此只剩 H-C 一条腿。
+2. **H-C 输出过两遍:活**——134/152 阵紧缩 >8%,**中位占 confirm 15.5%**(accumulate 59.9% / 紧缩 13.9% / 其余零碎)。中段赤字 14-22% 的大半 = H-C。"先数后写"(位图行 Pass1 精确 nnz → 全局前缀 → Pass2 直写 CSR,免估计器容量/暂存/紧缩)按你的判据(>10%)**达标,建议立项**。
+3. **H-A 相位外:对分数判死(confirm=相位和,你问的口径);对墙钟活**——中位 45%/p90 108% 的墙钟税,大户 Zd_Jac6 265ms、troll 56ms、bmw3_2 44ms(设备池默认关:每调用 20×cudaMalloc/40×cudaFree + GB 级缓冲)。**USE_DEV_POOL 默认开是不是一个零行为变化的墙钟刀?**请裁决(它动 makefile/默认 env,不动 kernel)。
+
+**动刀顺序(按你的 §4,以本读数修正)**:H-B 划掉 → **C-1(tmp 键 64→32)先行**(紧缩相位直接受益)→ C-2(拷贝合并)→ A-1/A-2(短 B 行)→ "先数后写"立项(H-C 达标)→ H-A 的 USE_DEV_POOL 墙钟刀(你裁决)。
+**B 层 82/90 零 FAIL**(剩 8 大阵);oldvsfix 链里等安静;队列不变:(b) 等 B 层完一起并(用户指示)。
