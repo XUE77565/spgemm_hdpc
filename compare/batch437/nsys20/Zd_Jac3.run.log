@@ -1,0 +1,94 @@
+[dbg     0.000 ms] main entry, initializing CUDA context...
+[dbg   477.458 ms] CUDA context ready
+[dbg   477.582 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/ocean/square/Zd_Jac3.mtx
+[dbg  1110.094 ms] read done: 22835 x 22835, nnz=1916152
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  4510.120 ms] [adapt] n=22835 maxrow=1050 skew=12.5 → hash (pregate -6.47 fp=160789949 mr=1050 sk=12.5)
+[dbg  4510.131 ms] [hash] start (HASH_CAP=16384)
+[dbg  4511.521 ms] [hash-prof] h2d                0.859 ms
+[dbg  4511.526 ms] [hash] h2d
+[dbg  4538.054 ms] [hash] HASH_BI: B16 交织 1916152 项(+29.2MB)
+[dbg  4538.309 ms] [hash-prof] count_flop         0.208 ms
+[dbg  4538.314 ms] [hash] avg_product=6963.7 (total_flop=159016954)
+[dbg  4538.553 ms] [hash-prof] mh_construct       0.052 ms
+[dbg  4538.559 ms] [hash] est_expand=1.80(total_flop=159016954)
+[dbg  4538.740 ms] [hash-prof] mh_merge           0.171 ms
+[dbg  4538.946 ms] [hash-prof] est_scan           0.108 ms
+[dbg  4539.262 ms] [hash] diter bin=0 行 / 22835
+[dbg  4539.266 ms] [hash] k7 bin=0 行 / 22835
+[dbg  4539.268 ms] [hash] bins: 0:1558 1:2 2:982 3:1100 4:1218 5:1655 6:1691 7:1600 8:4601 21:7656 22:607 23:165 
+[dbg  4539.278 ms] [hash-prof] binning            0.260 ms
+[dbg  4540.676 ms] [hash] RTABLE: b9=0(0.00) b45=1(0.20) sz=1 → h69=1 h45=1 h55=1
+[dbg  4555.903 ms] [hash-prof] accumulate        14.907 ms
+[dbg  4555.926 ms] [hash] dbg: overflow=1 ovf_cnt=25
+[dbg  4555.928 ms] [hash] row-retry: 25 行 → flop 定表重跑
+[dbg  4555.938 ms] [rtprof] 2 memset_overflow
+[dbg  4556.070 ms] [rtprof] 3 prep_scan+rslot(全A_rows memset 22835)
+[dbg  4556.117 ms] [rtprof] 4 rslot_scan(全A_rows inclusive)+D2H#1
+[dbg  4556.355 ms] [rtprof] 5 D2H#2/3(rtab尾)+arena_alloc=819200 槽
+[dbg  4556.408 ms] [rtprof] 6 gather_flop+2×D2H(分流)
+[dbg  4556.481 ms] [hash] v40 SMEM 重试车: 10/25 行 ht=16384(SMEM=192KB);鲸鱼全局路 15 行
+[dbg  4556.556 ms] [rtprof] 7 车发射+全局路完成
+[dbg  4556.559 ms] [hash] docs/54 retry 免排序: 25 行(r_slots=60042)→csort
+[dbg  4556.561 ms] [rtprof] 8 retry排序段完成
+[dbg  4556.704 ms] [hash-prof] retry              0.766 ms
+[dbg  4556.813 ms] [hash-prof] cnnz_scan          0.083 ms
+[dbg  4556.816 ms] [hash] C_nnz=17998654 (est=29072706, 1.62x over-alloc)
+[dbg  4557.027 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  4558.331 ms] [hash-prof] compact+sort       1.185 ms
+[dbg  4566.094 ms] [hash-prof] d2h                7.570 ms
+[dbg  4566.691 ms] [hash-prof] TOTAL(GPU)       26.168 ms
+[dbg  4566.697 ms] warmup done
+[dbg  4566.719 ms] T4f adaptive self_product: start
+[dbg  4566.751 ms] [adapt] n=22835 maxrow=1050 skew=12.5 → hash (pregate -6.47 fp=160789949 mr=1050 sk=12.5)
+[dbg  4566.754 ms] [hash] start (HASH_CAP=16384)
+[dbg  4569.086 ms] [hash-prof] h2d                2.235 ms
+[dbg  4569.091 ms] [hash] h2d
+[dbg  4569.265 ms] [hash] HASH_BI: B16 交织 1916152 项(+29.2MB)
+[dbg  4569.356 ms] [hash-prof] count_flop         0.060 ms
+[dbg  4569.359 ms] [hash] avg_product=6963.7 (total_flop=159016954)
+[dbg  4569.464 ms] [hash-prof] mh_construct       0.038 ms
+[dbg  4569.468 ms] [hash] est_expand=1.80(total_flop=159016954)
+[dbg  4569.637 ms] [hash-prof] mh_merge           0.158 ms
+[dbg  4569.749 ms] [hash-prof] est_scan           0.040 ms
+[dbg  4569.894 ms] [hash] diter bin=0 行 / 22835
+[dbg  4569.897 ms] [hash] k7 bin=0 行 / 22835
+[dbg  4569.900 ms] [hash] bins: 0:1558 1:2 2:982 3:1100 4:1218 5:1655 6:1691 7:1600 8:4601 21:7656 22:607 23:165 
+[dbg  4569.910 ms] [hash-prof] binning            0.113 ms
+[dbg  4569.924 ms] [hash] RTABLE: b9=0(0.00) b45=1(0.20) sz=1 → h69=1 h45=1 h55=1
+[dbg  4572.391 ms] [hash-prof] accumulate         2.217 ms
+[dbg  4572.407 ms] [hash] dbg: overflow=1 ovf_cnt=25
+[dbg  4572.409 ms] [hash] row-retry: 25 行 → flop 定表重跑
+[dbg  4572.417 ms] [rtprof] 2 memset_overflow
+[dbg  4572.471 ms] [rtprof] 3 prep_scan+rslot(全A_rows memset 22835)
+[dbg  4572.516 ms] [rtprof] 4 rslot_scan(全A_rows inclusive)+D2H#1
+[dbg  4572.710 ms] [rtprof] 5 D2H#2/3(rtab尾)+arena_alloc=819200 槽
+[dbg  4572.747 ms] [rtprof] 6 gather_flop+2×D2H(分流)
+[dbg  4572.818 ms] [hash] v40 SMEM 重试车: 10/25 行 ht=16384(SMEM=192KB);鲸鱼全局路 15 行
+[dbg  4572.871 ms] [rtprof] 7 车发射+全局路完成
+[dbg  4572.873 ms] [hash] docs/54 retry 免排序: 25 行(r_slots=60042)→csort
+[dbg  4572.875 ms] [rtprof] 8 retry排序段完成
+[dbg  4573.023 ms] [hash-prof] retry              0.603 ms
+[dbg  4573.095 ms] [hash-prof] cnnz_scan          0.045 ms
+[dbg  4573.098 ms] [hash] C_nnz=17998654 (est=29072706, 1.62x over-alloc)
+[dbg  4573.204 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  4574.094 ms] [hash-prof] compact+sort       0.788 ms
+[dbg  4581.850 ms] [hash-prof] d2h                7.563 ms
+[dbg  4582.369 ms] [hash-prof] TOTAL(GPU)       13.859 ms
+[dbg  4582.374 ms] T4f adaptive self_product: done (C_nnz=17998654)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/ocean/square/Zd_Jac3.mtx...
+Input A: 22835 x 22835, nnz = 1916152, sparsity = 99.63%
+===============WARMINGUP (1 rounds)===============[adapt] n=22835 maxrow=1050 skew=12.5 → hash (pregate -6.47 fp=160789949 mr=1050 sk=12.5)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=22835 maxrow=1050 skew=12.5 → hash (pregate -6.47 fp=160789949 mr=1050 sk=12.5)
+Result C: 22835 x 22835, nnz = 17998654, sparsity = 96.55%
+Time: 15.658 ms
+
+=== All tests completed ===
+Collecting data...
+Generating '/tmp/nsys-report-07a0.qdstrm'
+[1/1] [0%                          ] Zd_Jac3.nsys-rep[1/1] [0%                          ] Zd_Jac3.nsys-rep[1/1] [====25%                     ] Zd_Jac3.nsys-rep[1/1] [============57%             ] Zd_Jac3.nsys-rep[1/1] [=====================89%    ] Zd_Jac3.nsys-rep[1/1] [======================90%   ] Zd_Jac3.nsys-rep[1/1] [======================91%   ] Zd_Jac3.nsys-rep[1/1] [======================92%   ] Zd_Jac3.nsys-rep[1/1] [=======================93%  ] Zd_Jac3.nsys-rep[1/1] [========================100%] Zd_Jac3.nsys-rep[1/1] [========================100%] Zd_Jac3.nsys-rep
+Generated:
+    /tmp/nsys20_out/Zd_Jac3.nsys-rep

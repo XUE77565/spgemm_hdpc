@@ -1,0 +1,72 @@
+[dbg     0.000 ms] main entry, initializing CUDA context...
+[dbg   474.235 ms] CUDA context ready
+[dbg   474.339 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/ocean/square/af_4_k101.mtx
+[dbg  4109.206 ms] read done: 503625 x 503625, nnz=17550675
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  7455.885 ms] [adapt] n=503625 maxrow=35 skew=1.0 → hash (pregate -9.31 fp=611618154 mr=35 sk=1.0)
+[dbg  7455.903 ms] [hash] start (HASH_CAP=16384)
+[dbg  7464.179 ms] [hash-prof] h2d                7.709 ms
+[dbg  7464.185 ms] [hash] h2d
+[dbg  7475.933 ms] [hash] HASH_BI: B16 交织 17550675 项(+267.8MB)
+[dbg  7476.579 ms] [hash-prof] count_flop         0.304 ms
+[dbg  7476.585 ms] [hash] avg_product=1216.0 (total_flop=612413375)
+[dbg  7476.898 ms] [hash-prof] mh_construct       0.211 ms
+[dbg  7476.903 ms] [hash] est_expand=1.80(total_flop=612413375)
+[dbg  7477.533 ms] [hash-prof] mh_merge           0.619 ms
+[dbg  7477.795 ms] [hash-prof] est_scan           0.100 ms
+[dbg  7478.447 ms] [hash] diter bin=0 行 / 503625
+[dbg  7478.452 ms] [hash] k7 bin=0 行 / 503625
+[dbg  7478.454 ms] [hash] bins: 0:10 2:35 3:274150 4:229430 
+[dbg  7478.464 ms] [hash-prof] binning            0.348 ms
+[dbg  7479.687 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.46) sz=1 → h69=1 h45=1 h55=1
+[dbg  7492.790 ms] [hash-prof] accumulate        12.501 ms
+[dbg  7492.808 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  7493.016 ms] [hash-prof] cnnz_scan          0.102 ms
+[dbg  7493.021 ms] [hash] C_nnz=47472025 (est=85689855, 1.81x over-alloc)
+[dbg  7493.462 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  7494.615 ms] [hash-prof] compact+sort       1.031 ms
+[dbg  7514.613 ms] [hash-prof] d2h               19.979 ms
+[dbg  7516.145 ms] [hash-prof] TOTAL(GPU)       42.903 ms
+[dbg  7516.152 ms] warmup done
+[dbg  7516.169 ms] T4f adaptive self_product: start
+[dbg  7516.657 ms] [adapt] n=503625 maxrow=35 skew=1.0 → hash (pregate -9.31 fp=611618154 mr=35 sk=1.0)
+[dbg  7516.661 ms] [hash] start (HASH_CAP=16384)
+[dbg  7528.999 ms] [hash-prof] h2d               12.150 ms
+[dbg  7529.004 ms] [hash] h2d
+[dbg  7529.379 ms] [hash] HASH_BI: B16 交织 17550675 项(+267.8MB)
+[dbg  7529.879 ms] [hash-prof] count_flop         0.238 ms
+[dbg  7529.883 ms] [hash] avg_product=1216.0 (total_flop=612413375)
+[dbg  7530.153 ms] [hash-prof] mh_construct       0.196 ms
+[dbg  7530.157 ms] [hash] est_expand=1.80(total_flop=612413375)
+[dbg  7530.761 ms] [hash-prof] mh_merge           0.594 ms
+[dbg  7530.945 ms] [hash-prof] est_scan           0.044 ms
+[dbg  7531.378 ms] [hash] diter bin=0 行 / 503625
+[dbg  7531.382 ms] [hash] k7 bin=0 行 / 503625
+[dbg  7531.384 ms] [hash] bins: 0:10 2:35 3:274150 4:229430 
+[dbg  7531.393 ms] [hash-prof] binning            0.168 ms
+[dbg  7531.406 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.46) sz=1 → h69=1 h45=1 h55=1
+[dbg  7537.551 ms] [hash-prof] accumulate         5.598 ms
+[dbg  7537.566 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  7537.700 ms] [hash-prof] cnnz_scan          0.055 ms
+[dbg  7537.704 ms] [hash] C_nnz=47472025 (est=85689855, 1.81x over-alloc)
+[dbg  7538.028 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  7539.130 ms] [hash-prof] compact+sort       0.992 ms
+[dbg  7559.130 ms] [hash-prof] d2h               19.982 ms
+[dbg  7560.618 ms] [hash-prof] TOTAL(GPU)       40.016 ms
+[dbg  7560.624 ms] T4f adaptive self_product: done (C_nnz=47472025)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/ocean/square/af_4_k101.mtx...
+Input A: 503625 x 503625, nnz = 17550675, sparsity = 99.99%
+===============WARMINGUP (1 rounds)===============[adapt] n=503625 maxrow=35 skew=1.0 → hash (pregate -9.31 fp=611618154 mr=35 sk=1.0)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=503625 maxrow=35 skew=1.0 → hash (pregate -9.31 fp=611618154 mr=35 sk=1.0)
+Result C: 503625 x 503625, nnz = 47472025, sparsity = 99.98%
+Time: 44.457 ms
+
+=== All tests completed ===
+Collecting data...
+Generating '/tmp/nsys-report-3185.qdstrm'
+[1/1] [0%                          ] af_4_k101.nsys-rep[1/1] [0%                          ] af_4_k101.nsys-rep[1/1] [==20%                       ] af_4_k101.nsys-rep[1/1] [============54%             ] af_4_k101.nsys-rep[1/1] [=====================87%    ] af_4_k101.nsys-rep[1/1] [=====================88%    ] af_4_k101.nsys-rep[1/1] [=====================89%    ] af_4_k101.nsys-rep[1/1] [======================90%   ] af_4_k101.nsys-rep[1/1] [======================91%   ] af_4_k101.nsys-rep[1/1] [======================92%   ] af_4_k101.nsys-rep[1/1] [=======================93%  ] af_4_k101.nsys-rep[1/1] [=======================94%  ] af_4_k101.nsys-rep[1/1] [=======================95%  ] af_4_k101.nsys-rep[1/1] [========================100%] af_4_k101.nsys-rep[1/1] [========================100%] af_4_k101.nsys-rep
+Generated:
+    /tmp/nsys20_out/af_4_k101.nsys-rep

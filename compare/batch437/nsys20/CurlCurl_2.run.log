@@ -1,0 +1,72 @@
+[dbg     0.000 ms] main entry, initializing CUDA context...
+[dbg   476.713 ms] CUDA context ready
+[dbg   476.841 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/ocean/square/CurlCurl_2.mtx
+[dbg  2461.264 ms] read done: 806529 x 806529, nnz=8921789
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  5823.421 ms] [adapt] n=806529 maxrow=13 skew=1.2 → hash (pregate -8.05 fp=98692445 mr=13 sk=1.2)
+[dbg  5823.441 ms] [hash] start (HASH_CAP=16384)
+[dbg  5827.977 ms] [hash-prof] h2d                3.985 ms
+[dbg  5827.983 ms] [hash] h2d
+[dbg  5839.705 ms] [hash] HASH_BI: B16 交织 8921789 项(+136.1MB)
+[dbg  5840.455 ms] [hash-prof] count_flop         0.414 ms
+[dbg  5840.462 ms] [hash] avg_product=123.2 (total_flop=99377487)
+[dbg  5840.871 ms] [hash-prof] mh_construct       0.283 ms
+[dbg  5840.877 ms] [hash] est_expand=1.80(total_flop=99377487)
+[dbg  5841.391 ms] [hash-prof] mh_merge           0.504 ms
+[dbg  5841.793 ms] [hash-prof] est_scan           0.198 ms
+[dbg  5842.473 ms] [hash] diter bin=0 行 / 806529
+[dbg  5842.479 ms] [hash] k7 bin=0 行 / 806529
+[dbg  5842.481 ms] [hash] bins: 0:10909 2:86474 3:709140 19:2 23:4 
+[dbg  5842.492 ms] [hash-prof] binning            0.336 ms
+[dbg  5843.778 ms] [hash] RTABLE: b9=0(0.00) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg  5854.002 ms] [hash-prof] accumulate         9.638 ms
+[dbg  5854.020 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5854.225 ms] [hash-prof] cnnz_scan          0.096 ms
+[dbg  5854.230 ms] [hash] C_nnz=44546339 (est=80252304, 1.80x over-alloc)
+[dbg  5854.683 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5855.912 ms] [hash-prof] compact+sort       1.104 ms
+[dbg  5874.981 ms] [hash-prof] d2h               19.051 ms
+[dbg  5876.453 ms] [hash-prof] TOTAL(GPU)       35.610 ms
+[dbg  5876.460 ms] warmup done
+[dbg  5876.478 ms] T4f adaptive self_product: start
+[dbg  5877.287 ms] [adapt] n=806529 maxrow=13 skew=1.2 → hash (pregate -8.05 fp=98692445 mr=13 sk=1.2)
+[dbg  5877.292 ms] [hash] start (HASH_CAP=16384)
+[dbg  5884.753 ms] [hash-prof] h2d                7.144 ms
+[dbg  5884.763 ms] [hash] h2d
+[dbg  5885.019 ms] [hash] HASH_BI: B16 交织 8921789 项(+136.1MB)
+[dbg  5885.537 ms] [hash-prof] count_flop         0.282 ms
+[dbg  5885.541 ms] [hash] avg_product=123.2 (total_flop=99377487)
+[dbg  5885.921 ms] [hash-prof] mh_construct       0.265 ms
+[dbg  5885.925 ms] [hash] est_expand=1.80(total_flop=99377487)
+[dbg  5886.416 ms] [hash-prof] mh_merge           0.480 ms
+[dbg  5886.660 ms] [hash-prof] est_scan           0.044 ms
+[dbg  5887.086 ms] [hash] diter bin=0 行 / 806529
+[dbg  5887.091 ms] [hash] k7 bin=0 行 / 806529
+[dbg  5887.093 ms] [hash] bins: 0:10909 2:86474 3:709140 19:2 23:4 
+[dbg  5887.103 ms] [hash-prof] binning            0.151 ms
+[dbg  5887.117 ms] [hash] RTABLE: b9=0(0.00) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg  5890.258 ms] [hash-prof] accumulate         2.548 ms
+[dbg  5890.273 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5890.466 ms] [hash-prof] cnnz_scan          0.054 ms
+[dbg  5890.470 ms] [hash] C_nnz=44546339 (est=80252304, 1.80x over-alloc)
+[dbg  5890.801 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5891.960 ms] [hash-prof] compact+sort       1.049 ms
+[dbg  5911.038 ms] [hash-prof] d2h               19.060 ms
+[dbg  5912.519 ms] [hash-prof] TOTAL(GPU)       31.079 ms
+[dbg  5912.526 ms] T4f adaptive self_product: done (C_nnz=44546339)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/ocean/square/CurlCurl_2.mtx...
+Input A: 806529 x 806529, nnz = 8921789, sparsity = 100.00%
+===============WARMINGUP (1 rounds)===============[adapt] n=806529 maxrow=13 skew=1.2 → hash (pregate -8.05 fp=98692445 mr=13 sk=1.2)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=806529 maxrow=13 skew=1.2 → hash (pregate -8.05 fp=98692445 mr=13 sk=1.2)
+Result C: 806529 x 806529, nnz = 44546339, sparsity = 99.99%
+Time: 36.050 ms
+
+=== All tests completed ===
+Collecting data...
+Generating '/tmp/nsys-report-bac0.qdstrm'
+[1/1] [0%                          ] CurlCurl_2.nsys-rep[1/1] [0%                          ] CurlCurl_2.nsys-rep[1/1] [==20%                       ] CurlCurl_2.nsys-rep[1/1] [============54%             ] CurlCurl_2.nsys-rep[1/1] [=====================88%    ] CurlCurl_2.nsys-rep[1/1] [=====================89%    ] CurlCurl_2.nsys-rep[1/1] [======================90%   ] CurlCurl_2.nsys-rep[1/1] [======================91%   ] CurlCurl_2.nsys-rep[1/1] [======================92%   ] CurlCurl_2.nsys-rep[1/1] [=======================93%  ] CurlCurl_2.nsys-rep[1/1] [=======================94%  ] CurlCurl_2.nsys-rep[1/1] [=======================95%  ] CurlCurl_2.nsys-rep[1/1] [========================100%] CurlCurl_2.nsys-rep[1/1] [========================100%] CurlCurl_2.nsys-rep
+Generated:
+    /tmp/nsys20_out/CurlCurl_2.nsys-rep

@@ -1,0 +1,72 @@
+[dbg     0.000 ms] main entry, initializing CUDA context...
+[dbg   486.298 ms] CUDA context ready
+[dbg   486.410 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/ocean/square/BenElechi1.mtx
+[dbg  2922.558 ms] read done: 245874 x 245874, nnz=13150496
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  6302.453 ms] [adapt] n=245874 maxrow=54 skew=1.0 → hash (pregate -9.00 fp=703350273 mr=54 sk=1.0)
+[dbg  6302.472 ms] [hash] start (HASH_CAP=16384)
+[dbg  6308.765 ms] [hash-prof] h2d                5.788 ms
+[dbg  6308.774 ms] [hash] h2d
+[dbg  6320.673 ms] [hash] HASH_BI: B16 交织 13150496 项(+200.7MB)
+[dbg  6321.191 ms] [hash-prof] count_flop         0.222 ms
+[dbg  6321.196 ms] [hash] avg_product=2869.6 (total_flop=705555870)
+[dbg  6321.435 ms] [hash-prof] mh_construct       0.128 ms
+[dbg  6321.440 ms] [hash] est_expand=1.80(total_flop=705555870)
+[dbg  6321.875 ms] [hash-prof] mh_merge           0.424 ms
+[dbg  6322.112 ms] [hash-prof] est_scan           0.100 ms
+[dbg  6322.703 ms] [hash] diter bin=0 行 / 245874
+[dbg  6322.708 ms] [hash] k7 bin=0 行 / 245874
+[dbg  6322.710 ms] [hash] bins: 2:6 3:4818 4:240390 5:654 21:6 
+[dbg  6322.721 ms] [hash-prof] binning            0.416 ms
+[dbg  6323.960 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.98) sz=1 → h69=1 h45=1 h55=1
+[dbg  6337.269 ms] [hash-prof] accumulate        12.800 ms
+[dbg  6337.287 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  6337.402 ms] [hash-prof] cnnz_scan          0.088 ms
+[dbg  6337.406 ms] [hash] C_nnz=36261344 (est=65563039, 1.81x over-alloc)
+[dbg  6337.899 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  6338.810 ms] [hash-prof] compact+sort       0.787 ms
+[dbg  6354.122 ms] [hash-prof] d2h               15.293 ms
+[dbg  6355.250 ms] [hash-prof] TOTAL(GPU)       36.049 ms
+[dbg  6355.257 ms] warmup done
+[dbg  6355.277 ms] T4f adaptive self_product: start
+[dbg  6355.535 ms] [adapt] n=245874 maxrow=54 skew=1.0 → hash (pregate -9.00 fp=703350273 mr=54 sk=1.0)
+[dbg  6355.539 ms] [hash] start (HASH_CAP=16384)
+[dbg  6364.989 ms] [hash-prof] h2d                9.321 ms
+[dbg  6364.994 ms] [hash] h2d
+[dbg  6365.294 ms] [hash] HASH_BI: B16 交织 13150496 项(+200.7MB)
+[dbg  6365.646 ms] [hash-prof] count_flop         0.155 ms
+[dbg  6365.650 ms] [hash] avg_product=2869.6 (total_flop=705555870)
+[dbg  6365.835 ms] [hash-prof] mh_construct       0.115 ms
+[dbg  6365.839 ms] [hash] est_expand=1.80(total_flop=705555870)
+[dbg  6366.252 ms] [hash-prof] mh_merge           0.402 ms
+[dbg  6366.396 ms] [hash-prof] est_scan           0.041 ms
+[dbg  6366.722 ms] [hash] diter bin=0 行 / 245874
+[dbg  6366.726 ms] [hash] k7 bin=0 行 / 245874
+[dbg  6366.728 ms] [hash] bins: 2:6 3:4818 4:240390 5:654 21:6 
+[dbg  6366.738 ms] [hash-prof] binning            0.144 ms
+[dbg  6366.754 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.98) sz=1 → h69=1 h45=1 h55=1
+[dbg  6372.950 ms] [hash-prof] accumulate         5.704 ms
+[dbg  6372.966 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  6373.039 ms] [hash-prof] cnnz_scan          0.049 ms
+[dbg  6373.042 ms] [hash] C_nnz=36261344 (est=65563039, 1.81x over-alloc)
+[dbg  6373.363 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  6374.193 ms] [hash-prof] compact+sort       0.742 ms
+[dbg  6389.473 ms] [hash-prof] d2h               15.261 ms
+[dbg  6390.546 ms] [hash-prof] TOTAL(GPU)       31.933 ms
+[dbg  6390.553 ms] T4f adaptive self_product: done (C_nnz=36261344)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/ocean/square/BenElechi1.mtx...
+Input A: 245874 x 245874, nnz = 13150496, sparsity = 99.98%
+===============WARMINGUP (1 rounds)===============[adapt] n=245874 maxrow=54 skew=1.0 → hash (pregate -9.00 fp=703350273 mr=54 sk=1.0)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=245874 maxrow=54 skew=1.0 → hash (pregate -9.00 fp=703350273 mr=54 sk=1.0)
+Result C: 245874 x 245874, nnz = 36261344, sparsity = 99.94%
+Time: 35.278 ms
+
+=== All tests completed ===
+Collecting data...
+Generating '/tmp/nsys-report-fdce.qdstrm'
+[1/1] [0%                          ] BenElechi1.nsys-rep[1/1] [0%                          ] BenElechi1.nsys-rep[1/1] [==21%                       ] BenElechi1.nsys-rep[1/1] [============55%             ] BenElechi1.nsys-rep[1/1] [=====================89%    ] BenElechi1.nsys-rep[1/1] [======================90%   ] BenElechi1.nsys-rep[1/1] [======================91%   ] BenElechi1.nsys-rep[1/1] [======================92%   ] BenElechi1.nsys-rep[1/1] [=======================93%  ] BenElechi1.nsys-rep[1/1] [=======================94%  ] BenElechi1.nsys-rep[1/1] [========================100%] BenElechi1.nsys-rep[1/1] [========================100%] BenElechi1.nsys-rep
+Generated:
+    /tmp/nsys20_out/BenElechi1.nsys-rep

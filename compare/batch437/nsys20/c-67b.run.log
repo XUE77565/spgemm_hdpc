@@ -1,0 +1,100 @@
+[dbg     0.000 ms] main entry, initializing CUDA context...
+[dbg   484.166 ms] CUDA context ready
+[dbg   484.263 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/ocean/square/c-67b.mtx
+[dbg   595.706 ms] read done: 57975 x 57975, nnz=531935
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  3995.855 ms] [adapt] n=57975 maxrow=2346 skew=255.7 → hash (pregate -4.21 fp=4880636 mr=2346 sk=255.7)
+[dbg  3995.864 ms] [hash] start (HASH_CAP=16384)
+[dbg  3996.441 ms] [hash-prof] h2d                0.280 ms
+[dbg  3996.446 ms] [hash] h2d
+[dbg  4022.189 ms] [hash] HASH_BI: B16 交织 531935 项(+8.1MB)
+[dbg  4022.425 ms] [hash-prof] count_flop         0.194 ms
+[dbg  4022.430 ms] [hash] avg_product=2085.3 (total_flop=120893775)
+[dbg  4022.672 ms] [hash-prof] mh_construct       0.075 ms
+[dbg  4022.677 ms] [hash] est_expand=1.80(total_flop=120893775)
+[dbg  4023.054 ms] [hash-prof] mh_merge           0.365 ms
+[dbg  4023.259 ms] [hash-prof] est_scan           0.102 ms
+[dbg  4023.662 ms] [hash] diter bin=1 行 / 57975
+[dbg  4023.667 ms] [hash] k7 bin=0 行 / 57975
+[dbg  4023.669 ms] [hash] bins: 0:3470 2:1359 3:1612 4:1700 5:2027 6:5501 7:7142 8:10385 9:177 13:1 19:102 21:10447 22:8965 23:5087 
+[dbg  4023.680 ms] [hash-prof] binning            0.272 ms
+[dbg  4025.085 ms] [hash] RTABLE: b9=0(0.01) b45=1(0.11) sz=1 → h69=1 h45=1 h55=1
+[dbg  4025.161 ms] [hash] 方案5 规模门:跳过(dense_nr=1 Σest=52109/71389316, flop=149814)
+[dbg  4025.174 ms] [hash-prof] dense_count        0.070 ms
+[dbg  4025.175 ms] [hash] 方案5:count pass 0 dense 行(Σest=0 Σnnz=0)→ cnnz_scan 后直写终态
+[dbg  4042.036 ms] [hash-prof] accumulate        16.337 ms
+[dbg  4042.054 ms] [hash] dbg: overflow=1 ovf_cnt=36
+[dbg  4042.056 ms] [hash] row-retry: 36 行 → flop 定表重跑
+[dbg  4042.065 ms] [rtprof] 2 memset_overflow
+[dbg  4042.192 ms] [rtprof] 3 prep_scan+rslot(全A_rows memset 57975)
+[dbg  4042.242 ms] [rtprof] 4 rslot_scan(全A_rows inclusive)+D2H#1
+[dbg  4042.510 ms] [rtprof] 5 D2H#2/3(rtab尾)+arena_alloc=1179648 槽
+[dbg  4042.569 ms] [rtprof] 6 gather_flop+2×D2H(分流)
+[dbg  4042.618 ms] [hash] v40 SMEM 重试车: 36/36 行 ht=16384(SMEM=192KB);鲸鱼全局路 0 行
+[dbg  4042.621 ms] [rtprof] 7 车发射+全局路完成
+[dbg  4042.623 ms] [hash] docs/54 retry 免排序: 36 行(r_slots=192132)→csort
+[dbg  4042.624 ms] [rtprof] 8 retry排序段完成
+[dbg  4042.634 ms] [hash-prof] retry              0.568 ms
+[dbg  4042.750 ms] [hash-prof] cnnz_scan          0.088 ms
+[dbg  4042.754 ms] [hash] C_nnz=41530117 (est=71389316, 1.72x over-alloc)
+[dbg  4043.162 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  4045.225 ms] [hash-prof] compact+sort       1.936 ms
+[dbg  4066.842 ms] [hash-prof] d2h               21.408 ms
+[dbg  4067.781 ms] [hash-prof] TOTAL(GPU)       41.695 ms
+[dbg  4067.787 ms] warmup done
+[dbg  4067.806 ms] T4f adaptive self_product: start
+[dbg  4067.866 ms] [adapt] n=57975 maxrow=2346 skew=255.7 → hash (pregate -4.21 fp=4880636 mr=2346 sk=255.7)
+[dbg  4067.870 ms] [hash] start (HASH_CAP=16384)
+[dbg  4069.563 ms] [hash-prof] h2d                1.602 ms
+[dbg  4069.566 ms] [hash] h2d
+[dbg  4069.709 ms] [hash] HASH_BI: B16 交织 531935 项(+8.1MB)
+[dbg  4069.802 ms] [hash-prof] count_flop         0.064 ms
+[dbg  4069.805 ms] [hash] avg_product=2085.3 (total_flop=120893775)
+[dbg  4069.973 ms] [hash-prof] mh_construct       0.075 ms
+[dbg  4069.977 ms] [hash] est_expand=1.80(total_flop=120893775)
+[dbg  4070.330 ms] [hash-prof] mh_merge           0.342 ms
+[dbg  4070.461 ms] [hash-prof] est_scan           0.040 ms
+[dbg  4070.614 ms] [hash] diter bin=1 行 / 57975
+[dbg  4070.617 ms] [hash] k7 bin=0 行 / 57975
+[dbg  4070.620 ms] [hash] bins: 0:3470 2:1359 3:1612 4:1700 5:2027 6:5501 7:7142 8:10385 9:177 13:1 19:102 21:10447 22:8965 23:5087 
+[dbg  4070.630 ms] [hash-prof] binning            0.120 ms
+[dbg  4070.644 ms] [hash] RTABLE: b9=0(0.01) b45=1(0.11) sz=1 → h69=1 h45=1 h55=1
+[dbg  4070.686 ms] [hash] 方案5 规模门:跳过(dense_nr=1 Σest=52109/71389316, flop=149814)
+[dbg  4070.698 ms] [hash-prof] dense_count        0.042 ms
+[dbg  4070.700 ms] [hash] 方案5:count pass 0 dense 行(Σest=0 Σnnz=0)→ cnnz_scan 后直写终态
+[dbg  4074.729 ms] [hash-prof] accumulate         3.401 ms
+[dbg  4074.744 ms] [hash] dbg: overflow=1 ovf_cnt=36
+[dbg  4074.747 ms] [hash] row-retry: 36 行 → flop 定表重跑
+[dbg  4074.754 ms] [rtprof] 2 memset_overflow
+[dbg  4074.812 ms] [rtprof] 3 prep_scan+rslot(全A_rows memset 57975)
+[dbg  4075.008 ms] [rtprof] 4 rslot_scan(全A_rows inclusive)+D2H#1
+[dbg  4075.198 ms] [rtprof] 5 D2H#2/3(rtab尾)+arena_alloc=1179648 槽
+[dbg  4075.235 ms] [rtprof] 6 gather_flop+2×D2H(分流)
+[dbg  4075.283 ms] [hash] v40 SMEM 重试车: 36/36 行 ht=16384(SMEM=192KB);鲸鱼全局路 0 行
+[dbg  4075.286 ms] [rtprof] 7 车发射+全局路完成
+[dbg  4075.287 ms] [hash] docs/54 retry 免排序: 36 行(r_slots=192132)→csort
+[dbg  4075.288 ms] [rtprof] 8 retry排序段完成
+[dbg  4075.300 ms] [hash-prof] retry              0.542 ms
+[dbg  4075.374 ms] [hash-prof] cnnz_scan          0.047 ms
+[dbg  4075.377 ms] [hash] C_nnz=41530117 (est=71389316, 1.72x over-alloc)
+[dbg  4075.611 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  4077.294 ms] [hash-prof] compact+sort       1.567 ms
+[dbg  4098.899 ms] [hash-prof] d2h               21.400 ms
+[dbg  4099.785 ms] [hash-prof] TOTAL(GPU)       29.242 ms
+[dbg  4099.791 ms] T4f adaptive self_product: done (C_nnz=41530117)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/ocean/square/c-67b.mtx...
+Input A: 57975 x 57975, nnz = 531935, sparsity = 99.98%
+===============WARMINGUP (1 rounds)===============[adapt] n=57975 maxrow=2346 skew=255.7 → hash (pregate -4.21 fp=4880636 mr=2346 sk=255.7)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=57975 maxrow=2346 skew=255.7 → hash (pregate -4.21 fp=4880636 mr=2346 sk=255.7)
+Result C: 57975 x 57975, nnz = 41530117, sparsity = 98.76%
+Time: 31.987 ms
+
+=== All tests completed ===
+Collecting data...
+Generating '/tmp/nsys-report-974c.qdstrm'
+[1/1] [0%                          ] c-67b.nsys-rep[1/1] [0%                          ] c-67b.nsys-rep[1/1] [====25%                     ] c-67b.nsys-rep[1/1] [============55%             ] c-67b.nsys-rep[1/1] [=====================86%    ] c-67b.nsys-rep[1/1] [=====================87%    ] c-67b.nsys-rep[1/1] [=====================88%    ] c-67b.nsys-rep[1/1] [=====================89%    ] c-67b.nsys-rep[1/1] [======================90%   ] c-67b.nsys-rep[1/1] [======================91%   ] c-67b.nsys-rep[1/1] [======================92%   ] c-67b.nsys-rep[1/1] [=======================93%  ] c-67b.nsys-rep[1/1] [========================100%] c-67b.nsys-rep[1/1] [========================100%] c-67b.nsys-rep
+Generated:
+    /tmp/nsys20_out/c-67b.nsys-rep

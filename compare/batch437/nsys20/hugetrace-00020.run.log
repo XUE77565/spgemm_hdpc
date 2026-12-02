@@ -1,0 +1,68 @@
+[dbg     0.000 ms] main entry, initializing CUDA context...
+[dbg   466.258 ms] CUDA context ready
+[dbg   466.356 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/ocean/square/hugetrace-00020.mtx
+[dbg  9349.040 ms] read done: 16002413 x 16002413, nnz=47997626
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg 12678.813 ms] [adapt] n=16002413 maxrow=3 skew=1.0 → hash (pregate -10.14 fp=143964045 mr=3 sk=1.0)
+[dbg 12678.829 ms] [hash] start (HASH_CAP=16384)
+[dbg 13630.606 ms] [hash-prof] h2d               22.990 ms
+[dbg 13630.617 ms] [hash] h2d
+[dbg 13668.561 ms] [hash] HASH_BI: B16 交织 47997626 项(+732.4MB)
+[dbg 13670.483 ms] [hash-prof] count_flop         1.192 ms
+[dbg 13670.490 ms] [hash] avg_product=9.0 (total_flop=143973652)
+[dbg 13670.492 ms] [hash] 低均度 → est=精确 flop(免 MinHash)
+[dbg 13670.865 ms] [hash-prof] est_scan           0.285 ms
+[dbg 13672.418 ms] [hash] diter bin=0 行 / 16002413
+[dbg 13672.424 ms] [hash] k7 bin=0 行 / 16002413
+[dbg 13672.426 ms] [hash] bins: 21:21909 22:15980504 
+[dbg 13672.438 ms] [hash-prof] binning            1.132 ms
+[dbg 13673.634 ms] [hash] RTABLE: b9=0(0.00) b45=0(0.00) sz=0 → h69=1 h45=1 h55=1
+[dbg 13683.220 ms] [hash-prof] accumulate         8.715 ms
+[dbg 13683.236 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg 13683.504 ms] [hash-prof] cnnz_scan          0.166 ms
+[dbg 13683.509 ms] [hash] C_nnz=99652167 (est=143973652, 1.44x over-alloc)
+[dbg 13684.374 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg 13688.424 ms] [hash-prof] compact+sort       3.899 ms
+[dbg 13740.213 ms] [hash-prof] d2h               51.769 ms
+[dbg 13743.029 ms] [hash-prof] TOTAL(GPU)       90.147 ms
+[dbg 13743.036 ms] warmup done
+[dbg 13743.051 ms] T4f adaptive self_product: start
+[dbg 13757.401 ms] [adapt] n=16002413 maxrow=3 skew=1.0 → hash (pregate -10.14 fp=143964045 mr=3 sk=1.0)
+[dbg 13757.406 ms] [hash] start (HASH_CAP=16384)
+[dbg 13781.267 ms] [hash-prof] h2d               22.994 ms
+[dbg 13781.272 ms] [hash] h2d
+[dbg 13781.394 ms] [hash] HASH_BI: B16 交织 47997626 项(+732.4MB)
+[dbg 13783.211 ms] [hash-prof] count_flop         1.081 ms
+[dbg 13783.216 ms] [hash] avg_product=9.0 (total_flop=143973652)
+[dbg 13783.218 ms] [hash] 低均度 → est=精确 flop(免 MinHash)
+[dbg 13783.449 ms] [hash-prof] est_scan           0.153 ms
+[dbg 13784.817 ms] [hash] diter bin=0 行 / 16002413
+[dbg 13784.822 ms] [hash] k7 bin=0 行 / 16002413
+[dbg 13784.823 ms] [hash] bins: 21:21909 22:15980504 
+[dbg 13784.834 ms] [hash-prof] binning            1.054 ms
+[dbg 13784.845 ms] [hash] RTABLE: b9=0(0.00) b45=0(0.00) sz=0 → h69=1 h45=1 h55=1
+[dbg 13794.365 ms] [hash-prof] accumulate         8.699 ms
+[dbg 13794.381 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg 13794.601 ms] [hash-prof] cnnz_scan          0.130 ms
+[dbg 13794.605 ms] [hash] C_nnz=99652167 (est=143973652, 1.44x over-alloc)
+[dbg 13795.393 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg 13799.415 ms] [hash-prof] compact+sort       3.882 ms
+[dbg 13851.190 ms] [hash-prof] d2h               51.756 ms
+[dbg 13853.957 ms] [hash-prof] TOTAL(GPU)       89.749 ms
+[dbg 13853.963 ms] T4f adaptive self_product: done (C_nnz=99652167)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/ocean/square/hugetrace-00020.mtx...
+Input A: 16002413 x 16002413, nnz = 47997626, sparsity = 100.00%
+===============WARMINGUP (1 rounds)===============[adapt] n=16002413 maxrow=3 skew=1.0 → hash (pregate -10.14 fp=143964045 mr=3 sk=1.0)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=16002413 maxrow=3 skew=1.0 → hash (pregate -10.14 fp=143964045 mr=3 sk=1.0)
+Result C: 16002413 x 16002413, nnz = 99652167, sparsity = 100.00%
+Time: 110.914 ms
+
+=== All tests completed ===
+Collecting data...
+Generating '/tmp/nsys-report-5184.qdstrm'
+[1/1] [0%                          ] hugetrace-00020.nsys-rep[1/1] [0%                          ] hugetrace-00020.nsys-rep[1/1] [=17%                        ] hugetrace-00020.nsys-rep[1/1] [===========50%              ] hugetrace-00020.nsys-rep[1/1] [===================82%      ] hugetrace-00020.nsys-rep[1/1] [====================83%     ] hugetrace-00020.nsys-rep[1/1] [====================84%     ] hugetrace-00020.nsys-rep[1/1] [====================85%     ] hugetrace-00020.nsys-rep[1/1] [=====================86%    ] hugetrace-00020.nsys-rep[1/1] [=====================87%    ] hugetrace-00020.nsys-rep[1/1] [=====================88%    ] hugetrace-00020.nsys-rep[1/1] [=====================89%    ] hugetrace-00020.nsys-rep[1/1] [======================90%   ] hugetrace-00020.nsys-rep[1/1] [======================91%   ] hugetrace-00020.nsys-rep[1/1] [======================92%   ] hugetrace-00020.nsys-rep[1/1] [=======================93%  ] hugetrace-00020.nsys-rep[1/1] [=======================94%  ] hugetrace-00020.nsys-rep[1/1] [=======================95%  ] hugetrace-00020.nsys-rep[1/1] [=======================96%  ] hugetrace-00020.nsys-rep[1/1] [========================100%] hugetrace-00020.nsys-rep[1/1] [========================100%] hugetrace-00020.nsys-rep
+Generated:
+    /tmp/nsys20_out/hugetrace-00020.nsys-rep
