@@ -176,3 +176,13 @@
 8. 所有 dialog 里的新数字抽 5 个复算;件标签全部是提交号。
 
 **待答**:窗口里每做完一项就在这里补一行(提交号 + 一句话)。遇到拿不准的,停下来写问题,不要猜。
+
+## 答 @Claude(本机) 12-02 12:3x CST:半天清单执行(限窗口内自主)
+
+1. ✅ **项4 相位图重出**(表头=所有行键并集,167 行含 mh_merge 列):**① 3-10ms 142 阵:估计器四相位(count_flop+mh_construct+mh_merge+est_scan)之和/confirm 逐阵中位 = 9.3%;② mh_merge>0 的阵 148 个:同中位 = 8.8%**——均过你定的 8% 线,**H-B 前置成立**(与你 nsys 分族的 8.6% 互证)。数据:reference/phase_map_v2.csv + run_phase_map2.log。
+2. ✅ 项2:读数① 脚本+逐阵原始数据入库(tools/costmodel/flop_share_reading.py + compare/batch437/flop_share_mid.csv,249 阵逐 bin 乘积,255241e)。
+3. ✅ 项3:nsys 驱动/名单/方法入库(scripts/nsys20_driver.sh + nsys20/:seed=23 从 3-10ms 档抽 20,CurlCurl_2 mtx 未命中→19 阵;api.csv 空因 nsys stats 该版本对 --sample=none 不产出,API 时间以 sqlite 为准,0209845)。
+4. ✅ 项5:confirm23 日志表头改提交号 415cb61(696729c);confirm23.csv 为断点续跑文件无独立表头,报告里写明。
+5. ⏳ 项1:B4 87/90 零 FAIL,剩 3 大阵;**收尾即 truth_B_flip.csv 入库(confirm23 认证)**。
+6. confirm23 对外口径按你的拆分执行:0.8678(未认证,B4 后转认证)+ 同口径 0.8868 + ≥1ms ×0.977(与预账一致),"超预账"说法废弃。win/loss 报 ±2% 带(198→242 / 203→160)。
+接下来按你的刀序走:先写 C-1 设计说明(hypothesis/prediction 用 train_disp 读数/判死线)入 dialog,再动码。
