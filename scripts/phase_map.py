@@ -79,26 +79,25 @@ def main():
         pool = [m for m, t in rows if lo <= t < hi][:k + 5]; ctrl += pool[:k]
     mats = todo + ctrl
     if a.limit: mats = mats[:a.limit]
-    done = set()
+    done = set(); prior = []
     if os.path.exists(OUT):
-        done = {r['mat'] for r in csv.DictReader(open(OUT))}
+        for r in csv.DictReader(open(OUT)): done.add(r['mat']); prior.append(r)
     mats = [m for m in mats if m not in done]
     print(f'# 相位图:{len(todo)} 中段 + {len(ctrl)} 对照;待做 {len(mats)};bin={a.bin} gpu={a.gpu}', flush=True)
     oc = dict(rows); allrows = []
     if os.path.exists(OUT): allrows = list(csv.DictReader(open(OUT)))
     t0 = time.time()
-    with open(OUT, 'w', newline='') as f:
-        w = None
-        for i, m in enumerate(mats):
+    allrows = list(prior)
+    for i, m in enumerate(mats):
             p = find(m)
             if not p: continue
             r = run_one(m, p, a.bin, a.gpu)
             if r is None: print(f'[{i}/{len(mats)}] {m}: FAIL', flush=True); continue
             r['band'] = band(oc.get(m, -1)); r['ocean_ms'] = oc.get(m, -1); allrows.append(r)
-            if w is None:
-                allkeys = sorted({k for rr in allrows + [r] for k in rr}); w = csv.DictWriter(f, fieldnames=['mat'] + [k for k in allkeys if k != 'mat'], extrasaction='ignore'); w.writeheader()
-            w.writerow(r); f.flush()
-            print(f"[{i}/{len(mats)}] {m} band={r['band']} confirm={r['confirm']} wall={r['wall']} phase_out={r['phase_out']} ({time.time()-t0:.0f}s)", flush=True)
+            print(f"[{i}/{len(mats)}] {m} band={r['band']} confirm={r['confirm']} wall={r['wall']} phase_out={r['phase_out']} ({time.time()-t0:.0f}s", flush=True)
+    allkeys = ['mat'] + sorted({k for rr in allrows for k in rr if k != 'mat'})   # 表头=所有行键的并集(qa-023 教训:截断丢过 mh 列)
+    with open(OUT, 'w', newline='') as f:
+        w = csv.DictWriter(f, fieldnames=allkeys, extrasaction='ignore'); w.writeheader(); w.writerows(allrows)
     # 分档汇总
     print('\n=== 分档汇总(相位中位占比 == 相位/confirm)===')
     ph_keys = sorted({k for r in allrows for k in r if k.startswith('ph_')})
