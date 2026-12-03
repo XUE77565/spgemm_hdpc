@@ -1,0 +1,74 @@
+[dbg     0.000 ms] main entry, initializing CUDA context...
+[dbg   586.078 ms] CUDA context ready
+[dbg   586.227 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/nasa2910.mtx
+[dbg   626.518 ms] read done: 2910 x 2910, nnz=174296
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  4585.457 ms] [adapt] n=2910 maxrow=175 skew=2.9 → hash (-2.85 fp=10439552 mr=175 sk=2.9)
+[dbg  4585.465 ms] [hash] start (HASH_CAP=16384)
+[dbg  4585.976 ms] [hash-prof] h2d                0.093 ms
+[dbg  4585.981 ms] [hash] h2d
+[dbg  4612.715 ms] [hash] HASH_BI: B16 交织 174296 项(+2.7MB)
+[dbg  4612.952 ms] [hash-prof] count_flop         0.195 ms
+[dbg  4612.956 ms] [hash] avg_product=4488.7 (total_flop=13062106)
+[dbg  4613.019 ms] [hash-prof] mh_construct       0.045 ms
+[dbg  4613.023 ms] [hash] est_expand=1.80(total_flop=13062106)
+[dbg  4613.084 ms] [hash-prof] mh_merge           0.050 ms
+[dbg  4613.201 ms] [hash-prof] est_scan           0.101 ms
+[dbg  4613.523 ms] [hash] diter bin=0 行 / 2910
+[dbg  4613.527 ms] [hash] k7 bin=0 行 / 2910
+[dbg  4613.529 ms] [hash] bins: 4:290 5:2025 6:595 
+[dbg  4613.539 ms] [hash-prof] binning            0.266 ms
+[dbg  4615.255 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.80) sz=0 → h69=1 h45=1 h55=1
+[dbg  4615.431 ms] [hash] dense 累积器路径(n=2910, est 占比 18.8%)
+[dbg  4615.654 ms] [hash-prof] accumulate         0.207 ms
+[dbg  4615.674 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  4615.779 ms] [hash-prof] cnnz_scan          0.080 ms
+[dbg  4615.782 ms] [hash] C_nnz=890750 (est=1587910, 1.78x over-alloc)
+[dbg  4616.009 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  4616.185 ms] [hash-prof] compact+sort       0.092 ms
+[dbg  4616.680 ms] [hash-prof] d2h                0.478 ms
+[dbg  4617.061 ms] [hash-prof] TOTAL(GPU)        1.607 ms
+[dbg  4617.067 ms] warmup done
+[dbg  4617.085 ms] T4f adaptive self_product: start
+[dbg  4617.092 ms] [adapt] n=2910 maxrow=175 skew=2.9 → hash (-2.85 fp=10439552 mr=175 sk=2.9)
+[dbg  4617.094 ms] [hash] start (HASH_CAP=16384)
+[dbg  4617.272 ms] [hash-prof] h2d                0.096 ms
+[dbg  4617.276 ms] [hash] h2d
+[dbg  4617.339 ms] [hash] HASH_BI: B16 交织 174296 项(+2.7MB)
+[dbg  4617.418 ms] [hash-prof] count_flop         0.055 ms
+[dbg  4617.421 ms] [hash] avg_product=4488.7 (total_flop=13062106)
+[dbg  4617.449 ms] [hash-prof] mh_construct       0.013 ms
+[dbg  4617.451 ms] [hash] est_expand=1.80(total_flop=13062106)
+[dbg  4617.489 ms] [hash-prof] mh_merge           0.027 ms
+[dbg  4617.538 ms] [hash-prof] est_scan           0.034 ms
+[dbg  4617.678 ms] [hash] diter bin=0 行 / 2910
+[dbg  4617.681 ms] [hash] k7 bin=0 行 / 2910
+[dbg  4617.683 ms] [hash] bins: 4:290 5:2025 6:595 
+[dbg  4617.693 ms] [hash-prof] binning            0.111 ms
+[dbg  4617.705 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.80) sz=0 → h69=1 h45=1 h55=1
+[dbg  4617.831 ms] [hash] dense 累积器路径(n=2910, est 占比 18.8%)
+[dbg  4618.009 ms] [hash-prof] accumulate         0.164 ms
+[dbg  4618.024 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  4618.097 ms] [hash-prof] cnnz_scan          0.049 ms
+[dbg  4618.100 ms] [hash] C_nnz=890750 (est=1587910, 1.78x over-alloc)
+[dbg  4618.201 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  4618.327 ms] [hash-prof] compact+sort       0.052 ms
+[dbg  4618.815 ms] [hash-prof] d2h                0.472 ms
+[dbg  4619.161 ms] [hash-prof] TOTAL(GPU)        1.074 ms
+[dbg  4619.166 ms] T4f adaptive self_product: done (C_nnz=890750)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/nasa2910.mtx...
+Input A: 2910 x 2910, nnz = 174296, sparsity = 97.94%
+===============WARMINGUP (1 rounds)===============[adapt] n=2910 maxrow=175 skew=2.9 → hash (-2.85 fp=10439552 mr=175 sk=2.9)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=2910 maxrow=175 skew=2.9 → hash (-2.85 fp=10439552 mr=175 sk=2.9)
+Result C: 2910 x 2910, nnz = 890750, sparsity = 89.48%
+Time: 2.083 ms
+
+=== All tests completed ===
+Collecting data...
+Generating '/tmp/nsys-report-3284.qdstrm'
+[1/1] [0%                          ] nasa2910.nsys-rep[1/1] [0%                          ] nasa2910.nsys-rep[1/1] [==20%                       ] nasa2910.nsys-rep[1/1] [============55%             ] nasa2910.nsys-rep[1/1] [======================90%   ] nasa2910.nsys-rep[1/1] [======================91%   ] nasa2910.nsys-rep[1/1] [======================92%   ] nasa2910.nsys-rep[1/1] [=======================93%  ] nasa2910.nsys-rep[1/1] [=======================94%  ] nasa2910.nsys-rep[1/1] [=======================95%  ] nasa2910.nsys-rep[1/1] [========================100%] nasa2910.nsys-rep[1/1] [========================100%] nasa2910.nsys-rep
+Generated:
+    /tmp/train_nsys_out/nasa2910.nsys-rep

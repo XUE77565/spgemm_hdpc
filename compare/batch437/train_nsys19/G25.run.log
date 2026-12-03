@@ -1,0 +1,74 @@
+[dbg     0.000 ms] main entry, initializing CUDA context...
+[dbg   536.888 ms] CUDA context ready
+[dbg   537.006 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/G25.mtx
+[dbg   558.981 ms] read done: 2000 x 2000, nnz=39980
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  5093.644 ms] [adapt] n=2000 maxrow=39 skew=2.0 → hash (-0.44 fp=799200 mr=39 sk=2.0)
+[dbg  5093.660 ms] [hash] start (HASH_CAP=16384)
+[dbg  5094.241 ms] [hash-prof] h2d                0.070 ms
+[dbg  5094.247 ms] [hash] h2d
+[dbg  5135.450 ms] [hash] HASH_BI: B16 交织 39980 项(+0.6MB)
+[dbg  5135.747 ms] [hash-prof] count_flop         0.238 ms
+[dbg  5135.752 ms] [hash] avg_product=419.9 (total_flop=839786)
+[dbg  5136.013 ms] [hash-prof] mh_construct       0.043 ms
+[dbg  5136.019 ms] [hash] est_expand=1.80(total_flop=839786)
+[dbg  5136.081 ms] [hash-prof] mh_merge           0.050 ms
+[dbg  5136.361 ms] [hash-prof] est_scan           0.147 ms
+[dbg  5136.790 ms] [hash] diter bin=0 行 / 2000
+[dbg  5136.794 ms] [hash] k7 bin=0 行 / 2000
+[dbg  5136.796 ms] [hash] bins: 3:3 4:431 5:1553 6:13 
+[dbg  5136.808 ms] [hash-prof] binning            0.359 ms
+[dbg  5138.908 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.99) sz=0 → h69=1 h45=1 h55=1
+[dbg  5139.164 ms] [hash] dense 累积器路径(n=2000, est 占比 21.0%)
+[dbg  5139.322 ms] [hash-prof] accumulate         0.138 ms
+[dbg  5139.345 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5139.477 ms] [hash-prof] cnnz_scan          0.104 ms
+[dbg  5139.480 ms] [hash] C_nnz=727568 (est=839786, 1.15x over-alloc)
+[dbg  5139.761 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5139.993 ms] [hash-prof] compact+sort       0.112 ms
+[dbg  5140.896 ms] [hash-prof] d2h                0.882 ms
+[dbg  5141.234 ms] [hash-prof] TOTAL(GPU)        2.143 ms
+[dbg  5141.241 ms] warmup done
+[dbg  5141.268 ms] T4f adaptive self_product: start
+[dbg  5141.277 ms] [adapt] n=2000 maxrow=39 skew=2.0 → hash (-0.44 fp=799200 mr=39 sk=2.0)
+[dbg  5141.280 ms] [hash] start (HASH_CAP=16384)
+[dbg  5141.378 ms] [hash-prof] h2d                0.068 ms
+[dbg  5141.381 ms] [hash] h2d
+[dbg  5141.401 ms] [hash] HASH_BI: B16 交织 39980 项(+0.6MB)
+[dbg  5141.479 ms] [hash-prof] count_flop         0.053 ms
+[dbg  5141.482 ms] [hash] avg_product=419.9 (total_flop=839786)
+[dbg  5141.612 ms] [hash-prof] mh_construct       0.022 ms
+[dbg  5141.616 ms] [hash] est_expand=1.80(total_flop=839786)
+[dbg  5141.648 ms] [hash-prof] mh_merge           0.021 ms
+[dbg  5141.784 ms] [hash-prof] est_scan           0.050 ms
+[dbg  5141.961 ms] [hash] diter bin=0 行 / 2000
+[dbg  5141.964 ms] [hash] k7 bin=0 行 / 2000
+[dbg  5141.966 ms] [hash] bins: 3:3 4:431 5:1553 6:13 
+[dbg  5141.978 ms] [hash-prof] binning            0.141 ms
+[dbg  5141.995 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.99) sz=0 → h69=1 h45=1 h55=1
+[dbg  5142.171 ms] [hash] dense 累积器路径(n=2000, est 占比 21.0%)
+[dbg  5142.272 ms] [hash-prof] accumulate         0.086 ms
+[dbg  5142.289 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5142.369 ms] [hash-prof] cnnz_scan          0.055 ms
+[dbg  5142.372 ms] [hash] C_nnz=727568 (est=839786, 1.15x over-alloc)
+[dbg  5142.499 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5142.648 ms] [hash-prof] compact+sort       0.061 ms
+[dbg  5143.549 ms] [hash-prof] d2h                0.881 ms
+[dbg  5143.837 ms] [hash-prof] TOTAL(GPU)        1.438 ms
+[dbg  5143.841 ms] T4f adaptive self_product: done (C_nnz=727568)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/G25.mtx...
+Input A: 2000 x 2000, nnz = 39980, sparsity = 99.00%
+===============WARMINGUP (1 rounds)===============[adapt] n=2000 maxrow=39 skew=2.0 → hash (-0.44 fp=799200 mr=39 sk=2.0)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=2000 maxrow=39 skew=2.0 → hash (-0.44 fp=799200 mr=39 sk=2.0)
+Result C: 2000 x 2000, nnz = 727568, sparsity = 81.81%
+Time: 2.576 ms
+
+=== All tests completed ===
+Collecting data...
+Generating '/tmp/nsys-report-c119.qdstrm'
+[1/1] [0%                          ] G25.nsys-rep[1/1] [0%                          ] G25.nsys-rep[1/1] [==20%                       ] G25.nsys-rep[1/1] [============55%             ] G25.nsys-rep[1/1] [=====================89%    ] G25.nsys-rep[1/1] [======================90%   ] G25.nsys-rep[1/1] [======================91%   ] G25.nsys-rep[1/1] [======================92%   ] G25.nsys-rep[1/1] [=======================93%  ] G25.nsys-rep[1/1] [=======================94%  ] G25.nsys-rep[1/1] [=======================95%  ] G25.nsys-rep[1/1] [========================100%] G25.nsys-rep[1/1] [========================100%] G25.nsys-rep
+Generated:
+    /tmp/train_nsys_out/G25.nsys-rep

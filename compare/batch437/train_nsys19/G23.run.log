@@ -1,0 +1,74 @@
+[dbg     0.001 ms] main entry, initializing CUDA context...
+[dbg   586.942 ms] CUDA context ready
+[dbg   587.093 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/G23.mtx
+[dbg   614.553 ms] read done: 2000 x 2000, nnz=39980
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  5250.402 ms] [adapt] n=2000 maxrow=36 skew=1.8 → hash (-0.43 fp=799200 mr=36 sk=1.8)
+[dbg  5250.414 ms] [hash] start (HASH_CAP=16384)
+[dbg  5250.832 ms] [hash-prof] h2d                0.035 ms
+[dbg  5250.838 ms] [hash] h2d
+[dbg  5279.087 ms] [hash] HASH_BI: B16 交织 39980 项(+0.6MB)
+[dbg  5279.288 ms] [hash-prof] count_flop         0.157 ms
+[dbg  5279.292 ms] [hash] avg_product=418.6 (total_flop=837200)
+[dbg  5279.485 ms] [hash-prof] mh_construct       0.035 ms
+[dbg  5279.490 ms] [hash] est_expand=1.80(total_flop=837200)
+[dbg  5279.548 ms] [hash-prof] mh_merge           0.047 ms
+[dbg  5279.750 ms] [hash-prof] est_scan           0.100 ms
+[dbg  5280.083 ms] [hash] diter bin=0 行 / 2000
+[dbg  5280.087 ms] [hash] k7 bin=0 行 / 2000
+[dbg  5280.089 ms] [hash] bins: 3:3 4:412 5:1578 6:7 
+[dbg  5280.099 ms] [hash-prof] binning            0.274 ms
+[dbg  5281.684 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.99) sz=0 → h69=1 h45=1 h55=1
+[dbg  5281.849 ms] [hash] dense 累积器路径(n=2000, est 占比 20.9%)
+[dbg  5281.970 ms] [hash-prof] accumulate         0.106 ms
+[dbg  5281.989 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5282.095 ms] [hash-prof] cnnz_scan          0.080 ms
+[dbg  5282.099 ms] [hash] C_nnz=725050 (est=837200, 1.15x over-alloc)
+[dbg  5282.315 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5282.502 ms] [hash-prof] compact+sort       0.093 ms
+[dbg  5282.916 ms] [hash-prof] d2h                0.396 ms
+[dbg  5283.168 ms] [hash-prof] TOTAL(GPU)        1.321 ms
+[dbg  5283.174 ms] warmup done
+[dbg  5283.193 ms] T4f adaptive self_product: start
+[dbg  5283.199 ms] [adapt] n=2000 maxrow=36 skew=1.8 → hash (-0.43 fp=799200 mr=36 sk=1.8)
+[dbg  5283.201 ms] [hash] start (HASH_CAP=16384)
+[dbg  5283.261 ms] [hash-prof] h2d                0.035 ms
+[dbg  5283.264 ms] [hash] h2d
+[dbg  5283.276 ms] [hash] HASH_BI: B16 交织 39980 项(+0.6MB)
+[dbg  5283.338 ms] [hash-prof] count_flop         0.041 ms
+[dbg  5283.341 ms] [hash] avg_product=418.6 (total_flop=837200)
+[dbg  5283.429 ms] [hash-prof] mh_construct       0.012 ms
+[dbg  5283.432 ms] [hash] est_expand=1.80(total_flop=837200)
+[dbg  5283.459 ms] [hash-prof] mh_merge           0.017 ms
+[dbg  5283.567 ms] [hash-prof] est_scan           0.039 ms
+[dbg  5283.716 ms] [hash] diter bin=0 行 / 2000
+[dbg  5283.720 ms] [hash] k7 bin=0 行 / 2000
+[dbg  5283.722 ms] [hash] bins: 3:3 4:412 5:1578 6:7 
+[dbg  5283.731 ms] [hash-prof] binning            0.114 ms
+[dbg  5283.743 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.99) sz=0 → h69=1 h45=1 h55=1
+[dbg  5283.869 ms] [hash] dense 累积器路径(n=2000, est 占比 20.9%)
+[dbg  5283.951 ms] [hash-prof] accumulate         0.069 ms
+[dbg  5283.967 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5284.039 ms] [hash-prof] cnnz_scan          0.046 ms
+[dbg  5284.042 ms] [hash] C_nnz=725050 (est=837200, 1.15x over-alloc)
+[dbg  5284.147 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5284.265 ms] [hash-prof] compact+sort       0.048 ms
+[dbg  5284.680 ms] [hash-prof] d2h                0.398 ms
+[dbg  5284.912 ms] [hash-prof] TOTAL(GPU)        0.819 ms
+[dbg  5284.916 ms] T4f adaptive self_product: done (C_nnz=725050)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/G23.mtx...
+Input A: 2000 x 2000, nnz = 39980, sparsity = 99.00%
+===============WARMINGUP (1 rounds)===============[adapt] n=2000 maxrow=36 skew=1.8 → hash (-0.43 fp=799200 mr=36 sk=1.8)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=2000 maxrow=36 skew=1.8 → hash (-0.43 fp=799200 mr=36 sk=1.8)
+Result C: 2000 x 2000, nnz = 725050, sparsity = 81.87%
+Time: 1.725 ms
+
+=== All tests completed ===
+Collecting data...
+Generating '/tmp/nsys-report-ec26.qdstrm'
+[1/1] [0%                          ] G23.nsys-rep[1/1] [0%                          ] G23.nsys-rep[1/1] [==20%                       ] G23.nsys-rep[1/1] [============55%             ] G23.nsys-rep[1/1] [======================90%   ] G23.nsys-rep[1/1] [======================91%   ] G23.nsys-rep[1/1] [======================92%   ] G23.nsys-rep[1/1] [=======================93%  ] G23.nsys-rep[1/1] [=======================94%  ] G23.nsys-rep[1/1] [=======================95%  ] G23.nsys-rep[1/1] [========================100%] G23.nsys-rep[1/1] [========================100%] G23.nsys-rep
+Generated:
+    /tmp/train_nsys_out/G23.nsys-rep

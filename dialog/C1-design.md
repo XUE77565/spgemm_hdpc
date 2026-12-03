@@ -28,8 +28,11 @@
 - L2 压力同步下降(暂存区驻 L2 的阵受益更大)。
 
 预期收益 = train_disp 上拷贝重的阵的 compact_copy 相位占比 × 14% + accumulate 内暂存写占比 × 25%。
-**待填**(train_disp nsys 子集,confirm24 跑完后 GPU0 出):拷贝占比中位 __%;预期 GM 改善 ≈ __%。
-(428 的拷贝族 16.5%/nsys 只作"该看这里"依据,不进 prediction——红线 1。)
+**已填(12-03,train_disp nsys 19 阵,seed=42,数据 /tmp/train_nsys_out → 入库 compare/batch437/train_nsys19/)**:
+- 拷贝族池化 10.4%(中位 7.8%);**拷贝重 top8 阵(G6/onetone2/mark3jac040/G23/G25/cavity13/cavity20/nasa2910)拷贝占比中位 16.6%**;
+- **prediction(拷贝重阵)**:紧缩流量 −14% × 16.6% 拷贝占比 ≈ **−2.3% 核时间**;叠加 accumulate 暂存写 −25%(暂存写在 accumulate 内,保守计一半带宽收益 ≈ 再 −1%)→ **拷贝重阵合计预期 −2~3%,train_disp 全池 ≈ −1.0~1.5%**;
+- 估计器族(刀 2 的门):train_disp 池化 7.3% / 中位 3.2% —— **中位未过 8% 线,但池化 7.3% 接近;按你的判法"mh_merge>0 的阵单算"需 dump 侧配合,下一步给逐阵数**。
+(428 的拷贝族 16.5% 只作"该看这里"依据,不进 prediction——红线 1。)
 
 ## kill criterion(判死线,抄 qa-024 刀 1)
 

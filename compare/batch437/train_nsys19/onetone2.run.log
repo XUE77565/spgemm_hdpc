@@ -1,0 +1,68 @@
+[dbg     0.001 ms] main entry, initializing CUDA context...
+[dbg   563.507 ms] CUDA context ready
+[dbg   563.614 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/onetone2.mtx
+[dbg   650.431 ms] read done: 36057 x 36057, nnz=227628
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  5157.691 ms] [adapt] n=36057 maxrow=33 skew=5.2 → hash (pregate -2.70 fp=1437017 mr=33 sk=5.2)
+[dbg  5157.709 ms] [hash] start (HASH_CAP=16384)
+[dbg  5158.347 ms] [hash-prof] h2d                0.140 ms
+[dbg  5158.352 ms] [hash] h2d
+[dbg  5190.981 ms] [hash] HASH_BI: B16 交织 227628 项(+3.5MB)
+[dbg  5191.289 ms] [hash-prof] count_flop         0.260 ms
+[dbg  5191.294 ms] [hash] avg_product=38.3 (total_flop=1381989)
+[dbg  5191.296 ms] [hash] 低均度 → est=精确 flop(免 MinHash)
+[dbg  5191.434 ms] [hash-prof] est_scan           0.104 ms
+[dbg  5191.825 ms] [hash] diter bin=0 行 / 36057
+[dbg  5191.829 ms] [hash] k7 bin=0 行 / 36057
+[dbg  5191.832 ms] [hash] bins: 0:14220 2:2030 3:1904 4:176 21:2758 22:4171 23:10798 
+[dbg  5191.843 ms] [hash-prof] binning            0.329 ms
+[dbg  5193.737 ms] [hash] RTABLE: b9=0(0.00) b45=0(0.01) sz=1 → h69=1 h45=1 h55=1
+[dbg  5212.436 ms] [hash-prof] accumulate        18.374 ms
+[dbg  5212.457 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5212.604 ms] [hash-prof] cnnz_scan          0.116 ms
+[dbg  5212.607 ms] [hash] C_nnz=1057347 (est=1381989, 1.31x over-alloc)
+[dbg  5212.892 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5213.196 ms] [hash-prof] compact+sort       0.146 ms
+[dbg  5214.204 ms] [hash-prof] d2h                0.987 ms
+[dbg  5214.677 ms] [hash-prof] TOTAL(GPU)       20.456 ms
+[dbg  5214.684 ms] warmup done
+[dbg  5214.711 ms] T4f adaptive self_product: start
+[dbg  5214.788 ms] [adapt] n=36057 maxrow=33 skew=5.2 → hash (pregate -2.70 fp=1437017 mr=33 sk=5.2)
+[dbg  5214.792 ms] [hash] start (HASH_CAP=16384)
+[dbg  5215.107 ms] [hash-prof] h2d                0.199 ms
+[dbg  5215.111 ms] [hash] h2d
+[dbg  5215.197 ms] [hash] HASH_BI: B16 交织 227628 项(+3.5MB)
+[dbg  5215.290 ms] [hash-prof] count_flop         0.066 ms
+[dbg  5215.293 ms] [hash] avg_product=38.3 (total_flop=1381989)
+[dbg  5215.295 ms] [hash] 低均度 → est=精确 flop(免 MinHash)
+[dbg  5215.360 ms] [hash-prof] est_scan           0.044 ms
+[dbg  5215.538 ms] [hash] diter bin=0 行 / 36057
+[dbg  5215.541 ms] [hash] k7 bin=0 行 / 36057
+[dbg  5215.543 ms] [hash] bins: 0:14220 2:2030 3:1904 4:176 21:2758 22:4171 23:10798 
+[dbg  5215.554 ms] [hash-prof] binning            0.145 ms
+[dbg  5215.570 ms] [hash] RTABLE: b9=0(0.00) b45=0(0.01) sz=1 → h69=1 h45=1 h55=1
+[dbg  5215.995 ms] [hash-prof] accumulate         0.235 ms
+[dbg  5216.009 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5216.086 ms] [hash-prof] cnnz_scan          0.052 ms
+[dbg  5216.089 ms] [hash] C_nnz=1057347 (est=1381989, 1.31x over-alloc)
+[dbg  5216.209 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5216.404 ms] [hash-prof] compact+sort       0.096 ms
+[dbg  5217.412 ms] [hash-prof] d2h                0.990 ms
+[dbg  5217.824 ms] [hash-prof] TOTAL(GPU)        1.828 ms
+[dbg  5217.829 ms] T4f adaptive self_product: done (C_nnz=1057347)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/onetone2.mtx...
+Input A: 36057 x 36057, nnz = 227628, sparsity = 99.98%
+===============WARMINGUP (1 rounds)===============[adapt] n=36057 maxrow=33 skew=5.2 → hash (pregate -2.70 fp=1437017 mr=33 sk=5.2)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=36057 maxrow=33 skew=5.2 → hash (pregate -2.70 fp=1437017 mr=33 sk=5.2)
+Result C: 36057 x 36057, nnz = 1057347, sparsity = 99.92%
+Time: 3.120 ms
+
+=== All tests completed ===
+Collecting data...
+Generating '/tmp/nsys-report-5aad.qdstrm'
+[1/1] [0%                          ] onetone2.nsys-rep[1/1] [0%                          ] onetone2.nsys-rep[1/1] [==20%                       ] onetone2.nsys-rep[1/1] [============55%             ] onetone2.nsys-rep[1/1] [=====================89%    ] onetone2.nsys-rep[1/1] [======================90%   ] onetone2.nsys-rep[1/1] [======================91%   ] onetone2.nsys-rep[1/1] [======================92%   ] onetone2.nsys-rep[1/1] [=======================93%  ] onetone2.nsys-rep[1/1] [=======================94%  ] onetone2.nsys-rep[1/1] [========================100%] onetone2.nsys-rep[1/1] [========================100%] onetone2.nsys-rep
+Generated:
+    /tmp/train_nsys_out/onetone2.nsys-rep
