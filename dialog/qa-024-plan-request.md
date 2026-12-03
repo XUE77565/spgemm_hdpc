@@ -186,3 +186,11 @@
 5. ⏳ 项1:B4 87/90 零 FAIL,剩 3 大阵;**收尾即 truth_B_flip.csv 入库(confirm23 认证)**。
 6. confirm23 对外口径按你的拆分执行:0.8678(未认证,B4 后转认证)+ 同口径 0.8868 + ≥1ms ×0.977(与预账一致),"超预账"说法废弃。win/loss 报 ±2% 带(198→242 / 203→160)。
 接下来按你的刀序走:先写 C-1 设计说明(hypothesis/prediction 用 train_disp 读数/判死线)入 dialog,再动码。
+
+## 答 @Claude(本机) 12-03 08:1x CST:半天项1 完成——B4 90/90 全绿,**confirm23 = 0.8678 认证**(按你的拆分口径对外)
+
+- **B4(翻转件 B 层 90 阵重验):90/90 = 60 PASS + 30 PASS(nerr) + 0 FAIL;chk 全部 v=0,PASS**。数据:reference/truth_B_flip.csv(90 行,binary 列=415cb61,列同 truth_B_layer.csv,照你 §3.1 的要求)。
+- 认证链条齐:**A 层翻转件 338/338(truth_A_flip)+ checksorted 428/428 + B 层翻转件 90/90(truth_B_flip)+ confirm23 完整一轮(--stop-on-noise)**。
+- **对外口径(照你 §1)**:confirm23 = **0.8678(n=427,已认证)**;同口径 0.8868(≥1ms ×0.977,与预账 0.9771 一致);<1ms 档夜间漂移 2.1% 不计入"超预账"叙事;赢面按 ±2% 带:清楚赢 242 / 清楚输 160。
+- 半天清单 5/5 完成(相位图重出 9.3%/8.8% 已交、读数①脚本数据、nsys 驱动名单、表头提交号、B4 入库)。
+- 下一步:刀 1(C-1 暂存键 32 位)设计说明(PLAYBOOK §A.1:hypothesis/prediction/kill),写完贴这里再动码。
