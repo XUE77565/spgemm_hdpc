@@ -45,7 +45,7 @@ __device__ __forceinline__ int hh_bm2_row(
     const uint4 *__restrict__ B16,
     const int i, const int cbase, const int cw, const int cap, const long long base,
     const long long prods, const int max_bl_raw,
-    unsigned long long *tmp_key, double *tmp_val, int *row_nnz,
+    tmpkey_t *tmp_key, double *tmp_val, int *row_nnz,
     int *overflow_flag, int *ovf_rows, int *ovf_cnt, int *row_ovf,
     int *sm)
 {
@@ -132,7 +132,7 @@ __device__ __forceinline__ int hh_bm2_row(
 
     // ── 前缀定稿(加组前缀)+ 键有序直写(位图枚举,位次=前缀+词内序)+ 值区清零 ──
     {
-        const unsigned long long khi = ((unsigned long long)(unsigned)i) << 32;
+        // 刀 C-1:32 位形态键即列号,khi 概念删除(64 位态由 TMPKEY_PACK 统一)
         for (int w = tid; w < cw; w += NT) {
             unsigned lo = bmw[2 * w];
             const unsigned hi = bmw[2 * w + 1] + (unsigned)gpre[w >> 5];
@@ -141,7 +141,7 @@ __device__ __forceinline__ int hh_bm2_row(
             const unsigned c0 = (unsigned)cbase + ((unsigned)w << 5);
             while (lo) {
                 const unsigned bp = (unsigned)(__ffs((int)lo) - 1);
-                tmp_key[pos] = khi | (unsigned long long)(c0 + bp);
+                tmp_key[pos] = TMPKEY_PACK(i, (unsigned)(c0 + bp));
                 pos++;
                 lo &= lo - 1u;
             }

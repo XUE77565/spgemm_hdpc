@@ -1,4 +1,16 @@
 #include "spgemm.h"
+
+// ── 刀 C-1(qa-024 刀 1):暂存键 64→32 位,编译期 opt-in(make TMPKEY32=1)──
+// 读者只取低 32 位(全 grep 证实,>>32 无使用者);行身份由槽位偏移决定,键内行号冗余。
+// 64 位(默认)= 逐字旧行为;32 位 = 暂存条目 16B→12B(写 -25%,紧缩读 -14%)。
+#ifdef TMPKEY32
+typedef unsigned int tmpkey_t;
+#define TMPKEY_PACK(row, col) ((tmpkey_t)(col))
+#else
+typedef unsigned long long tmpkey_t;
+#define TMPKEY_PACK(row, col) (((tmpkey_t)(row) << 32) | (tmpkey_t)(col))
+#endif
+
 #include "hash_prof.h"
 #include "ai_router.h"   // AI Router v3 部署试点:19 模型权重 + ai_predict(AIROUTER=1 时消费)
 #include "structural_params.cuh"
@@ -619,7 +631,7 @@ static __global__ void hash_dense_kernel(
     const int *B_row_ptr, const int *B_col_idx, const double *B_val,
     int upper_tri, int A_rows, int n,
     const long long *row_off, const int *est,
-    unsigned long long *tmp_key, double *tmp_val,
+    tmpkey_t *tmp_key, double *tmp_val,
     int *row_nnz, int *overflow_flag,
     int *ovf_rows, int *ovf_cnt, int *row_ovf,
     int multi = 0, int smap_cap = 0)   // T6-v4:host 判 multi 传入(不逐行判)
@@ -683,7 +695,7 @@ static __global__ void hash_dense_kernel(
                     atomicExch(overflow_flag, 1);
                     continue;
                 }
-                tmp_key[base2 + rank] = ((unsigned long long)i << 32) | (unsigned int)j;
+                tmp_key[base2 + rank] = TMPKEY_PACK(i, (unsigned int)j);
                 tmp_val[base2 + rank] = dval[j];
             }
         }
@@ -749,7 +761,7 @@ static __global__ void hash_dense_kernel(
                 if (dflag[j]) {
                     int rank = total_nz + dpref[j];
                     if (rank >= cap) { ovf = true; continue; }
-                    tmp_key[base2 + rank] = ((unsigned long long)i << 32) | (unsigned int)(c0 + j);
+                    tmp_key[base2 + rank] = TMPKEY_PACK(i, (unsigned int)(c0 + j));
                     tmp_val[base2 + rank] = dval[j];
                 }
             }
@@ -775,7 +787,7 @@ __global__ void hash_sspan2_kernel(
     const int *bucket_rows,
     const int *span_lo, const int *span_len,
     const long long *row_off,
-    unsigned long long *tmp_key, double *tmp_val,
+    tmpkey_t *tmp_key, double *tmp_val,
     int *row_nnz, int *overflow_flag,
     int *ovf_rows, int *ovf_cnt, int *row_ovf)
 {
@@ -831,7 +843,7 @@ __global__ void hash_sspan2_kernel(
                 if (!atomicExch(&row_ovf[i], 1)) { int q2 = atomicAdd(ovf_cnt, 1); ovf_rows[q2] = i; }
                 break;
             }
-            tmp_key[base + rank] = ((unsigned long long)i << 32) | (unsigned int)(lo + j);
+            tmp_key[base + rank] = TMPKEY_PACK(i, (unsigned int)(lo + j));
             tmp_val[base + rank] = dval[j];
         }
     }
@@ -847,7 +859,7 @@ static __global__ void hash_dense_window_kernel(
     const int *B_row_ptr, const int *B_col_idx, const double *B_val,
     int upper_tri, int A_rows, int n,
     const long long *row_off, const int *est,
-    unsigned long long *tmp_key, double *tmp_val,
+    tmpkey_t *tmp_key, double *tmp_val,
     int *row_nnz, int *overflow_flag,
     int *ovf_rows, int *ovf_cnt, int *row_ovf,
     const int *bucket_rows /*nullable:bin 行列表;null=矩阵级模式,blockIdx 即行号*/,
@@ -913,7 +925,7 @@ static __global__ void hash_dense_window_kernel(
                 if (upper_tri && col < i) continue;
                 int rank = out + dpref[j];
                 if (rank >= cap) { ovf = true; continue; }
-                tmp_key[base + rank] = ((unsigned long long)i << 32) | (unsigned int)col;
+                tmp_key[base + rank] = TMPKEY_PACK(i, (unsigned int)col);
                 tmp_val[base + rank] = dval[j];
             }
         }
@@ -1674,7 +1686,7 @@ static __global__ void bsearch_symbolic_kernel(
     int upper_tri,
     const int *bucket_rows, int n_in_bucket,
     const long long *row_off, const int *est,
-    unsigned long long *tmp_key, double *tmp_val,
+    tmpkey_t *tmp_key, double *tmp_val,
     int *row_nnz, int *overflow_flag,
     int *ovf_rows, int *ovf_cnt, int *row_ovf)
 {
@@ -1733,7 +1745,7 @@ static __global__ void bsearch_symbolic_kernel(
         int rank = 0;
         for (int m = 0; m < n; m++) if (pack_col[m] < c) rank++;
         if (rank >= cap) { atomicExch(overflow_flag, 1); continue; }
-        tmp_key[base + rank] = ((unsigned long long)i << 32) | (unsigned int)c;
+        tmp_key[base + rank] = TMPKEY_PACK(i, (unsigned int)c);
         tmp_val[base + rank] = 0.0;
     }
     __syncwarp();
@@ -1749,7 +1761,7 @@ static __global__ void bsearch_numeric_kernel(
     int upper_tri,
     const int *bucket_rows, int n_in_bucket,
     const long long *row_off, const int *row_nnz,
-    unsigned long long *tmp_key, double *tmp_val)
+    tmpkey_t *tmp_key, double *tmp_val)
 {
     int warp = (blockIdx.x * blockDim.x + threadIdx.x) >> 5;
     int lane = threadIdx.x & 31;
@@ -1801,7 +1813,7 @@ __global__ void hash_spa_batched_kernel(
     int upper_tri,
     const int *bucket_rows, int n_in_bucket,
     const long long *row_off, const int *est,
-    unsigned long long *tmp_key, double *tmp_val,
+    tmpkey_t *tmp_key, double *tmp_val,
     int *row_nnz, int *overflow_flag,
     int *ovf_rows, int *ovf_cnt, int *row_ovf,
     double *global_val = nullptr)    // HYBRID=1: 全局 value 池(L2 原子,吞吐 > SMEM)
@@ -1875,7 +1887,7 @@ __global__ void hash_spa_batched_kernel(
         int rank = 0;
         for (int m = 0; m < n; m++) if (pack_col[m] < c) rank++;
         if (rank >= cap) { atomicExch(overflow_flag, 1); continue; }
-        tmp_key[base + rank] = ((unsigned long long)i << 32) | (unsigned int)c;
+        tmp_key[base + rank] = TMPKEY_PACK(i, (unsigned int)c);
         tmp_val[base + rank] = t_val[pack_slot[idx]];
     }
     __syncwarp();
@@ -1978,7 +1990,7 @@ static __global__ void __launch_bounds__(HASH_BLOCK_STRUCT * 4, 2) hash_spa_kern
     int upper_tri,                                                      // 0=自乘;1=ATT 只算 j≥i
     const int *bucket_rows, int n_in_bucket, int ht_size_rt,
     const long long *row_off,
-    unsigned long long *tmp_key, double *tmp_val,
+    tmpkey_t *tmp_key, double *tmp_val,
     int *row_nnz, int *overflow_flag,
     int *ovf_rows, int *ovf_cnt, int *row_ovf,
     const int *row_flop = nullptr,      // localLoadBalance 输入(行 flop);null=旧静态 G
@@ -2353,7 +2365,7 @@ static __global__ void __launch_bounds__(HASH_BLOCK_STRUCT * 4, 2) hash_spa_kern
                 if (c != -1) {
                     int rank = s - (ht_size - n);
                     if (rank < (int)cap2) {
-                        tmp_key[base2 + rank] = ((unsigned long long)i << 32) | (unsigned)c;
+                        tmp_key[base2 + rank] = TMPKEY_PACK(i, (unsigned)c);
                         tmp_val[base2 + rank] = sh_val[s];
                     }
                 }
@@ -2491,7 +2503,7 @@ static __global__ void __launch_bounds__(HASH_BLOCK_STRUCT * 4, 2) hash_spa_kern
                 for (int q = s, e = s + cs2_cnt[b]; q < e; q++) wr += (sh_col[q] < c);
                 int rank = s + wr;
                 if (rank >= cap) { atomicExch(overflow_flag, 1); continue; }
-                tmp_key[base + rank] = ((unsigned long long)i << 32) | (unsigned int)c;
+                tmp_key[base + rank] = TMPKEY_PACK(i, (unsigned int)c);
                 tmp_val[base + rank] = sh_val[k];
             }
         } else {
@@ -2499,7 +2511,7 @@ static __global__ void __launch_bounds__(HASH_BLOCK_STRUCT * 4, 2) hash_spa_kern
                 int c = sh_col[k]; double v = sh_val[k]; int rank = 0;
                 for (int j = 0; j < count; j++) if (sh_col[j] < c) rank++;
                 if (rank >= cap) { atomicExch(overflow_flag, 1); continue; }
-                tmp_key[base + rank] = ((unsigned long long)i << 32) | (unsigned int)c;
+                tmp_key[base + rank] = TMPKEY_PACK(i, (unsigned int)c);
                 tmp_val[base + rank] = v;
             }
         }
@@ -2528,7 +2540,7 @@ static __global__ void __launch_bounds__(HASH_BLOCK_STRUCT * 4, 2) hash_spa_kern
             if (c >= 0) {
                 int pos = atomicAdd(&cnt, 1);
                 if (pos >= cap) { atomicExch(overflow_flag, 1); continue; }
-                tmp_key[base + pos] = ((unsigned long long)i << 32) | (unsigned int)c;
+                tmp_key[base + pos] = TMPKEY_PACK(i, (unsigned int)c);
                 tmp_val[base + pos] = val_rd[s];   // spec91 刀E:VG 行值在 gmem 块切片(val_rd 统一指针)
             }
         }
@@ -2550,7 +2562,7 @@ static __global__ void __launch_bounds__(1024, 1) wma_kernel(
     int A_cols,
     const int *bucket_rows, int n_in_bucket,
     const long long *row_off,
-    unsigned long long *tmp_key, double *tmp_val,
+    tmpkey_t *tmp_key, double *tmp_val,
     int *row_nnz, int *overflow_flag)
 {
     int i = bucket_rows[blockIdx.x];
@@ -2611,7 +2623,7 @@ static __global__ void __launch_bounds__(1024, 1) wma_kernel(
             for (int off = 16; off > 0; off >>= 1)                                       \
                 s += __shfl_xor_sync(0xffffffffu, s, off);                               \
             if (WRITE_ && lane == 0) {                                                   \
-                tmp_key[base + out_idx] = ((unsigned long long)i << 32) | (unsigned)mymin; \
+                tmp_key[base + out_idx] = TMPKEY_PACK(i, (unsigned)mymin); \
                 tmp_val[base + out_idx] = s;                                             \
             }                                                                            \
             out_idx++;                                                                   \
@@ -2675,7 +2687,7 @@ static __global__ void hash_spa_priv_kernel(
     const int *A_row_ptr, const int *A_col_idx, const double *A_val,
     const int *bucket_rows, int n_in_bucket, int ht_size, int W,
     const long long *row_off,
-    unsigned long long *tmp_key, double *tmp_val,
+    tmpkey_t *tmp_key, double *tmp_val,
     int *row_nnz, int *overflow_flag)
 {
     int idx = blockIdx.x;
@@ -2754,7 +2766,7 @@ static __global__ void hash_spa_priv_kernel(
         for (int k = tid; k < count; k += blockDim.x) {    // count-sort:数 < 自己的 → rank → 落有序位
             int c = sh_col[k]; double v = sh_val[k]; int rank = 0;
             for (int j = 0; j < count; j++) if (sh_col[j] < c) rank++;
-            tmp_key[base + rank] = ((unsigned long long)i << 32) | (unsigned int)c;
+            tmp_key[base + rank] = TMPKEY_PACK(i, (unsigned int)c);
             tmp_val[base + rank] = v;
         }
         __syncthreads();
@@ -2764,7 +2776,7 @@ static __global__ void hash_spa_priv_kernel(
             int c = w0_col[s];
             if (c >= 0) {
                 int pos = base + atomicAdd(&cnt, 1);
-                tmp_key[pos] = ((unsigned long long)i << 32) | (unsigned int)c;
+                tmp_key[pos] = TMPKEY_PACK(i, (unsigned int)c);
                 tmp_val[pos] = w0_val[s];
             }
         }
@@ -2780,7 +2792,7 @@ static __global__ void hash_ultra_kernel(
     int upper_tri,
     const int *ultra_rows, int n_ultra,
     const long long *row_off,
-    unsigned long long *tmp_key, double *tmp_val, int *row_nnz, int *overflow_flag,
+    tmpkey_t *tmp_key, double *tmp_val, int *row_nnz, int *overflow_flag,
     int *ovf_rows, int *ovf_cnt, int *row_ovf)
 {
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
@@ -2825,7 +2837,7 @@ static __global__ void hash_ultra_kernel(
             if (!atomicExch(&row_ovf[i], 1)) { int p = atomicAdd(ovf_cnt, 1); ovf_rows[p] = i; }
             break;
         }
-        tmp_key[base + out] = ((unsigned long long)i << 32) | (unsigned int)u_col[t];
+        tmp_key[base + out] = TMPKEY_PACK(i, (unsigned int)u_col[t]);
         tmp_val[base + out] = u_val[t];
         out++;
     }
@@ -2864,7 +2876,7 @@ static __global__ void hash_global_kernel(
     const long long *row_ht, const long long *tab_off,
     int *tab_col, double *tab_val,
     const long long *row_off, const int *est, long long tmp_total,
-    unsigned long long *tmp_key, double *tmp_val,
+    tmpkey_t *tmp_key, double *tmp_val,
     int *row_nnz, int *overflow_flag,
     int *ovf_rows, int *ovf_cnt, int *row_ovf)
 {
@@ -2918,7 +2930,7 @@ static __global__ void hash_global_kernel(
         if (c >= 0) {
             int pos = atomicAdd(&cnt, 1);
             if (pos >= cap) { atomicExch(overflow_flag, 1); continue; }
-            tmp_key[base + pos] = ((unsigned long long)i << 32) | (unsigned int)c;
+            tmp_key[base + pos] = TMPKEY_PACK(i, (unsigned int)c);
             tmp_val[base + pos] = sh_val[s];
         }
     }
@@ -2982,7 +2994,7 @@ static __global__ void retry2_gextract_kernel(
     const long long *row_ht, const long long *tab_off,
     int *tab_col, double *tab_val,
     const long long *row_off, const int *rslot_cap,
-    unsigned long long *tmp_key, double *tmp_val,
+    tmpkey_t *tmp_key, double *tmp_val,
     int *row_nnz, int *overflow_flag)
 {
     int idx = blockIdx.x;
@@ -3002,7 +3014,7 @@ static __global__ void retry2_gextract_kernel(
         if (c >= 0) {
             int pos = atomicAdd(&cnt, 1);
             if (pos >= cap) { atomicExch(overflow_flag, 1); continue; }
-            tmp_key[base + pos] = ((unsigned long long)i << 32) | (unsigned int)c;
+            tmp_key[base + pos] = TMPKEY_PACK(i, (unsigned int)c);
             tmp_val[base + pos] = sh_val[s];
         }
     }
@@ -3190,7 +3202,7 @@ template<int TPB, int IPT>
 __global__ __launch_bounds__(TPB, 2048 / (TPB * 2)) void hash_compact_sort_kernel(   // 刀14c:强制限寄存器(ocean sortOutput 同款 launch_bounds;ncu 实锤 255 regs → 1块/SM=12.5%占用)
     const int *rows, int n_rows,
     const long long *row_off, const int *row_nnz, const int *row_ptr,
-    const unsigned long long *tmp_key, const double *tmp_val,
+    const tmpkey_t *tmp_key, const double *tmp_val,
     int *out_col, double *out_val, const int *skip)
 {
     using BlockRadixSort = cub::BlockRadixSort<unsigned int, TPB, IPT, double>;
@@ -3619,7 +3631,7 @@ __global__ void scan_inclusive_kernel(const int *x, T *y, int n) {
 static __global__ void hash_compact_copy_kernel(
     const int *rows, int n_rows,
     const long long *row_off, const int *row_nnz, const int *row_ptr,
-    const unsigned long long *tmp_key, const double *tmp_val,
+    const tmpkey_t *tmp_key, const double *tmp_val,
     int *out_col, double *out_val, const int *skip)
 {
     if (blockIdx.x >= n_rows) return;
@@ -3648,7 +3660,7 @@ static __global__ void dense_largest_numeric_kernel(
     int upper_tri, int A_rows,
     const int *bucket_rows, const int *span_lo, const int *span_len,
     int win_cols, const int *est,
-    const long long *row_off, unsigned long long *tmp_key, double *tmp_val,
+    const long long *row_off, tmpkey_t *tmp_key, double *tmp_val,
     int *row_nnz, int *overflow_flag, int *ovf_rows, int *ovf_cnt, int *row_ovf)
 {
     int i = bucket_rows[blockIdx.x];
@@ -3730,7 +3742,7 @@ static __global__ void dense_largest_numeric_kernel(
                 int wo = j >> 5, b = j & 31;
                 unsigned below = b ? (bmp[wo] & ((1u << b) - 1)) : 0u;
                 long long off = (long long)pref[wo] + __popc(below);
-                tmp_key[base + out + off] = (unsigned long long)(unsigned)(c0 + j);   // 低 32 位 = 列(compact 同消费)
+                tmp_key[base + out + off] = TMPKEY_PACK(i, (unsigned)(c0 + j));   // 低 32 位 = 列(compact 同消费)
                 atomicAdd(&tmp_val[base + out + off], a * B_val[q]);
             }
         }
@@ -3758,7 +3770,7 @@ __global__ void hash_esc_kernel(
     int upper_tri,
     const int *bucket_rows, int n_in_bucket,
     const long long *row_off, const int *est,
-    unsigned long long *tmp_key, double *tmp_val,
+    tmpkey_t *tmp_key, double *tmp_val,
     int *row_nnz, int *overflow_flag, int *ovf_rows, int *ovf_cnt, int *row_ovf)
 {
     int sw = (int)((blockIdx.x * blockDim.x + threadIdx.x) / SUBW);   // subwarp = SUBW(v2 按行宽分档)
@@ -3822,7 +3834,7 @@ __global__ void hash_esc_kernel(
     if (leader && my_key != 0x7fffffff && my_key != -1) {
         int pos = __popc(smaller);   // 有效中比我小的个数 = 精确位次(天然有序)
         long long base = row_off[i];
-        tmp_key[base + pos] = (unsigned long long)(unsigned)my_key;   // 低 32 = 列(compact 同消费)
+        tmp_key[base + pos] = TMPKEY_PACK(i, (unsigned)my_key);   // 低 32 = 列(compact 同消费)
         tmp_val[base + pos] = sum;                                    // leader 持全和,免 atomicAdd
     }
     if (t == 0) row_nnz[i] = n_out;
@@ -3844,7 +3856,7 @@ __global__ void esc_rank_kernel(
     int upper_tri,
     const int *bucket_rows, int n_in_bucket,
     const long long *row_off, const int *est,
-    unsigned long long *tmp_key, double *tmp_val,
+    tmpkey_t *tmp_key, double *tmp_val,
     int *row_nnz, int *overflow_flag, int *ovf_rows, int *ovf_cnt, int *row_ovf)
 {
     constexpr int SGRP = HASH_BLOCK_STRUCT / NT;          // 子组/块(64→4,128→2)
@@ -3909,7 +3921,7 @@ __global__ void esc_rank_kernel(
             else if (ok < my_key && !s_dup[sg][k]) rank++;
         }
         long long base = row_off[i];
-        tmp_key[base + rank] = (unsigned long long)(unsigned)my_key;   // 低 32 = 列(compact 同消费)
+        tmp_key[base + rank] = TMPKEY_PACK(i, (unsigned)my_key);   // 低 32 = 列(compact 同消费)
         tmp_val[base + rank] = sum;
         if (t == 0) row_nnz[i] = s_nout[sg];
     }
@@ -3922,7 +3934,7 @@ __global__ void esc_rank_kernel(
 static __global__ void hash_compact_copy_thread_kernel(
     const int *rows, int n_rows,
     const long long *row_off, const int *row_nnz, const int *row_ptr,
-    const unsigned long long *tmp_key, const double *tmp_val,
+    const tmpkey_t *tmp_key, const double *tmp_val,
     int *out_col, double *out_val, const int *skip)
 {
     int t = blockIdx.x * blockDim.x + threadIdx.x;
@@ -3939,7 +3951,7 @@ static __global__ void hash_compact_copy_thread_kernel(
 static __global__ void hash_compact_copy_warp_kernel(
     const int *rows, int n_rows,
     const long long *row_off, const int *row_nnz, const int *row_ptr,
-    const unsigned long long *tmp_key, const double *tmp_val,
+    const tmpkey_t *tmp_key, const double *tmp_val,
     int *out_col, double *out_val, const int *skip)
 {
     int warp = (blockIdx.x * blockDim.x + threadIdx.x) >> 5;
@@ -3960,7 +3972,7 @@ static __global__ void hash_compact_copy_warp_kernel(
 static __global__ void hash_compact_copy_warp_v2_kernel(
     const int *rows, int n_rows,
     const long long *row_off, const int *row_nnz, const int *row_ptr,
-    const unsigned long long *tmp_key, const double *tmp_val,
+    const tmpkey_t *tmp_key, const double *tmp_val,
     int *out_col, double *out_val, const int *skip)
 {
     int warp = (blockIdx.x * blockDim.x + threadIdx.x) >> 5;
@@ -4011,7 +4023,7 @@ static __global__ void fus_gather_kernel(const int *rows, int n, const int *flag
 // 刀C1 发射 helper:5 个调用点统一走此门(env 读一次;默认 0 = 原核逐位)。
 static void launch_copy_warp(int n_rows, const int *rows_ptr,
                              const long long *d_off, const int *d_row_nnz, const int *dC_rp,
-                             const unsigned long long *d_tmp_key, const double *d_tmp_val,
+                             const tmpkey_t *d_tmp_key, const double *d_tmp_val,
                              int *dC_ci, double *d_val, const int *d_row_ovf)
 {
     static int g_ccv2 = -1;
@@ -4044,7 +4056,7 @@ static __global__ void k_count_copy_entries(const int *bkid, const int *row_nnz,
 static __global__ void hash_compact_copy_flat_kernel(
     int total_entries, int n_rows,
     const long long *row_off, const int *row_nnz, const int *row_ptr,
-    const unsigned long long *tmp_key, const double *tmp_val,
+    const tmpkey_t *tmp_key, const double *tmp_val,
     int *out_col, double *out_val, const int *skip, const int *bkid, int flatb = 0)
 {
     int e = blockIdx.x * blockDim.x + threadIdx.x;
@@ -4115,7 +4127,7 @@ static void launch_csort_ip(int n, const int *rows_ptr, const int *d_rp, int *d_
 template<int TPB, int IPT>
 __global__ void csort_fused_kernel(
     const int *rows, const long long *d_off, const int *d_row_nnz, const int *dC_rp,
-    const unsigned long long *tmp_key, const double *tmp_val,
+    const tmpkey_t *tmp_key, const double *tmp_val,
     int *dC_ci, double *dC_val, int valid_bits)
 {
     constexpr int CAP = TPB * IPT;
@@ -4186,7 +4198,7 @@ static void launch_csort_fused(int n, const int *rows_ptr, const long long *d_of
 template<int TPB, int CAP, int NB = 1024>   // 刀16c:NB=桶数上限(旧 1024;Pass4 Σb² 随 d² 增长 → 大 d 行升桶打平)
 __global__ void csort_counting_kernel(
     const int *rows, const long long *d_off, const int *d_row_nnz, const int *dC_rp,
-    const unsigned long long *tmp_key, const double *tmp_val,
+    const tmpkey_t *tmp_key, const double *tmp_val,
     int *dC_ci, double *dC_val)
 {
     constexpr int STG = CAP / TPB;         // 寄存器 staging 槽/线程(m ≤ CAP = STG×TPB 恒覆盖)
@@ -4341,7 +4353,7 @@ static void launch_cs8192_part(int n, const int *rows_ptr, const long long *d_of
 static __global__ void bin_gather_kernel(
     const int *rows, int n, const long long *row_off, const int *row_nnz,
     const long long *bin_off,
-    const unsigned long long *src_key, const double *src_val,
+    const tmpkey_t *src_key, const double *src_val,
     unsigned long long *dst_key, double *dst_val)
 {
     int j = blockIdx.x;
@@ -4349,14 +4361,14 @@ static __global__ void bin_gather_kernel(
     int i = rows[j];
     long long so = row_off[i], m = row_nnz[i], d = bin_off[j];
     for (int t = threadIdx.x; t < m; t += blockDim.x) {
-        dst_key[d + t] = src_key[so + t];
+        dst_key[d + t] = ((unsigned long long)i << 32) | (unsigned long long)src_key[so + t];   // 刀 C-1:排序键保持 64 位,从 32/64 位暂存键统一重组
         dst_val[d + t] = src_val[so + t];
     }
 }
 static __global__ void bin_scatter_kernel(
     const int *rows, int n, const int *row_ptr, const int *row_nnz,
     const long long *bin_off,
-    const unsigned long long *src_key, const double *src_val,
+    const tmpkey_t *src_key, const double *src_val,
     int *out_col, double *out_val, const int *skip)
 {
     int j = blockIdx.x;
@@ -4385,7 +4397,7 @@ struct RowNnzPicker {
 static void launch_bin_segrts(int n, const int *rows_ptr,
                               const long long *d_off, const int *d_row_nnz,
                               const int *dC_rp, int *dC_ci, double *d_val,
-                              unsigned long long *d_tmp_key, double *d_tmp_val,
+                              tmpkey_t *d_tmp_key, double *d_tmp_val,
                               const int *skip)
 {
     if (n <= 0) return;
@@ -4425,7 +4437,7 @@ static void launch_bin_segrts(int n, const int *rows_ptr,
 // launch helper:按 config 查 BlockRadixSort TempStorage 大小,>48KB 自动 opt-in 动态 shared(H100 可 ~228KB)。
 template<int TPB, int IPT>
 static void launch_csort(int n, const int *rows_ptr, const long long *d_off, const int *d_row_nnz,
-                         const int *dC_rp, const unsigned long long *d_tmp_key, const double *d_tmp_val,
+                         const int *dC_rp, const tmpkey_t *d_tmp_key, const double *d_tmp_val,
                          int *dC_ci, double *d_val, const int *skip) {
     using BRS = cub::BlockRadixSort<unsigned int, TPB, IPT, double>;
     size_t smem = sizeof(typename BRS::TempStorage);
@@ -4458,7 +4470,7 @@ __global__ __launch_bounds__((1 << LOG_NTHR), (2048 >> LOG_NTHR)) void hash_heav
     const int *__restrict__ B_rp, const int *__restrict__ B_ci, const double *__restrict__ B_val,
     const uint4 *__restrict__ B16,
     const int *row_ids, int nrows, const long long *d_off,
-    unsigned long long *tmp_key, double *tmp_val, int *row_nnz,
+    tmpkey_t *tmp_key, double *tmp_val, int *row_nnz,
     int *overflow_flag, int *ovf_rows, int *ovf_cnt, int *row_ovf,
     const int *d_flop, const int *d_maxbl, unsigned long long *rowtime,
     const int *d_est, int est_lo, int est_hi, const int rot_on,   // 刀3过滤+刀11旋转总闸(SPEC99_ROT,host 读入)
@@ -4628,7 +4640,7 @@ __global__ __launch_bounds__((1 << LOG_NTHR), (2048 >> LOG_NTHR)) void hash_heav
                 for (int q = gw; q < w; q++) pre += __popc(bm[q]);
                 const int r = gpre[w >> 5] + (int)pre + __popc(bm[w] & (bit - 1));
                 if (r < cap) {
-                    tmp_key[base + r] = ((unsigned long long)i << 32) | (unsigned int)c;
+                    tmp_key[base + r] = TMPKEY_PACK(i, (unsigned int)c);
                     tmp_val[base + r] = sh_val[s];
                 } else {   // 超帽:既有 retry 熔断语义(探测环满表同款)
                     atomicExch(overflow_flag, 1);
@@ -4651,7 +4663,7 @@ __global__ __launch_bounds__((1 << LOG_NTHR), (2048 >> LOG_NTHR)) void hash_heav
             for (int s = tid; s < HT_P; s += blockDim.x) {
                 if (sh_col[s] != -1) {
                     const int pos = atomicAdd(&row_nnz[i], 1);
-                    tmp_key[base + pos] = ((unsigned long long)i << 32) | (unsigned int)sh_col[s];
+                    tmp_key[base + pos] = TMPKEY_PACK(i, (unsigned int)sh_col[s]);
                     tmp_val[base + pos] = sh_val[s];
                 }
             }
@@ -4674,7 +4686,7 @@ __global__ __launch_bounds__((1 << LOG_NTHR), (2048 >> LOG_NTHR)) void hash_heav
                 int r = 0;
                 for (int y = 0; y < kf; y++) r += (fkey[y] < my);
                 if (r < capf) {
-                    tmp_key[base + r] = ((unsigned long long)i << 32) | (unsigned long long)my;
+                    tmp_key[base + r] = TMPKEY_PACK(i, (unsigned long long)my);
                     tmp_val[base + r] = fval[x];
                 } else {                              // est 低估:既有 retry 熔断语义
                     atomicExch(overflow_flag, 1);
@@ -4688,7 +4700,7 @@ __global__ __launch_bounds__((1 << LOG_NTHR), (2048 >> LOG_NTHR)) void hash_heav
     for (int s = tid; s < HT_P; s += blockDim.x) {
         if (sh_col[s] != -1) {
             const int pos = atomicAdd(&row_nnz[i], 1);
-            tmp_key[base + pos] = ((unsigned long long)i << 32) | (unsigned int)sh_col[s];
+            tmp_key[base + pos] = TMPKEY_PACK(i, (unsigned int)sh_col[s]);
             tmp_val[base + pos] = sh_val[s];
         }
     }
@@ -4707,7 +4719,7 @@ __global__ __launch_bounds__((1 << LOG_NTHR), (2048 >> LOG_NTHR)) void hash_bm2_
     const int *__restrict__ B_rp, const int *__restrict__ B_ci, const double *__restrict__ B_val,
     const uint4 *__restrict__ B16,
     const int *row_ids, const long long *d_off,
-    unsigned long long *tmp_key, double *tmp_val, int *row_nnz,
+    tmpkey_t *tmp_key, double *tmp_val, int *row_nnz,
     int *overflow_flag, int *ovf_rows, int *ovf_cnt, int *row_ovf,
     const int *d_flop, const int *d_maxbl, unsigned long long *rowtime,
     const int *d_span_lo, const int *d_span_len, const int totw)
@@ -5119,7 +5131,7 @@ struct HashAccumCtx {
     const int *dA_rp; const int *dA_ci; const double *dA_val;
     const int *dB_rp; const int *dB_ci; const double *dB_val;
     const int *rows_ptr; int n;
-    long long *d_off; unsigned long long *d_tmp_key; double *d_tmp_val;
+    long long *d_off; tmpkey_t *d_tmp_key; double *d_tmp_val;
     int *d_row_nnz; int *d_overflow; int *d_ovf_rows; int *d_ovf_cnt; int *d_row_ovf;
     int *d_flop; int *d_maxbl; unsigned long long *d_rt; int *d_est;
     const int *d_span_lo; const int *d_span_len;   // Gv4(study/68):HH 位图有序直写门+原点(docs/24 跨度窗)
@@ -5967,7 +5979,7 @@ static void hash_product(
     static int *s_rslot_p = nullptr; static long long *s_roff_p = nullptr; static int s_arows_p = 0;
     static int *s_hf = nullptr, *s_hr = nullptr; static int s_hpin_cap = 0;
     static bool s_r2_arena_active = false;
-    unsigned long long *d_tmp_key; double *d_tmp_val;
+    tmpkey_t *d_tmp_key; double *d_tmp_val;
     // (tmp 分配挪到 binning/方案5 之后:dense 行直写不占 gapped 槽 → 缩容 Σest_dense,见 tmp_slots)
     // d_val(C_val)现 alias 进连续 dC(compact+sort 直写,见 cnnz_scan 后),不再单独分配/释放。
     double *d_val = nullptr;
@@ -6812,7 +6824,7 @@ static void hash_product(
     }
     // tmp 缩容:dense 行直写不占 gapped 槽(heavy scratch 同口径;鲸鱼阵 Phase A 行恰是 est 大头)
     const long long tmp_slots = (dense_nr > 0 || d5h_rows > 0) ? tmp_slots_dev : total_est;
-    d_tmp_key = decltype(d_tmp_key)(dev_alloc((size_t)tmp_slots * sizeof(unsigned long long)));
+    d_tmp_key = decltype(d_tmp_key)(dev_alloc((size_t)tmp_slots * sizeof(tmpkey_t)));   // 刀 C-1:32 位形态下暂存减半
     d_tmp_val = decltype(d_tmp_val)(dev_alloc((size_t)tmp_slots * sizeof(double)));
     {   // P0-2 修复(10-14,study/43 审计):tmp_val 的消费者含 atomicAdd 累加路径
         // (dense_largest pass3:3776、batched:1779)——依赖零起点;此前靠 cudaMalloc 新页
