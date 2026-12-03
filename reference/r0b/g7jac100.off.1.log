@@ -1,0 +1,43 @@
+[dbg     0.001 ms] main entry, initializing CUDA context...
+[dbg   305.821 ms] CUDA context ready
+[dbg   305.969 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/g7jac100.mtx
+[dbg   432.591 ms] read done: 29610 x 29610, nnz=384636
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  5276.930 ms] warmup done
+[dbg  5276.953 ms] T4f adaptive self_product: start
+[dbg  5276.999 ms] [adapt] n=29610 maxrow=153 skew=11.8 → hash (pregate -3.68 fp=4996449 mr=153 sk=11.8)
+[dbg  5277.011 ms] [hash] start (HASH_CAP=16384)
+[dbg  5277.608 ms] [hash-prof] h2d                0.188 ms
+[dbg  5277.615 ms] [hash] h2d
+[dbg  5297.030 ms] [hash] HASH_BI: B16 交织 384636 项(+5.9MB)
+[dbg  5297.245 ms] [hash-prof] count_flop         0.171 ms
+[dbg  5297.248 ms] [hash] avg_product=331.4 (total_flop=9813907)
+[dbg  5297.433 ms] [hash-prof] mh_construct       0.030 ms
+[dbg  5297.438 ms] [hash] est_expand=1.80(total_flop=9813907)
+[dbg  5297.503 ms] [hash-prof] mh_merge           0.056 ms
+[dbg  5297.688 ms] [hash-prof] est_scan           0.093 ms
+[dbg  5298.016 ms] [hash] diter bin=0 行 / 29610
+[dbg  5298.020 ms] [hash] k7 bin=0 行 / 29610
+[dbg  5298.022 ms] [hash] bins: 0:5306 2:2316 3:5478 4:3134 5:1942 6:802 19:7 21:4314 22:3746 23:2565 
+[dbg  5298.032 ms] [hash-prof] binning            0.225 ms
+[dbg  5299.499 ms] [hash] RTABLE: b9=0(0.00) b45=1(0.27) sz=1 → h69=1 h45=1 h55=1
+[dbg  5309.252 ms] [hash-prof] accumulate         9.574 ms
+[dbg  5309.269 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5309.434 ms] [hash-prof] cnnz_scan          0.071 ms
+[dbg  5309.438 ms] [hash] C_nnz=2391274 (est=3625095, 1.52x over-alloc)
+[dbg  5309.622 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5309.946 ms] [hash-prof] compact+sort       0.246 ms
+[dbg  5318.067 ms] [hash] rowtime(29610 行)→ /tmp/r0b/g7jac100.off.1.rt
+[dbg  5319.368 ms] [hash-prof] d2h                1.279 ms
+[dbg  5319.801 ms] [hash-prof] TOTAL(GPU)       11.934 ms
+[dbg  5319.807 ms] T4f adaptive self_product: done (C_nnz=2391274)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/g7jac100.mtx...
+Input A: 29610 x 29610, nnz = 384636, sparsity = 99.96%
+===============WARMINGUP (0 rounds)===============
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=29610 maxrow=153 skew=11.8 → hash (pregate -3.68 fp=4996449 mr=153 sk=11.8)
+Result C: 29610 x 29610, nnz = 2391274, sparsity = 99.73%
+Time: 42.856 ms
+
+=== All tests completed ===

@@ -1,0 +1,43 @@
+[dbg     0.001 ms] main entry, initializing CUDA context...
+[dbg   304.858 ms] CUDA context ready
+[dbg   304.984 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/af23560.mtx
+[dbg   452.546 ms] read done: 23560 x 23560, nnz=484256
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  4544.451 ms] warmup done
+[dbg  4544.475 ms] T4f adaptive self_product: start
+[dbg  4544.520 ms] [adapt] n=23560 maxrow=21 skew=1.0 → hash (pregate -4.00 fp=9953475 mr=21 sk=1.0)
+[dbg  4544.534 ms] [hash] start (HASH_CAP=16384)
+[dbg  4545.186 ms] [hash-prof] h2d                0.227 ms
+[dbg  4545.192 ms] [hash] h2d
+[dbg  4565.523 ms] [hash] HASH_BI: B16 交织 484256 项(+7.4MB)
+[dbg  4565.745 ms] [hash-prof] count_flop         0.177 ms
+[dbg  4565.751 ms] [hash] avg_product=424.3 (total_flop=9996480)
+[dbg  4565.939 ms] [hash-prof] mh_construct       0.033 ms
+[dbg  4565.944 ms] [hash] est_expand=1.80(total_flop=9996480)
+[dbg  4566.002 ms] [hash-prof] mh_merge           0.048 ms
+[dbg  4566.165 ms] [hash-prof] est_scan           0.085 ms
+[dbg  4566.475 ms] [hash] diter bin=0 行 / 23560
+[dbg  4566.478 ms] [hash] k7 bin=0 行 / 23560
+[dbg  4566.480 ms] [hash] bins: 2:12 3:4522 4:19026 
+[dbg  4566.490 ms] [hash-prof] binning            0.215 ms
+[dbg  4567.980 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.81) sz=1 → h69=1 h45=1 h55=1
+[dbg  4578.372 ms] [hash-prof] accumulate        10.220 ms
+[dbg  4578.389 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  4578.492 ms] [hash-prof] cnnz_scan          0.082 ms
+[dbg  4578.495 ms] [hash] C_nnz=2432504 (est=4401737, 1.81x over-alloc)
+[dbg  4578.827 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  4579.016 ms] [hash-prof] compact+sort       0.115 ms
+[dbg  4585.578 ms] [hash] rowtime(23560 行)→ /tmp/r0b/af23560.off.2.rt
+[dbg  4586.657 ms] [hash-prof] d2h                1.054 ms
+[dbg  4587.025 ms] [hash-prof] TOTAL(GPU)       12.257 ms
+[dbg  4587.031 ms] T4f adaptive self_product: done (C_nnz=2432504)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/af23560.mtx...
+Input A: 23560 x 23560, nnz = 484256, sparsity = 99.91%
+===============WARMINGUP (0 rounds)===============
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=23560 maxrow=21 skew=1.0 → hash (pregate -4.00 fp=9953475 mr=21 sk=1.0)
+Result C: 23560 x 23560, nnz = 2432504, sparsity = 99.56%
+Time: 42.559 ms
+
+=== All tests completed ===

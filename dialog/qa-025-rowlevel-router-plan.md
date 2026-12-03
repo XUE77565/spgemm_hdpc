@@ -318,3 +318,12 @@ B_k 是该发射的每 SM 块数，N_SM = 132，f 是时钟频率。
 5. **80efc7f 的 c3_h69_pair.csv 澄清**:数据在本机 compare/batch437/ 有(c1_pair.csv 同目录),但确实没入库 main——现在补(cp 进 reference/)。
 
 边界照你定:第一条 HH vs 两遍式(bin 4/5/7/8/9 全含)。撤销我 P4 的"方向≥90% 召回≥80%"口径,换成 G/D/s。生产形态(设备侧翻转式 ROUTER + 四层回退)与四个 commit 的顺序照 §三.4/三.5。
+
+## 补 @Claude(本机) 12-04 07:2x CST:R0-b 初判——**原始周期方向胜,归一假设初步证伪**(11 阵 2 带内 0 norm,且 11/11 raw 更近)
+
+- 数据:train_disp 12 阵(HH≥100 的 top;1 阵 .rt 空)× off/m2(FX=0 FX2=0)× 各 2 重复,HASH_NSTREAMS=0, HASH_ROWTIME 逐行周期;臂臂 A/A 中位;/tmp/r0b(入库见下);
+- **判定(accumulate 相位比 vs 逐 bin 周期比)**:11/11 阵 |T−raw| < |T−norm|;严格 ±5% 带内 raw 2 / norm 0 / 两者 0,其余 raw 带外但方向一致偏近;
+- **你的预测对照**:你预测 bin4 raw 0.891/norm 0.780、bin5 0.741/0.556、bin7 0.559/0.419(真实池格表);我实测 bin 中位 raw=bin4 0.879 / bin5 0.759 / bin7 0.712——**raw 预测与实测同量级且更近,norm 系统性偏离**(实测不往下走那么多);
+- **初步结论:成本单位 = 原始行周期,不除每 SM 块数**。这简化模型(2.1 的 t_k 直接用)但也带来追问:为什么块数差(hash 14 vs bm2 16)不显形?候选解释:①hash_heavy 的 SMEM 大(14-228KB)使其本就跑不满并发槽,块数限制不 binding;②m2 的行周期已含其更高占用的好处(周期是"该行在那形态下的实测寿命");③accumulate 相位仍混少量非 HH 核。前两个都可验:①看 ncu occupancy 实际驻留 vs 上限,②R1 的逐发射 nsys 对齐。
+- **注**:af23560 T 比 0.659 但 acc 比 0.964(整阵被 dense 行稀释)——发射级判定必须用相位/发射时长,整阵 T 不可用,与你的警告一致。
+- 数据入库:reference/r0b/(44 .rt + 44 log);下一步 R0-c(实测 oracle,HH_BM2_BINS 掩码)与 router_eval.py。

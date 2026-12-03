@@ -1,0 +1,43 @@
+[dbg     0.000 ms] main entry, initializing CUDA context...
+[dbg   294.965 ms] CUDA context ready
+[dbg   295.091 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/bcsstk38.mtx
+[dbg   358.704 ms] read done: 8032 x 8032, nnz=355460
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  4303.433 ms] warmup done
+[dbg  4303.455 ms] T4f adaptive self_product: start
+[dbg  4303.486 ms] [adapt] n=8032 maxrow=614 skew=13.9 → hash (pregate -3.88 fp=15731052 mr=614 sk=13.9)
+[dbg  4303.502 ms] [hash] start (HASH_CAP=16384)
+[dbg  4303.953 ms] [hash-prof] h2d                0.190 ms
+[dbg  4303.959 ms] [hash] h2d
+[dbg  4323.955 ms] [hash] HASH_BI: B16 交织 355460 项(+5.4MB)
+[dbg  4324.187 ms] [hash-prof] count_flop         0.184 ms
+[dbg  4324.191 ms] [hash] avg_product=2376.7 (total_flop=19089460)
+[dbg  4324.369 ms] [hash-prof] mh_construct       0.026 ms
+[dbg  4324.374 ms] [hash] est_expand=1.80(total_flop=19089460)
+[dbg  4324.491 ms] [hash-prof] mh_merge           0.107 ms
+[dbg  4324.652 ms] [hash-prof] est_scan           0.083 ms
+[dbg  4324.979 ms] [hash] diter bin=0 行 / 8032
+[dbg  4324.984 ms] [hash] k7 bin=0 行 / 8032
+[dbg  4324.987 ms] [hash] bins: 0:45 2:73 3:736 4:3955 5:2400 6:788 19:35 
+[dbg  4324.996 ms] [hash-prof] binning            0.220 ms
+[dbg  4326.467 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.79) sz=0 → h69=1 h45=1 h55=1
+[dbg  4337.328 ms] [hash-prof] accumulate        10.698 ms
+[dbg  4337.344 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  4337.426 ms] [hash-prof] cnnz_scan          0.063 ms
+[dbg  4337.429 ms] [hash] C_nnz=1668266 (est=2960630, 1.77x over-alloc)
+[dbg  4337.599 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  4337.871 ms] [hash-prof] compact+sort       0.172 ms
+[dbg  4340.164 ms] [hash] rowtime(8032 行)→ /tmp/r0b/bcsstk38.off.2.rt
+[dbg  4340.891 ms] [hash-prof] d2h                0.710 ms
+[dbg  4341.246 ms] [hash-prof] TOTAL(GPU)       12.454 ms
+[dbg  4341.252 ms] T4f adaptive self_product: done (C_nnz=1668266)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/bcsstk38.mtx...
+Input A: 8032 x 8032, nnz = 355460, sparsity = 99.45%
+===============WARMINGUP (0 rounds)===============
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=8032 maxrow=614 skew=13.9 → hash (pregate -3.88 fp=15731052 mr=614 sk=13.9)
+Result C: 8032 x 8032, nnz = 1668266, sparsity = 97.41%
+Time: 37.799 ms
+
+=== All tests completed ===

@@ -1,0 +1,43 @@
+[dbg     0.001 ms] main entry, initializing CUDA context...
+[dbg   312.203 ms] CUDA context ready
+[dbg   312.396 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/memplus.mtx
+[dbg   374.982 ms] read done: 17758 x 17758, nnz=126150
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  4835.140 ms] warmup done
+[dbg  4835.163 ms] T4f adaptive self_product: start
+[dbg  4835.203 ms] [adapt] n=17758 maxrow=574 skew=80.8 → hash (pregate -2.02 fp=896149 mr=574 sk=80.8)
+[dbg  4835.217 ms] [hash] start (HASH_CAP=16384)
+[dbg  4835.671 ms] [hash-prof] h2d                0.077 ms
+[dbg  4835.675 ms] [hash] h2d
+[dbg  4857.111 ms] [hash] HASH_BI: B16 交织 126150 项(+1.9MB)
+[dbg  4857.339 ms] [hash-prof] count_flop         0.181 ms
+[dbg  4857.343 ms] [hash] avg_product=536.0 (total_flop=9518740)
+[dbg  4857.534 ms] [hash-prof] mh_construct       0.033 ms
+[dbg  4857.539 ms] [hash] est_expand=1.80(total_flop=9518740)
+[dbg  4857.641 ms] [hash-prof] mh_merge           0.092 ms
+[dbg  4857.814 ms] [hash-prof] est_scan           0.086 ms
+[dbg  4858.234 ms] [hash] diter bin=0 行 / 17758
+[dbg  4858.241 ms] [hash] k7 bin=0 行 / 17758
+[dbg  4858.244 ms] [hash] bins: 0:371 2:89 3:323 4:848 5:4911 6:2281 7:80 8:27 9:152 19:1516 21:55 22:132 23:6973 
+[dbg  4858.254 ms] [hash-prof] binning            0.239 ms
+[dbg  4859.866 ms] [hash] RTABLE: b9=1(0.02) b45=2(0.63) sz=0 → h69=1 h45=1 h55=1
+[dbg  4870.436 ms] [hash-prof] accumulate        10.366 ms
+[dbg  4870.453 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  4870.541 ms] [hash-prof] cnnz_scan          0.065 ms
+[dbg  4870.544 ms] [hash] C_nnz=5121784 (est=7269174, 1.42x over-alloc)
+[dbg  4870.731 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  4871.589 ms] [hash-prof] compact+sort       0.749 ms
+[dbg  4876.452 ms] [hash] rowtime(17758 行)→ /tmp/r0b/memplus.off.1.rt
+[dbg  4879.187 ms] [hash-prof] d2h                2.713 ms
+[dbg  4879.550 ms] [hash-prof] TOTAL(GPU)       14.602 ms
+[dbg  4879.555 ms] T4f adaptive self_product: done (C_nnz=5121784)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/memplus.mtx...
+Input A: 17758 x 17758, nnz = 126150, sparsity = 99.96%
+===============WARMINGUP (0 rounds)===============
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=17758 maxrow=574 skew=80.8 → hash (pregate -2.02 fp=896149 mr=574 sk=80.8)
+Result C: 17758 x 17758, nnz = 5121784, sparsity = 98.38%
+Time: 44.394 ms
+
+=== All tests completed ===

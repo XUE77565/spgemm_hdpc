@@ -1,0 +1,43 @@
+[dbg     0.001 ms] main entry, initializing CUDA context...
+[dbg   323.221 ms] CUDA context ready
+[dbg   323.369 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/vibrobox.mtx
+[dbg   393.826 ms] read done: 12328 x 12328, nnz=342828
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  5218.946 ms] warmup done
+[dbg  5218.968 ms] T4f adaptive self_product: start
+[dbg  5218.998 ms] [adapt] n=12328 maxrow=121 skew=4.4 → hash (pregate -3.65 fp=9533666 mr=121 sk=4.4)
+[dbg  5219.010 ms] [hash] start (HASH_CAP=16384)
+[dbg  5219.602 ms] [hash-prof] h2d                0.169 ms
+[dbg  5219.606 ms] [hash] h2d
+[dbg  5238.921 ms] [hash] HASH_BI: B16 交织 342828 项(+5.2MB)
+[dbg  5239.133 ms] [hash-prof] count_flop         0.170 ms
+[dbg  5239.137 ms] [hash] avg_product=1032.2 (total_flop=12724852)
+[dbg  5239.312 ms] [hash-prof] mh_construct       0.028 ms
+[dbg  5239.317 ms] [hash] est_expand=1.80(total_flop=12724852)
+[dbg  5239.380 ms] [hash-prof] mh_merge           0.054 ms
+[dbg  5239.557 ms] [hash-prof] est_scan           0.091 ms
+[dbg  5239.917 ms] [hash] diter bin=0 行 / 12328
+[dbg  5239.923 ms] [hash] k7 bin=0 行 / 12328
+[dbg  5239.926 ms] [hash] bins: 0:356 2:552 3:1975 4:5116 5:2840 6:1292 7:197 
+[dbg  5239.935 ms] [hash-prof] binning            0.258 ms
+[dbg  5241.454 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.65) sz=1 → h69=1 h45=1 h55=1
+[dbg  5251.496 ms] [hash-prof] accumulate         9.864 ms
+[dbg  5251.513 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5251.611 ms] [hash-prof] cnnz_scan          0.078 ms
+[dbg  5251.614 ms] [hash] C_nnz=2471588 (est=4455854, 1.80x over-alloc)
+[dbg  5251.800 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5252.121 ms] [hash-prof] compact+sort       0.214 ms
+[dbg  5255.847 ms] [hash] rowtime(12328 行)→ /tmp/r0b/vibrobox.m2.1.rt
+[dbg  5257.185 ms] [hash-prof] d2h                1.317 ms
+[dbg  5257.573 ms] [hash-prof] TOTAL(GPU)       12.243 ms
+[dbg  5257.578 ms] T4f adaptive self_product: done (C_nnz=2471588)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/vibrobox.mtx...
+Input A: 12328 x 12328, nnz = 342828, sparsity = 99.77%
+===============WARMINGUP (0 rounds)===============
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=12328 maxrow=121 skew=4.4 → hash (pregate -3.65 fp=9533666 mr=121 sk=4.4)
+Result C: 12328 x 12328, nnz = 2471588, sparsity = 98.37%
+Time: 38.612 ms
+
+=== All tests completed ===

@@ -1,0 +1,43 @@
+[dbg     0.001 ms] main entry, initializing CUDA context...
+[dbg   283.347 ms] CUDA context ready
+[dbg   283.432 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/crystm02.mtx
+[dbg   345.071 ms] read done: 13965 x 13965, nnz=322905
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  4737.298 ms] warmup done
+[dbg  4737.329 ms] T4f adaptive self_product: start
+[dbg  4737.381 ms] [adapt] n=13965 maxrow=27 skew=1.2 → hash (pregate -3.46 fp=7466354 mr=27 sk=1.2)
+[dbg  4737.398 ms] [hash] start (HASH_CAP=16384)
+[dbg  4738.203 ms] [hash-prof] h2d                0.276 ms
+[dbg  4738.211 ms] [hash] h2d
+[dbg  4767.605 ms] [hash] HASH_BI: B16 交织 322905 项(+4.9MB)
+[dbg  4767.912 ms] [hash-prof] count_flop         0.248 ms
+[dbg  4767.916 ms] [hash] avg_product=559.1 (total_flop=7807695)
+[dbg  4768.161 ms] [hash-prof] mh_construct       0.040 ms
+[dbg  4768.166 ms] [hash] est_expand=1.80(total_flop=7807695)
+[dbg  4768.235 ms] [hash-prof] mh_merge           0.056 ms
+[dbg  4768.479 ms] [hash-prof] est_scan           0.118 ms
+[dbg  4768.931 ms] [hash] diter bin=0 行 / 13965
+[dbg  4768.938 ms] [hash] k7 bin=0 行 / 13965
+[dbg  4768.941 ms] [hash] bins: 0:72 2:502 3:6549 4:6842 
+[dbg  4768.953 ms] [hash-prof] binning            0.313 ms
+[dbg  4771.011 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.49) sz=1 → h69=1 h45=1 h55=1
+[dbg  4785.580 ms] [hash-prof] accumulate        14.292 ms
+[dbg  4785.605 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  4785.763 ms] [hash-prof] cnnz_scan          0.130 ms
+[dbg  4785.768 ms] [hash] C_nnz=1308567 (est=2362514, 1.81x over-alloc)
+[dbg  4786.008 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  4786.293 ms] [hash-prof] compact+sort       0.132 ms
+[dbg  4790.587 ms] [hash] rowtime(13965 行)→ /tmp/r0b/crystm02.off.2.rt
+[dbg  4791.865 ms] [hash-prof] d2h                1.250 ms
+[dbg  4792.427 ms] [hash-prof] TOTAL(GPU)       16.855 ms
+[dbg  4792.433 ms] T4f adaptive self_product: done (C_nnz=1308567)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/crystm02.mtx...
+Input A: 13965 x 13965, nnz = 322905, sparsity = 99.83%
+===============WARMINGUP (0 rounds)===============
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=13965 maxrow=27 skew=1.2 → hash (pregate -3.46 fp=7466354 mr=27 sk=1.2)
+Result C: 13965 x 13965, nnz = 1308567, sparsity = 99.33%
+Time: 55.107 ms
+
+=== All tests completed ===

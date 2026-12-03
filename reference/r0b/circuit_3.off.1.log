@@ -1,0 +1,43 @@
+[dbg     0.000 ms] main entry, initializing CUDA context...
+[dbg   298.868 ms] CUDA context ready
+[dbg   299.054 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/circuit_3.mtx
+[dbg   339.462 ms] read done: 12127 x 12127, nnz=48137
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  5117.083 ms] warmup done
+[dbg  5117.115 ms] T4f adaptive self_product: start
+[dbg  5117.167 ms] [adapt] n=12127 maxrow=2305 skew=580.7 → hash (pregate -0.58 fp=191075 mr=2305 sk=580.7)
+[dbg  5117.178 ms] [hash] start (HASH_CAP=16384)
+[dbg  5117.616 ms] [hash-prof] h2d                0.087 ms
+[dbg  5117.625 ms] [hash] h2d
+[dbg  5145.430 ms] [hash] HASH_BI: B16 交织 48137 项(+0.7MB)
+[dbg  5145.864 ms] [hash-prof] count_flop         0.380 ms
+[dbg  5145.868 ms] [hash] avg_product=1099.9 (total_flop=13338797)
+[dbg  5146.110 ms] [hash-prof] mh_construct       0.036 ms
+[dbg  5146.115 ms] [hash] est_expand=1.80(total_flop=13338797)
+[dbg  5146.437 ms] [hash-prof] mh_merge           0.311 ms
+[dbg  5146.698 ms] [hash-prof] est_scan           0.128 ms
+[dbg  5147.252 ms] [hash] diter bin=0 行 / 12127
+[dbg  5147.262 ms] [hash] k7 bin=0 行 / 12127
+[dbg  5147.265 ms] [hash] bins: 0:537 2:72 3:138 4:6 7:5680 8:2 19:334 21:772 22:599 23:3987 
+[dbg  5147.278 ms] [hash-prof] binning            0.323 ms
+[dbg  5149.307 ms] [hash] RTABLE: b9=0(0.00) b45=0(0.00) sz=0 → h69=1 h45=1 h55=1
+[dbg  5163.525 ms] [hash-prof] accumulate        13.917 ms
+[dbg  5163.549 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5163.667 ms] [hash-prof] cnnz_scan          0.090 ms
+[dbg  5163.670 ms] [hash] C_nnz=13212147 (est=13302699, 1.01x over-alloc)
+[dbg  5163.919 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5164.675 ms] [hash-prof] compact+sort       0.587 ms
+[dbg  5168.407 ms] [hash] rowtime(12127 行)→ /tmp/r0b/circuit_3.off.1.rt
+[dbg  5176.834 ms] [hash-prof] d2h                8.400 ms
+[dbg  5177.212 ms] [hash-prof] TOTAL(GPU)       24.259 ms
+[dbg  5177.219 ms] T4f adaptive self_product: done (C_nnz=13212147)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/circuit_3.mtx...
+Input A: 12127 x 12127, nnz = 48137, sparsity = 99.97%
+===============WARMINGUP (0 rounds)===============
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=12127 maxrow=2305 skew=580.7 → hash (pregate -0.58 fp=191075 mr=2305 sk=580.7)
+Result C: 12127 x 12127, nnz = 13212147, sparsity = 91.02%
+Time: 60.108 ms
+
+=== All tests completed ===
