@@ -29,7 +29,12 @@ def main():
         with open(f'{D}/{fn}', 'rb') as f:
             n, _ = struct.unpack('<ii', f.read(8))
             est, span, flop, bk, al = [np.frombuffer(f.read(4 * n), dtype='<i4').copy() for _ in range(5)]
-        dense = n <= DENSE_MAX_N and est.astype(np.int64).sum() / (np.int64(n) * n) >= DENSE_MIN_FRAC
+        # 答四补全:dense_win_mode(n≤200000 同 15%)+ bin9 压制(H69 路由开且有 bin9 行则不进 dense;
+        # dump 侧近似:h_cnt[bk==9]>0 即视为 bin9 行存在——H69 默认开,故有 bin9 行的阵一律非 dense)
+        est_den = est.astype(np.int64).sum() / (np.int64(n) * n)
+        has_b9 = bool((bk == 9).any())
+        dense = (not has_b9) and (
+            (n <= DENSE_MAX_N or n <= 200000) and est_den >= DENSE_MIN_FRAC)
         hh = np.isin(bk, list(HT))
         leg = legacy(bk, flop.astype(np.int64), span.astype(np.int64))
         cw = (span.astype(np.int64) + 31) // 32
@@ -37,7 +42,7 @@ def main():
         for b in HT: fits |= (bk == b) & (cw <= BMW[b]) & (span > 0)
         con = hh & fits & ~np.isin(bk, list(leg))
         F = flop.astype(np.int64)
-        rows.append((fn[:-4], dense, n, int(hh.sum()), int(con[~np.int8(dense)].sum()) if not dense else 0,
+        rows.append((fn[:-4], dense, n, int(hh.sum()), int(con.sum()) if not dense else 0,
                      int(F[hh].sum()), int(F[con].sum())))
         if not dense:
             agg['kept'] += 1; agg['hh_r'] += int(hh.sum()); agg['con_r'] += int(con.sum())

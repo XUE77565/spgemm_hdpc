@@ -5,7 +5,7 @@
 (答二:R0-b 时间为冷轮);②Σ行周期停用是因为**代理有效性未过**(答二.5:nogate÷def 实测 0.938
 vs 预测 0.997)——冷启动对**周期比**影响实测仅 ~1%(答三:R1 对 syn_c1 G2 热轮 |ln| 中位 0.0135)。
 数据保留供复算/对照。另:vibrobox 缺 m1 两件(67×6−2=400);N1.m1.2/O1.off.2/W16.off.2/W3.off.1
-尾部有残行、前 n 行完整(答三 manifest_check)。入账 52 阵(bcsstk38 42 行/mark3jac020sc 32 行
+尾部有残行、前 n 行完整(答三 manifest_check)。入账 52 阵(bcsstm38 42 行/mark3jac020sc 32 行
 被 <50 挡)。
 
 - 驱动:scripts/r1_collect.sh(同 /tmp/r1_run.sh 原样归档;ARM 环境、断点续跑)
