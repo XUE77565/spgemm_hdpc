@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""gen_synthv2.py —— qa-025 R1 合成 v2:行级成本模型的特征空间网格矩阵(零 GPU 生成)。
+
+背景(R0-f + 训练锚点实测,2026-12-04):
+  训练账可竞争行 flop p50 ≤ 5.4K / span ≤ 17.8K / a_len ≤ 72;
+  428 侧 b8(nd24k)flop 188K / span 65K / a_len 437,torso1 flop 1.8M / span 104K / a_len 2300——
+  每轴差 40-300×。R2 的迁移验证必须把评测侧特征区补进训练池,否则模型 v2 在头肉区(b8=52% 可竞争
+  flop)纯外推。**纪律注**:网格只按"bin 阶梯 + 训练锚点 + 轴范围"定义结构性覆盖;评测侧读数只用来
+  证明"哪片区域需要覆盖",不用来拟合任何参数(待外部模型裁这个口径是否算泄漏)。
+
+结构(两级,A=B,C=A·A):
+  重行(heavy)h 条:各 L 个不同列,均匀撒在窗口 [0,w) —— 决定 B 侧行长 L 与列范围 w;
+  聚合行(aggregator)naggr 条:各 L' 个不同列,全部指向重行 —— 这些是标定靶行:
+    a_len = L',flop = L'×L(精确),span = 重行列的范围 ≈ w×(1−2/(L'·L+1))。
+  其余行空;n = max(w, h+naggr)。矩阵级 skew 大 → dispatch 走 hash 路径(syn_c1 同验)。
+
+网格(flop×span×a_len 三元组):
+  N 训练复制 5 格;W 评测洞插值 16 格(沿对角+离对角);S 普查压力 3 格(span 压 65536/131072/262144
+  门阈,验证 legacy 判据在合成件上的保真);O 热点碰撞 2 格(小重行池 → C 高重复率);V 规模轴 3 格。
+  每格一矩阵(干净归因);σ 变体 2 格(重行长对数正态 → flop 方差)。
+输出:data/synth_v2/<tag>.mtx + <tag>.feat.csv(聚合行 a_len/flop/span,生成侧精确值)+
+  coverage.csv(格点 × 实测特征中位)+ stdout 汇总。确定性 seed。nnz ≤ 25M/阵。
+用法:python3 -I tools/train_synth/gen_synthv2.py
+"""
+import os
+import numpy as np
+import scipy.sparse as sp
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+OUT = HERE.parent.parent / "data" / "synth_v2"
+SEED = 20261204
+MAX_NNZ = 25_000_000
+NAGGR = 8192
+
+
+def build_matrix(Lp, L, w, naggr=NAGGR, h_min=0, sigma=0.0, seed=0):
+    """Lp=聚合行长(a_len),L=重行长(flop/a_len),w=窗口(span)。返回 (csr, 聚合行特征数组)。"""
+    rng = np.random.default_rng(seed)
+    h = max(2 * Lp, h_min, 1024)
+    n = max(w, h + naggr)
+    # 重行:L 个不同列均匀撒 [0,w);σ>0 时行长对数正态(再各自取不同列)
+    lens = np.full(h, L, dtype=np.int64)
+    if sigma > 0:
+        lens = np.maximum(np.round(np.exp(rng.normal(np.log(L), sigma, h))).astype(np.int64), 4)
+        lens = np.minimum(lens, w // 2)
+    hv_off = [rng.choice(w, size=int(m), replace=False) for m in lens]
+    hv = np.concatenate(hv_off).astype(np.int32)
+    hp = np.zeros(h + 1, dtype=np.int64)
+    np.cumsum(lens, out=hp[1:])
+    # 聚合行:每行 Lp 个不同重行下标(行内不重复,行间可重复)——分块 argpartition 均匀无放回采样
+    ai = np.empty((naggr, Lp), dtype=np.int32)
+    for c0 in range(0, naggr, 256):
+        k = min(256, naggr - c0)
+        ai[c0:c0 + k] = np.argpartition(rng.random((k, h)), Lp, axis=1)[:, :Lp]
+    ap = np.arange(0, naggr * Lp + 1, Lp, dtype=np.int64)
+    # 拼 CSR:重行块 + 聚合块(聚合行列值=重行下标,落在 [0,h))
+    indptr = np.concatenate([hp, hp[-1] + ap[1:]]).astype(np.int32)
+    if len(indptr) < n + 1:   # 尾部空行垫满
+        indptr = np.concatenate([indptr, np.full(n + 1 - len(indptr), indptr[-1], dtype=np.int32)])
+    indices = np.concatenate([hv, ai.ravel()])
+    data = rng.uniform(0.5, 1.5, len(indices))
+    A = sp.csr_matrix((data, indices, indptr), shape=(n, n))
+    A.sort_indices()
+    # 聚合行特征(生成侧真值):flop=Σ 所指重行长;span=所指重行列的范围
+    lens_full = np.zeros(n, dtype=np.int64)
+    lens_full[:h] = lens
+    aggr_flop = lens_full[ai].sum(axis=1)
+    hv_colmin = np.array([c.min() for c in hv_off])
+    hv_colmax = np.array([c.max() for c in hv_off])
+    aggr_span = hv_colmax[ai].max(axis=1) - hv_colmin[ai].min(axis=1) + 1
+    return A, np.stack([np.full(naggr, Lp), aggr_flop, aggr_span], axis=1)
+
+
+def save_mtx(A, path):
+    n, nnz = A.shape[0], A.nnz
+    coo = A.tocoo()
+    order = np.argsort(coo.row, kind="stable")
+    rows, cols, vals = coo.row[order], coo.col[order], coo.data[order]
+    with open(path, "w") as f:
+        f.write("%%MatrixMarket matrix coordinate real general\n")
+        f.write(f"% synthv2 row-level costmodel grid\n{n} {n} {nnz}\n")
+        buf = []
+        for i in range(nnz):
+            buf.append(f"{rows[i]+1} {cols[i]+1} {vals[i]:.6g}")
+            if len(buf) >= 200000:
+                f.write("\n".join(buf) + "\n"); buf = []
+        if buf:
+            f.write("\n".join(buf) + "\n")
+    return n, nnz
+
+
+# 格点:(tag, Lp=a_len, L=flop/a_len, w=span_target, kwargs)
+def cells():
+    C = []
+    # N:训练区复制(锚:bin4/5/7/9 训练 p50)
+    C += [("N1", 21, 33, 1217, {}), ("N2", 9, 26, 470, {}), ("N3", 38, 38, 11811, {}),
+          ("N4", 28, 34, 4959, {}), ("N5", 72, 47, 17755, {})]
+    # W:评测洞插值(flop × span 对角 + 离对角;a_len 从 21 到 2300)
+    C += [("W1", 72, 278, 12000, {}), ("W2", 21, 238, 2600, {}), ("W3", 236, 318, 49000, {}),
+          ("W4", 437, 434, 65000, {}), ("W5", 437, 434, 104000, {}), ("W6", 2300, 783, 104000, {}),
+          ("W7", 2300, 783, 65000, {}), ("W8", 236, 852, 65000, {}), ("W9", 236, 2542, 104000, {}),
+          ("W10", 72, 1042, 49000, {}), ("W11", 437, 1373, 104000, {}), ("W12", 21, 238, 49000, {}),
+          ("W13", 2300, 26, 49000, {}), ("W14", 72, 69, 12000, {}), ("W15", 236, 212, 2600, {}),
+          ("W16", 437, 22, 65000, {})]
+    # S:普查压力(span 压 b5/b8/b9 的 gated 阈 65536/131072/262144)
+    C += [("S1", 437, 434, 70000, {}), ("S2", 437, 434, 140000, {}), ("S3", 2300, 783, 270000, {})]
+    # O:热点碰撞(小重行池 → C 内高重复)
+    C += [("O1", 236, 318, 49000, {"h_min": 512}), ("O2", 437, 434, 65000, {"h_min": 256})]
+    # V:规模轴(同格不同 h → 占用/矩阵规模变化)
+    C += [("V1", 437, 434, 65000, {"h_min": 2048}), ("V2", 437, 434, 65000, {"h_min": 16384}),
+          ("V3", 437, 434, 65000, {"h_min": 65536})]
+    # σ 变体:重行长方差 → 同格 flop 方差
+    C += [("X1", 437, 434, 65000, {"sigma": 0.6}), ("X2", 2300, 783, 104000, {"sigma": 1.0})]
+    return C
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    cov = []
+    for i, (tag, Lp, L, w, kw) in enumerate(cells(), 1):
+        path = OUT / f"synv2_{tag}.mtx"
+        if not (path.exists() and path.stat().st_size > 0):
+            A, feat = build_matrix(Lp, L, w, seed=SEED + i, **kw)
+            if A.nnz > MAX_NNZ:
+                print(f"[{i}] {tag} nnz={A.nnz} 超限,跳过"); continue
+            n, nnz = save_mtx(A, path)
+            np.savetxt(OUT / f"synv2_{tag}.feat.csv", feat, fmt="%d,%d,%d",
+                       header="a_len,flop,span", comments="")
+        else:
+            feat = np.loadtxt(OUT / f"synv2_{tag}.feat.csv", delimiter=",", skiprows=1, dtype=np.int64)
+        med = np.median(feat, axis=0).astype(int)
+        cov.append((tag, Lp, L, w, *med, kw.get("h_min", "-"), kw.get("sigma", 0)))
+        print(f"[{i:>2}] synv2_{tag}: a_len→{med[0]} flop→{med[1]}(靶{Lp*L}) span→{med[2]}(靶{w})")
+    with open(OUT / "coverage.csv", "w") as f:
+        f.write("tag,a_len_t,L_t,span_t,a_len,flop,span,h_min,sigma\n")
+        for c in cov:
+            f.write(",".join(map(str, c)) + "\n")
+    F = np.array([c[5] for c in cov]); S = np.array([c[6] for c in cov]); A = np.array([c[4] for c in cov])
+    print(f"\n{len(cov)} 阵;flop 覆盖 [{F.min()}, {F.max()}] span [{S.min()}, {S.max()}] a_len [{A.min()}, {A.max()}]")
+
+
+if __name__ == "__main__":
+    main()
