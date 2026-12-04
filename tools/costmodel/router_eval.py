@@ -27,14 +27,15 @@ H_DEFAULT = 0.662                                        # HH 占 accumulate 相
 
 
 def load_rt(path):
-    """返回 (rows×9 float64):row a_len flop est span ov rt crn bkid。rt 高位=两遍式标记,掩掉后另行返回。"""
-    d = np.loadtxt(path, dtype=np.float64)
+    """返回 (rows×9 float64):row a_len flop est span ov rt crn bkid。rt 高位=两遍式标记,掩掉后另行返回。
+    整数精确读入(答(三)定谳:float64 直读把 bit63 两遍式周期舍到 2048 倍数,±1024 周期/行)。"""
+    d = np.loadtxt(path, dtype=np.uint64)
     if d.ndim == 1:
         d = d.reshape(1, -1)
     r = d[:, 6].copy()
     mk = r > 2**62                      # 该行实际走了两遍式(真实二进制决策)
-    d[:, 6] = np.where(mk, r - 2**63, r)
-    return d, mk
+    d[:, 6] = np.where(mk, r - np.uint64(2**63), r)
+    return d.astype(np.float64), mk     # 周期 <2^40,float64 化无损(2^53 内整数精确)
 
 
 def legacy_bins(bk_all, flop_all, span_all):

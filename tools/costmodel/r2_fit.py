@@ -29,18 +29,25 @@ BMW = {4: 2048, 5: 2048, 7: 2048, 8: 4096, 9: 8192}
 
 
 def load_rt(path):
-    d = np.loadtxt(path, dtype=np.float64)
+    d = np.loadtxt(path, dtype=np.uint64)   # 整数精确(答三:float64 舍 bit63 到 2048 倍)
     if d.ndim == 1:
         d = d.reshape(1, -1)
     r = d[:, 6].copy()
     mk = r > 2**62
-    d[:, 6] = np.where(mk, r - 2**63, r)
-    return d, mk
+    d[:, 6] = np.where(mk, r - np.uint64(2**63), r)
+    return d.astype(np.float64), mk
 
 
 def load_mat(rtdir, m):
-    fs = [f'{rtdir}/{m}.{a}.{r}.rt' for a in ('off', 'm2') for r in (1, 2)]
-    if not all(os.path.exists(f) and os.path.getsize(f) > 0 for f in fs):
+    dirs = rtdir.split(',')
+    def hit(a, r):
+        for d in dirs:
+            p = f'{d}/{m}.{a}.{r}.rt'
+            if os.path.exists(p) and os.path.getsize(p) > 0:
+                return p
+        return None
+    fs = [hit(a, r) for a in ('off', 'm2') for r in (1, 2)]
+    if any(f is None for f in fs):
         return None
     o1, _ = load_rt(fs[0]); o2, _ = load_rt(fs[1]); m1, k1 = load_rt(fs[2]); m2_, k2 = load_rt(fs[3])
     if not (len(o1) == len(o2) == len(m1) == len(m2_)):
