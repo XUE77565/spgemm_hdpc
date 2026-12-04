@@ -34,17 +34,24 @@ MAX_NNZ = 25_000_000
 NAGGR = 8192
 
 
-def build_matrix(Lp, L, w, naggr=NAGGR, h_min=0, sigma=0.0, seed=0):
-    """Lp=聚合行长(a_len),L=重行长(flop/a_len),w=窗口(span)。返回 (csr, 聚合行特征数组)。"""
+def build_matrix(Lp, L, w, naggr=NAGGR, h_min=0, sigma=0.0, seed=0, pool=0):
+    """Lp=聚合行长(a_len),L=重行长(flop/a_len),w=窗口(span),pool=列池大小 P。
+    P>0:重行列从固定 P 个池位(均匀撒 [0,w))抽 → 聚合行 distinct≈P,est≈min(1.8P, flop)
+    (est 语义 2026-12-04 S2 定谳:mh_merge 出口 min(raw_E×1.8, flop);bin 按 est 分桶)。
+    P=0:重行列直接均匀撒 [0,w)(近无重复,distinct≈min(flop,w))。"""
     rng = np.random.default_rng(seed)
     h = max(2 * Lp, h_min, 1024)
     n = max(w, h + naggr)
-    # 重行:L 个不同列均匀撒 [0,w);σ>0 时行长对数正态(再各自取不同列)
+    # 重行:L 个不同列;σ>0 时行长对数正态(再各自取不同列)
     lens = np.full(h, L, dtype=np.int64)
     if sigma > 0:
         lens = np.maximum(np.round(np.exp(rng.normal(np.log(L), sigma, h))).astype(np.int64), 4)
-        lens = np.minimum(lens, w // 2)
-    hv_off = [rng.choice(w, size=int(m), replace=False) for m in lens]
+        lens = np.minimum(lens, (pool if pool > 0 else w // 2))   # 行长不得超抽样域(池位/窗口)
+    if pool > 0:
+        pos = np.sort(rng.choice(w, size=min(pool, w), replace=False))
+        hv_off = [pos[rng.choice(len(pos), size=int(m), replace=False)] for m in lens]
+    else:
+        hv_off = [rng.choice(w, size=int(m), replace=False) for m in lens]
     hv = np.concatenate(hv_off).astype(np.int32)
     hp = np.zeros(h + 1, dtype=np.int64)
     np.cumsum(lens, out=hp[1:])
@@ -103,8 +110,30 @@ def cells():
           ("W10", 72, 1042, 49000, {}), ("W11", 437, 1373, 104000, {}), ("W12", 21, 238, 49000, {}),
           ("W13", 2300, 26, 49000, {}), ("W14", 72, 69, 12000, {}), ("W15", 236, 212, 2600, {}),
           ("W16", 437, 22, 65000, {})]
-    # S:普查压力(span 压 b5/b8/b9 的 gated 阈 65536/131072/262144)
-    C += [("S1", 437, 434, 70000, {}), ("S2", 437, 434, 140000, {}), ("S3", 2300, 783, 270000, {})]
+    # S:普查压力(span 压 gated 阈:bin8→131072,bin9→262144;池化后同 est 落 bin8/9)
+    C += [("S2p", 437, 434, 140000, {"pool": 2840}), ("S3c", 437, 434, 270000, {"pool": 3222})]
+    # ── v2.1(2026-12-04 S2 定谳后重设计):est=min(1.8×distinct, flop) 且 bin 按 est 分桶;
+    #    高 flop 格必须池化(P=est_t/1.8)才落 bin4-9。宽行高 flop 格全重出。
+    C += [("W4p", 437, 434, 65000, {"pool": 2840}),      # bin8 est~5.1K(nd24k 锚)
+          ("W5p", 437, 434, 104000, {"pool": 3200}),     # bin8,torso 量级 span
+          ("W6p", 2300, 783, 104000, {"pool": 3222}),    # bin8/9 边,torso1 锚(flop 1.8M)
+          ("W7p", 2300, 783, 65000, {"pool": 3222}),     # 同上,窄 span
+          ("W8p", 236, 852, 65000, {"pool": 4444}),      # bin8 上沿
+          ("W9p", 236, 2542, 104000, {"pool": 6667}),    # bin9
+          ("W10p", 72, 1042, 49000, {"pool": 2778}),     # bin8,细 a_len
+          ("W11p", 437, 1373, 104000, {"pool": 6667}),   # bin9,flop 600K
+          ("W12p", 2300, 26, 49000, {"pool": 3889}),     # bin8,大 a_len 低 flop/a_len
+          ("W13p", 21, 238, 49000, {"pool": 2100}),      # bin8,细 a_len 宽 span
+          ("W14p", 72, 278, 12000, {"pool": 1000}),      # bin7
+          ("W15p", 236, 318, 49000, {"pool": 2778}),     # bin8
+          ("W16p", 437, 22, 65000, {"pool": 5341}),      # bin9,低 flop
+          ("W17p", 437, 434, 65000, {"pool": 1500}),     # P 梯:est~2.7K bin7
+          ("W18p", 437, 434, 65000, {"pool": 4500}),     # P 梯:est~8.1K bin8 顶
+          ("V1p", 437, 434, 65000, {"pool": 2840, "h_min": 2048}),
+          ("V2p", 437, 434, 65000, {"pool": 2840, "h_min": 16384}),
+          ("V3p", 437, 434, 65000, {"pool": 2840, "h_min": 65536}),
+          ("X1p", 437, 434, 65000, {"pool": 2840, "sigma": 0.6}),
+          ("X2p", 2300, 783, 104000, {"pool": 3222, "sigma": 1.0})]
     # O:热点碰撞(小重行池 → C 内高重复)
     C += [("O1", 236, 318, 49000, {"h_min": 512}), ("O2", 437, 434, 65000, {"h_min": 256})]
     # V:规模轴(同格不同 h → 占用/矩阵规模变化)
