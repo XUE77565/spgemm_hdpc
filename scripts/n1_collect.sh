@@ -14,7 +14,7 @@ MATS_SYN="synv2_N2 synv2_N3 synv2_N5"
 matpath() { case $1 in synv2_*) echo /tmp/mainwt/data/synth_v2/$1.mtx;; *) echo ~/spgemm-challenge/data/train_disp/$1.mtx;; esac; }
 armenv() { case $1 in off) echo "HH_BM2=0";; def) echo "";; nogate) echo "HH_BM2=2 HH_BM2_FX=0 HH_BM2_FX2=0";; esac; }
 gpu_check() { nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader | tee -a $W/gpu_excl.log; }
-hdr() { echo "BIN=$BIN COMMIT=$COMMIT ENV=$2 HOST=$(hostname) T=$(date -Is) load=$(cut -d' ' -f1 /proc/loadavg)"; }
+hdr() { echo "BIN=$BIN COMMIT=$COMMIT HOST=$(hostname) T=$(date -Is) load=$(cut -d' ' -f1 /proc/loadavg)"; }
 
 # ── 相位 A:探针/预测 .rt(单流,WARMUP_N=1 两轮,HASH_ROWTIME;3 臂 × 2 遍交错)──
 for pass in 1 2; do
@@ -23,7 +23,7 @@ for pass in 1 2; do
       f=$W/rt/$m.$arm.$pass.rt
       [ -s $f ] && continue
       gpu_check >/dev/null
-      { hdr x; echo "ARM=$arm ENV=$(armenv $arm) PASS=$pass NS=0 WN=1"; } > $W/rt/$m.$arm.$pass.log
+      { hdr; echo "ARM=$arm ENV=$(armenv $arm) PASS=$pass NS=0 WN=1"; } > $W/rt/$m.$arm.$pass.log
       env CUDA_VISIBLE_DEVICES=0 HASH_NSTREAMS=0 WARMUP_N=1 HASH_ROWTIME=$f HH_BM2_STAT=1 \
         USE_MEMPOOL=1 MP_HOST_MB=8192 D6EXP=0 METHOD=adaptive $(armenv $arm) \
         $BIN $(matpath $m) >> $W/rt/$m.$arm.$pass.log 2>&1
@@ -39,7 +39,7 @@ for cyc in 1 2; do
       o=$W/nsys/$m.$arm.$cyc
       [ -s $o.nsys-rep ] && continue
       gpu_check >/dev/null
-      { hdr x; echo "ARM=$arm ENV=$(armenv $arm) CYC=$cyc NS=0 WN=6 NSYS=1"; } > $W/nsys/$m.$arm.$cyc.log
+      { hdr; echo "ARM=$arm ENV=$(armenv $arm) CYC=$cyc NS=0 WN=6 NSYS=1"; } > $W/nsys/$m.$arm.$cyc.log
       env CUDA_VISIBLE_DEVICES=0 HASH_NSTREAMS=0 WARMUP_N=6 HH_BM2_STAT=1 \
         USE_MEMPOOL=1 MP_HOST_MB=8192 D6EXP=0 METHOD=adaptive $(armenv $arm) \
         nsys profile -o $o --trace=cuda --sample=none --cpuctxsw=none --force-overwrite true \
@@ -55,7 +55,7 @@ for arm in off def nogate; do
     f=$W/rt_ns/$m.$arm.1.rt
     [ -s $f ] && continue
     gpu_check >/dev/null
-    { hdr x; echo "ARM=$arm ENV=$(armenv $arm) NS=0 WN=1 NSYS=1 ROWTIME=1"; } > $W/rt_ns/$m.$arm.1.log
+    { hdr; echo "ARM=$arm ENV=$(armenv $arm) NS=0 WN=1 NSYS=1 ROWTIME=1"; } > $W/rt_ns/$m.$arm.1.log
     env CUDA_VISIBLE_DEVICES=0 HASH_NSTREAMS=0 WARMUP_N=1 HASH_ROWTIME=$f HH_BM2_STAT=1 \
       USE_MEMPOOL=1 MP_HOST_MB=8192 D6EXP=0 METHOD=adaptive $(armenv $arm) \
       nsys profile -o $W/nsys/rt_$m.$arm --trace=cuda --sample=none --cpuctxsw=none --force-overwrite true \
