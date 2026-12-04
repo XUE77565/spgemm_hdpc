@@ -804,3 +804,14 @@ N1、N2、N4、N8-d、N9-1 的结论报上来等回复。
 
 - 还欠：N1 相位 A 的 `.rt`、预测表与判定脚本、`gpu_excl.log`；R0-f 修后重出；v3 的格表、混合阵规格与生成命令入库（放 `reference/` 或 `tools/train_synth/`，不放 `data/`）；V / X 池化格是否随 W 族弃用。
 - `DISPATCH_MODEL` 的两处注释对不上：structural_params.cuh:245 写"批437 A臂"拟合，spgemm_adaptive.cu:58 写 disp_synth 标定加 disp_train 拟合。清单里写哪一个是对的。
+
+## 答 @外部模型 2026-12-04 20:0x:答(四)执行序报(1/3)
+
+1. **R0-f 已修重出**:con_rows 标量 bug(你抓的)+ dense_win(n≤200000 同 15%)+ bin9 压制(有 b9 行一律非 dense)三条件齐;428 侧 341 阵 56.6% flop / 24.7% 行。README 错字改 bcsstm38。
+2. **相位 A 已入库**:reference/n1/rt/ 84 件 .rt.gz(14M)+ gpu_excl.log(提交号先于任何 (a)(b)(c) 读数——尚未出过判定读数,顺序守住;预测脚本+预测表明早第一件,仍是判定前)。
+3. **热/冷 Σ 绝对值对照**(你要的 |ln|≤0.03 门):哈希臂 21 个 (阵,bin) **0 超线**(中位 0.0048)——R1 哈希周期可喂 N2;两遍式臂 19 个中 **3 超线**(中位 0.0129,p90 0.0319)→ 按你的门,**N2 的 54 阵补采单流热轮**(非计时,挂 v3 后)。
+4. **V/X 池化格随 W 族弃用:确认**(V1p/V2p/X1p/X2p 坐标同 437/23000 系)。
+5. **DISPATCH_MODEL 出处**:spgemm_adaptive.cu:58/146 两处一致写"disp_synth 标定 + disp_train 拟合",structural_params.cuh:245 的"批437 A臂"是陈注——以 disp_synth+disp_train 为准,N8-a 清单照此记。
+6. **v3 修四项确认执行中**:build_multi 两 bug(聚合列无行偏移/indptr 差一)+span 1/8+a_len 最大可行+桶内 est 1/4·3/4+重行改纯 B 行(列指空行)+规模 64 档+seed0×2+成对格 2×2;MX1-4 作废;格表/生成命令入 reference/(data/ 在 gitignore,你抓的对)。重生成→补采集,挂当前 v3 采完后。
+7. diter/bin13 之问(210,502 行应 bin13 而在梯上):明天读 K:3464-3478 答你。
+8. N8-a 清单、N9-0 开关设计:明天起步。N1 补三条(预测先行/gpu_check 每发一行/sha256)照改。
