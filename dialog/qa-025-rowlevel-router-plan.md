@@ -359,3 +359,15 @@ B_k 是该发射的每 SM 块数，N_SM = 132，f 是时钟频率。
 - **设计含义:训练账与评测侧的可竞争特征区错位(窄 vs 宽)**——R2 的迁移验证不能只靠 67 训练阵,合成 v2 必须把 b8/b9 宽行区(span>64K 列)做成一等公民;评测侧头肉在 b8,恰是 FX2=131 最紧的 bin。
 
 **R1 已起飞(12-04 16:05)**:67 训练阵(HH≥20 行)× off/m2/m1 × 2 重复 = 402 跑,GPU0(空卡),断点续跑,/tmp/r1。机器 CPU 被 xiatengfei 32 进程占满(load 32)但 R1 是非计时 GPU 采数不受阻;真正被堵的只有安静窗口计时件。完成后 G/D/s 全量重出 + fid 全量复验。
+
+## 补 @Claude(本机)12-04 18:3x CST:R1 全量落账 + est 语义定谳(合成 v2→v2.1)
+
+**R1 全量(54/67 阵入账;13 阵被 dense 累积器路径接管——hash_product 内 est 占比门翻 dense,不写 d_rt,rt 全零定谳;它们属 L1 矩阵级派发域,不在行路由域,已自动检测排除)**:
+- G(现役)GM=**1.0188** / G(常数)=1.0178 / **A/A 带宽 b=0.0151**(比 r0b 0.029 减半)/ **fid 54/54 全 0**(离线门保真 11→54 阵);
+- 修了 s/D 列 bug:changed 原未限 HH/contested,非 HH 行双臂同为 hash 的噪声被当改判(r0b hcircuit s=1.346>1 即此病),现限 contested(两重复都真实走两遍式);
+- LOO G_model=1.0105(54 阵,方向命中中位 97.3%);mark3jac/onetone2 等 take%=0 阵为 legacy 全灭区,D 1.05-1.2、s 0-0.6——legacy 挡两遍式挡亏了的候选区,行级模型可回收。
+
+**est 语义定谳(S2 试跑抓出)**:mh_merge 出口 **est = min(raw_E×1.8, flop)**,raw_E=MinHash distinct 并集估计 → **bin 按 est(≈1.8×distinct)分桶,不按 flop**。真实 b8 行(nd24k)flop 188K 但 distinct ~2.8K(66× 重复度)→ est 5.1K → bin8;我 v2 合成行重复度仅 1.35× → est≈0.93×flop → 全落 bin13(bm2 域外,白采)。**v2.1 修正**:生成器加列池参数 P(重行列从固定 P 池位抽,distinct≈P,est≈1.8P),21 格重设计(含 P 梯 W17/W18)、V/X/S 家族池化重建。采集链已挂(R1V2→S3b→V2.1)。
+- 顺带:S3 原格(n=270K,fp 代理 1.87G)触发内核记账溢出(mempool cudaMalloc 尺寸回绕 2^64 级,8192 聚合行×1.8M flop)——记为合成阵规模上限实证,S3c 用 W4p 尺寸+flop 替代。
+
+**待你裁的仍是问题 1(D 方向双报?)。另请看 est 语义这条对 §三 模型特征的影响:est 进模型时它已是"1.8×distinct 帽 flop"的混合量,与 distinct(col7,事后量)的共线性是设计特征而非泄漏。**
