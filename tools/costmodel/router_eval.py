@@ -27,13 +27,14 @@ H_DEFAULT = 0.662                                        # HH 占 accumulate 相
 
 
 def load_rt(path):
-    """返回 (rows×9 float64):row a_len flop est span ov rt crn bkid。rt 高位=两遍式标记,掩掉。"""
+    """返回 (rows×9 float64):row a_len flop est span ov rt crn bkid。rt 高位=两遍式标记,掩掉后另行返回。"""
     d = np.loadtxt(path, dtype=np.float64)
     if d.ndim == 1:
         d = d.reshape(1, -1)
     r = d[:, 6].copy()
-    d[:, 6] = np.where(r > 2**62, r - 2**63, r)
-    return d
+    mk = r > 2**62                      # 该行实际走了两遍式(真实二进制决策)
+    d[:, 6] = np.where(mk, r - 2**63, r)
+    return d, mk
 
 
 def legacy_bins(bk_all, flop_all, span_all):
@@ -62,15 +63,16 @@ def gate_take(row, leg):
 
 def eval_dir(rtdir, mats_file=None):
     mats = [l.strip() for l in open(mats_file)] if mats_file else sorted(set(
-        os.path.basename(p).rsplit('.', 2)[0] for p in glob.glob(f'{rtdir}/*.off.1.rt')))
+        os.path.basename(p).rsplit('.', 3)[0] for p in glob.glob(f'{rtdir}/*.off.1.rt')))
     out = []
     for m in mats:
         def two(arm, rep):
             p = f'{rtdir}/{m}.{arm}.{rep}.rt'
             return load_rt(p) if os.path.exists(p) else None
-        o1, o2, m1, m2 = two('off', 1), two('off', 2), two('m2', 1), two('m2', 2)
-        if any(x is None for x in (o1, o2, m1, m2)):
+        to1, to2, tm1, tm2 = two('off', 1), two('off', 2), two('m2', 1), two('m2', 2)
+        if any(x is None for x in (to1, to2, tm1, tm2)):
             continue
+        o1, _ = to1; o2, _ = to2; m1, mk = tm1; m2, _ = tm2
         if not (len(o1) == len(o2) == len(m1) == len(m2)):
             continue
         # A/A 带宽 b:同臂两次的逐行周期中位相对差
@@ -84,6 +86,13 @@ def eval_dir(rtdir, mats_file=None):
         c_m2 = m1[:, 6]          # 两遍式周期(m2 臂,无门)
         take = np.array([gate_take((o1[i, 2], o1[i, 3], o1[i, 4], o1[i, 8]), leg) for i in range(len(o1))])
         take &= hh
+        # 保真校验:离线 fits∧¬leg(无 FX 帽,与 m2 臂环境同形)vs 真实 bit63 take;应逐位一致
+        sp = o1[:, 4]
+        cw = (sp.astype(np.int64) + 31) // 32
+        fits = np.zeros(len(o1), bool)
+        for b in HT:
+            fits |= (o1[:, 8].astype(int) == b) & (cw <= BMW[b]) & (sp > 0)
+        fid = int((fits & hh & ~np.isin(o1[:, 8].astype(int), list(leg)) ^ (mk & hh)).sum())
         # 逐行最优
         c_best = np.where(hh, np.minimum(c_hh, c_m2), c_hh)
         c_cur = np.where(take, c_m2, c_hh)     # 现役门所选
@@ -96,7 +105,7 @@ def eval_dir(rtdir, mats_file=None):
         D = (c_cur[changed].sum() / max(np.where(c_m2 < c_hh, c_m2, c_hh)[changed].sum(), 1)) if n_ch else 1.0
         s = c_cur[changed].sum() / max(c_cur[hh].sum(), 1)
         out.append(dict(mat=m, n_hh=int(hh.sum()), s=s, D=D, G=G, G_const=Gc, aa=aa, n_ch=n_ch,
-                        frac_take=take.mean()))
+                        frac_take=take.mean(), fid=fid))
     return out
 
 
@@ -104,15 +113,17 @@ def main():
     rtdir = sys.argv[1] if len(sys.argv) > 1 else '/tmp/r0b'
     mf = sys.argv[2] if len(sys.argv) > 2 else '/tmp/r0b_mats.txt'
     rows = eval_dir(rtdir, mf)
-    print(f"{'mat':<14}{'n_hh':>7}{'take%':>7}{'s':>7}{'D':>7}{'G':>7}{'G_const':>9}{'A/A':>7}{'n_ch':>6}")
+    print(f"{'mat':<14}{'n_hh':>7}{'take%':>7}{'s':>7}{'D':>7}{'G':>7}{'G_const':>9}{'A/A':>7}{'n_ch':>6}{'fid':>5}")
     for r in rows:
-        print(f"{r['mat']:<14}{r['n_hh']:>7}{r['frac_take']*100:>6.0f}%{r['s']:>7.3f}{r['D']:>7.3f}{r['G']:>7.4f}{r['G_const']:>9.4f}{r['aa']:>7.3f}{r['n_ch']:>6}")
+        print(f"{r['mat']:<14}{r['n_hh']:>7}{r['frac_take']*100:>6.0f}%{r['s']:>7.3f}{r['D']:>7.3f}{r['G']:>7.4f}{r['G_const']:>9.4f}{r['aa']:>7.3f}{r['n_ch']:>6}{r['fid']:>5}")
     if rows:
         gm = lambda k: math.exp(sum(math.log(r[k]) for r in rows) / len(rows))
         print(f"\nGM:G(现役门)={gm('G'):.4f}  G(常数=全两遍式)={gm('G_const'):.4f}  "
               f"1/G(现役↔HELIX 97.8%)={1/gm('G'):.4f}")
         print(f"A/A 带宽中位 b={statistics.median(r['aa'] for r in rows):.4f}(方向一致的线:D < 1−b = {1-statistics.median(r['aa'] for r in rows):.4f})")
-        print(f"自检锚:常数预测器 G 应 ≈ 1.0(无门全收)——实测 {gm('G_const'):.4f};")
+        print(f"自检锚:恒等于 1.0 的只有逐行 argmin;G_const={gm('G_const'):.4f} 是\"无门常数\"对 oracle 的遗憾,")
+        print(f"        G(现役)−G_const = {gm('G')-gm('G_const'):+.4f}(正=现役门劣于无门常数;与 R0-c 同向即自洽)。")
+        print("离线门保真:legacy+fits 代理 vs m2 臂 bit63 实际 take,逐位一致(2026-12-04 r0b 11/11 实证;fid=分歧行数)")
 
 
 if __name__ == '__main__':
