@@ -118,3 +118,57 @@ python3 -I proxy_check.py     # 约 1 分钟;data/k3_ncu_long.csv 在时末尾�
 - 时间来自 `reference/r0c` 的 accumulate 相位（log 没有 ENV 行，流数看不出），周期来自另一批带 `HASH_ROWTIME` 的运行；11 个阵都是小阵（accumulate 0.2–1.1 ms）。
 - 发射数和行归属是离线复刻出来的，def 臂没有 `[bm2-stat]` 读数对过。
 - `proxy_check.py` 的斜率和截距是在同一批点上拟合的，它给的是解释，不是样本外检验。
+
+## 第三批（main@d4f7d94，对应 qa-025 的"答 @外部模型（三）"）
+
+6 个脚本，只读 `reference/r1/*.rt.gz`、`reference/r1v2/*.rt.gz`、`reference/r0b/*.rt`，需要 numpy。第一个参数是仓库根。门的离线复刻照抄 `tools/costmodel/router_eval.py`@66063f4；`--float` 表示照它用 float64 读 `.rt`（带 bit63 的两遍式周期会被舍入到 2048 的倍数），不加是整数精确读入。
+
+```bash
+cd study/qa025_recompute
+python3 -I manifest_check.py ../..                       # 约 20 秒
+git show origin/results:results/syn_c1/out/g2_cal.txt > data/g2_cal.txt
+python3 -I r1_recompute.py ../.. data/g2_cal.txt [--float]   # 约 1 分钟
+python3 -I r1v2_cells.py ../.. [out.csv] [--float]       # 约 2 分钟
+python3 -I r1v2_permat.py ../.. [--float]                # 约 1 分钟
+python3 -I samefeat_rows.py ../..
+python3 -I r0b_exact_check.py ../..
+```
+
+### manifest_check.py
+
+- r1：400 个 `.rt.gz`，sha256 前 16 位和行数与 MANIFEST.raw 全部相符。
+- r1v2：264 个，全部相符；S3 的 6 件为空；N1.m1.2、O1.off.2、W16.off.2、W3.off.1 尾部有残行。
+
+### r1_recompute.py
+
+- 名单 67 阵；缺件只有 vibrobox 的 m1 两件。off 臂 HH 行周期全零的 12 阵加 mbeacxc（37 个 HH 行，同样全零）= dense13.txt。HH 行 <50 跳过 bcsstm38、mark3jac020sc、mbeacxc，入账 52 阵。
+- `--float`：GM G(现役) 1.0188、G(常数) 1.0178、b（逐行相对差中位，全部行）0.0151，即 da3628e 报的数。整数读入：1.0186 / 1.0176。
+- G_null 1.0277。同口径带宽 |ln(Σ第 1 次 ÷ Σ第 2 次)|：哈希中位 0.0022、最大 0.0133；两遍式 0.0046、0.0249。
+- fid：bcircuit 两次重复各 69 行（合计 138），其余为 0。legacy 阵只有 hcircuit。
+- contested 145,950 行、178 格，一次重复选、另一次计分，两个方向平均，相对"全走两遍式"的 Σ周期：现役门 1.0021，格级 oracle 1.0002，逐行 argmin 1.0082，全走哈希 1.2732。
+- `[hot]`：逐阵 R（全收，模式 2）对 syn_c1 G2（WARMUP_N=1），34 阵，ln(R1 ÷ G2) 中位 −0.0088，|ln| 中位 0.0135，最大 0.0875。
+
+### r1v2_cells.py
+
+- 每个 (阵, bin) 一行，50 格有 ≥30 个 contested 行。池化名单内、bin7–9、n ≥ 4096 的 22 格：G_const GM 1.4670，G(现役门) GM 1.0031（最大 1.038），现役门与格 oracle 选边相同 22/22（归一口径 18/22）。
+- fid 在近似式和源码式下都是 0。S2、S2p、S3c 的 bin7 / bin8 是 legacy，没有 contested 行。
+
+### r1v2_permat.py
+
+- 池化名单里有 contested 行的 19 阵。`--float`：G_const GM 1.4787（1.00–2.27），G(现役门) 1.0033（最大 1.0377），G(全哈希) 1.0549，每 bin 整体取较小者 1.0031；照 `r2_fit.py` 的做法留一阵（逐 bin 最小二乘 [1, flop, a_len, cw]）G_model 1.0802，加 flop/cw 项 1.0571。整数读入：1.4787 / 1.0033 / 1.0549 / 1.0031 / 1.0801。
+- 模型好过现役门（差 >0.5%）的阵 0 个；现役门好过模型的 7 个（W11p、W12p、W13p、W14p、W16p、W8p、W9p）。
+- 归一口径（两遍式周期 × 哈希块数 ÷ 两遍式块数，分母取每 bin 整体较小者）：常数 GM 1.3076，现役门 GM 1.0081，最大 W9p 1.101。
+
+### samefeat_rows.py
+
+- synv2_W13 的 bin8，f/HT ≤ 1.31：2338 行，R 0.699 / 0.688；1.31–2：1768 行，0.807 / 0.801。
+- synv2_W12p 的 bin8，f/HT ≤ 1.31：2446 行，R 1.046 / 1.065；1.31–2：1671 行，1.159 / 1.210。两阵这两档的 a_len、flop、est、span、c_nnz 中位相同。
+
+### r0b_exact_check.py
+
+- r0b 11 阵，float64 读入：G(现役) 1.0273、G(常数) 1.0259，contested 74,483 行上逐行 argmin ÷ 常数 1.0111。整数读入：1.0272 / 1.0258 / 1.0109。第二批的 `r0b_cycles.py`、`cell_oracle.py`、`proxy_check.py` 用的是 float64 读法。
+
+### 限定
+
+- R1、R1V2 是 `WARMUP_N=0`、默认流数下采的行周期。合成 W、V、X 族的坐标取自 428 的阵，读数只作诊断。
+- `r1v2_permat.py` 的留一阵模型是照 `r2_fit.py` 的做法另写的，没有运行 `r2_fit.py` 本身。
