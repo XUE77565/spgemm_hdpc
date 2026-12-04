@@ -161,3 +161,67 @@ def main():
 
 if __name__ == '__main__':
     main()
+
+
+# ── 混合阵(答三 N6.2):两 bin 格拼一阵 ×3 + 现役门劈同 bin 一阵 ──
+def build_multi(cell_specs, seed=0):
+    """cell_specs = [(Lp, L, w, pool, naggr)];各格独立建重行+聚合行,列偏移拼接(块对角)。"""
+    rng = np.random.default_rng(seed)
+    total_w = sum(c[2] for c in cell_specs)
+    parts, agg_feats, col_off = [], [], 0
+    for Lp, L, w, pool, naggr in cell_specs:
+        h = max(2 * Lp, 1024)
+        pos = np.sort(rng.choice(w, size=min(pool, w), replace=False)) if pool > 0 else None
+        lens = np.full(h, L, dtype=np.int64)
+        idx = []
+        for m in lens:
+            src = pos[rng.choice(len(pos), size=int(m), replace=False)] if pos is not None \
+                else rng.choice(w, size=int(m), replace=False)
+            idx.append(src + col_off)
+        hv = np.concatenate(idx).astype(np.int32)
+        hp = np.concatenate([[0], np.cumsum(lens)]).astype(np.int32)
+        ai = np.empty((naggr, Lp), dtype=np.int32)
+        for c0 in range(0, naggr, 256):
+            k = min(256, naggr - c0)
+            ai[c0:c0 + k] = np.argpartition(rng.random((k, h)), Lp, axis=1)[:, :Lp]
+        indptr = np.concatenate([hp, hp[-1] + np.arange(1, naggr * Lp + 1, Lp, dtype=np.int64)]).astype(np.int32)
+        indices = np.concatenate([hv, ai.ravel().astype(np.int32)])
+        parts.append(sp.csr_matrix((rng.uniform(.5, 1.5, len(indices)), indices, indptr), shape=(h + naggr, total_w)))
+        agg_feats.append(np.full(naggr, Lp))
+        col_off += w
+    n_r = sum(P_.shape[0] for P_ in parts); n = max(n_r, total_w)
+    A = sp.vstack(parts, format='csr')
+    if n > A.shape[0]:
+        A = sp.vstack([A, sp.csr_matrix((n - A.shape[0], total_w))], format='csr')
+    A.sort_indices()
+    return A, np.concatenate(agg_feats)
+
+
+def gen_mixed():
+    EST = {b: int(round(lo * hi) ** .5) for b, (lo, hi) in EST_EDGES.items()}
+    P = {b: int(EST[b] / 1.8) for b in EST}
+    def cell(b, dup=16, sr=.5, naggr=8192):
+        flop = int(EST[b] * dup); w = int(BMW[b] * 32 * sr); pool = P[b]
+        for al in ALEN:
+            L = flop // al
+            if 4 <= L <= pool: return (al, L, w, pool, naggr)
+        return None
+    specs = {
+        'MX1_b4b8': [cell(4), cell(8)],
+        'MX2_b7b9': [cell(7), cell(9)],
+        'MX3_b5b8': [cell(5, sr=.98), cell(8, dup=64)],
+        # 门劈阵:同 bin8 两组同特征聚合行,flop 跨 FX2=1.31 帽(HT×0.9 过帽走两遍式 / HT×4.7 不过走哈希)
+    }
+    # MX4:bin8 两组不同 L 的重行 → 聚合行 flop = Lp×L 分别 ≈ HT×0.9 与 HT×4.7
+    Lp = 512
+    L_lo, L_hi = int(HTS[8] * 0.9 / Lp), int(HTS[8] * 4.7 / Lp)
+    w8, pool8 = int(BMW[8] * 32 * .5), P[8]
+    specs['MX4_split'] = [(Lp, L_lo, w8, pool8, 8192), (Lp, L_hi, w8, pool8, 8192)]
+    out = []
+    for tag, cs in specs.items():
+        cs = [c for c in cs if c]
+        A, feat = build_multi(cs, seed=SEED + 999)
+        n, nnz = save_mtx(A, str(OUT / f'synv3_{tag}.mtx'))
+        out.append((tag, nnz))
+        print(f'{tag}: n={n} nnz={nnz}')
+    return out
