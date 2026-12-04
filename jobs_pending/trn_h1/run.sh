@@ -146,8 +146,8 @@ find_mtx() {   # $1=阵名(无 .mtx)→ 相对路径
 }
 arm_env() {   # $1=臂名 → env 赋值串(没列出的臂名一律 HH_BM2=0)
   case $1 in
-    m1u)   echo "HH_BM2=1 HH_BM2_FX=0";;
-    m2u)   echo "HH_BM2=2 HH_BM2_FX=0";;
+    m1u)   echo "HH_BM2=1 HH_BM2_FX=0 HH_BM2_FX2=0";;
+    m2u)   echo "HH_BM2=2 HH_BM2_FX=0 HH_BM2_FX2=0";;
     *)     echo "HH_BM2=0";;
   esac
 }
@@ -220,7 +220,7 @@ cal_run() {   # $1=标定目录 $2=清单文件(每行 "名字 路径")→ 逐�
   while read -r b f; do
     [ -n "$b" ] || continue
     for arm in off m1 m2; do
-      case $arm in off) e="HH_BM2=0";; m1) e="HH_BM2=1 HH_BM2_LAZY=0 HH_BM2_FX=0";; *) e="HH_BM2=2 HH_BM2_LAZY=0 HH_BM2_FX=0";; esac
+      case $arm in off) e="HH_BM2=0";; m1) e="HH_BM2=1 HH_BM2_LAZY=0 HH_BM2_FX=0 HH_BM2_FX2=0";; *) e="HH_BM2=2 HH_BM2_LAZY=0 HH_BM2_FX=0 HH_BM2_FX2=0";; esac
       hb "标定 $(basename "$dir") $b $arm shot#$((nrun + 1)) timeout=900s"
       env $RUNENV METHOD=adaptive WARMUP_N=1 $e HH_BM2_STAT=1 HASH_ROWTIME="$dir/$b.$arm.rt" timeout -k 30 900 "$BIN" "$f" < /dev/null > "$dir/$b.$arm.out" 2> "$dir/$b.$arm.log"
       rc=$?; nrun=$((nrun + 1))
