@@ -11,6 +11,11 @@
   G_model = Σ c_模型所选 / Σ min(c_hash, c_bm2)(oracle);对照 G(现役门) 与 G(常数=全两遍式)。
 用法:python3 -I tools/costmodel/r2_fit.py <rt_dir> [mats.txt]
 输出:系数表(stdout)+ LOO 逐阵 G 表 + 汇总;csv 落 compare/batch437/r2_fit_<dir名>.csv。
+
+R² 低的不慌(2026-12-04 r0b 定谳):bin7 R²=0.2/0.06 的根因 = 特征退化 + 碰撞运气——circuit_3 的
+5680 个 bin7 行 flop∈[2307,2329]/span 全等 12082,但 rt 差 1.5×;实际列值决定的哈希碰撞链
+不在计数特征里,这部分方差原理上不可解释。路由裁判是 G 不是 R²:该区 bm2 赢 ~2×,均值预测
+足够选对边(circuit_3 LOO G=1.0002 实证)。
 """
 import os, sys, glob, math
 import numpy as np
