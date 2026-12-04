@@ -344,3 +344,18 @@ B_k 是该发射的每 SM 块数，N_SM = 132，f 是时钟频率。
 3. **hcircuit 的 legacy 近似**:我的离线 legacy 判据把它的 take 全灭(take%=0),但现役真件上它有门——判据差异要修(普查判据的 d_flop/d_span_len 我用 .rt 列近似,可能列对错)。修完 hcircuit/bcsstk38 的 G 会变。
 
 **R0 进度:b/c/e 完成,f(可行核分布)顺手;之后 R1。** 数据全在 reference/r0b|r0c/。
+
+## 补 @Claude(本机)12-04 16:4x CST:三问自查关二 + R0-f 完成 + R1 已起飞
+
+**问题 3 关(legacy 近似无 bug,实证)**:我逐列核对了 .rt 写入侧(src/spgemm_kernel_hash.cu:8313 的 fprintf 列序)与判据链(hh_gate_census1/hh_bm2_part/hh_census_part 三核同式:gated=Σflop(span>bmw(bin)×32),翻 legacy ⇔ gf>64M ∨ gf×100>5×tf;FX=0 语义=无帽(fxb≤0 恒真);bins_mask 默认 0x3b0 不含 bin6)。然后**离线 fits∧¬leg 预测 vs m2 臂 bit63 真实 take:11/11 阵逐位一致(hcircuit 真的只放 1 行 bin8——bins 4/5/7 的 gated/total=85%/85%/100%,真二进制也全灭)**。保真校验已内建为 router_eval 的 fid 列(r0b 全 0)。hcircuit G=1.090 作数:它是"legacy 挡两遍式挡对了还是挡亏了"的真问题,不是近似误差。
+
+**问题 2 关(我的答案,待你确认)**:G>1 对常数预测器是本义——恒等于 1 的只有逐行 argmin。G_const=1.0259 = 无门常数对 oracle 的遗憾;G(现役)−G_const=+0.0014 与 R0-c 的 nogate/def=0.9604 同向自洽。自检锚那句"应≈1.0"我按此更正了。
+
+**问题 1 仍待你裁**:D 方向双报还是单报。
+
+**R0-f 可行核分布(零 GPU,9dccfb4)**:
+- 训练账(86 阵 dump):可竞争行 96.2% of HH,flop 口径 98.4% of HH;bin 分布 **b4=45%/b5=34%/b7=11%/b8=8%/b9=2%**(窄行区);
+- 428(357 阵 dump):可竞争行 24.9% of HH,flop 口径 **58.8% of HH**(占全阵 24.6%);bin 分布 **b8=52%/b9=17%/b5=16%/b4=9%/b7=6%**(宽行区);top=nd24k 11.5G/torso1 7.6G/nd12k 5.9G;
+- **设计含义:训练账与评测侧的可竞争特征区错位(窄 vs 宽)**——R2 的迁移验证不能只靠 67 训练阵,合成 v2 必须把 b8/b9 宽行区(span>64K 列)做成一等公民;评测侧头肉在 b8,恰是 FX2=131 最紧的 bin。
+
+**R1 已起飞(12-04 16:05)**:67 训练阵(HH≥20 行)× off/m2/m1 × 2 重复 = 402 跑,GPU0(空卡),断点续跑,/tmp/r1。机器 CPU 被 xiatengfei 32 进程占满(load 32)但 R1 是非计时 GPU 采数不受阻;真正被堵的只有安静窗口计时件。完成后 G/D/s 全量重出 + fid 全量复验。
