@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""router_eval.py —— qa-025 R0-e:行级路由的统一口径脚本(G/D/s + 诊断),所有拟合与评测都经它。
+
+口径(qa-025 §三.3 外部模型定,2026-12-04 冻结):
+  行成本 c_k(i)  = 该行在核 k 下的**原始块周期**(R0-b 判定,不除每 SM 块数);
+                   两遍式行在 .rt 里带高位标记(掩掉);单位 = cycle。
+  遗憾 G        = Σ c_模型所选(i) ÷ Σ min_k c_k(i)。逐阵报 + 跨阵 GM + 最差阵。1/G ↔ HELIX 97.8%。
+  改判行 D      = Σ_改判行 c_模型 ÷ Σ_改判行 c_现役。改判行 = 模型与现役门选了不同核的行。
+                   "方向一致" 的定义 = D < 1 − b,b = 同口径 A/A 带宽(R0-b 的两次重复)。
+  份额 s        = Σ_改判行 c_现役 ÷ Σ_HH行 c_现役。
+  整阵预测      = 1 − h·s·(1−D),h = HH 成本占整阵计分时间(相位图,默认 0.662 中位)。
+  现役门(离线复刻)= fits ∧ (FX 门:flop×100 ≤ 371×HT(bin4/5)/ 131×HT(bin7-9)) ∧ (CX:关)
+                   ∧ legacy bin(普查判据离线近似);bin0-3/6 无两遍式。
+  常数预测器    = 永远选两遍式(fits 时)/ 哈希(其余)——自检锚点。
+输入:R0-b 的 .rt 对(同一阵 off 臂与 m2 臂各 2 重复);两臂行序同(d_sort 序)。
+用法:python3 -I tools/costmodel/router_eval.py <rt_dir> [mats.txt]
+输出:逐阵表(mat, n_hh, s, D, G, G_const)+ 汇总;A/A 带宽 b 自动从两次重复估。
+"""
+import os, sys, glob, statistics, math
+import numpy as np
+
+HT = {4: 512, 5: 2048, 7: 4096, 8: 8192, 9: 16253}
+BMW = {4: 2048, 5: 2048, 7: 2048, 8: 4096, 9: 8192}   # 位图词数预算(fits 代理)
+FX = {4: 371, 5: 371, 7: 131, 8: 131, 9: 131}          # 现役门(qa-018 裁决,415cb61)
+GATED_BUDGET, GATED_FRAC = 64 << 20, 5                   # legacy bin 普查判据(离线近似)
+H_DEFAULT = 0.662                                        # HH 占 accumulate 相位中位(外部模型 P 行)
+
+
+def load_rt(path):
+    """返回 (rows×9 float64):row a_len flop est span ov rt crn bkid。rt 高位=两遍式标记,掩掉。"""
+    d = np.loadtxt(path, dtype=np.float64)
+    if d.ndim == 1:
+        d = d.reshape(1, -1)
+    r = d[:, 6].copy()
+    d[:, 6] = np.where(r > 2**62, r - 2**63, r)
+    return d
+
+
+def legacy_bins(bk_all, flop_all, span_all):
+    leg = set()
+    for b in HT:
+        m = bk_all == b
+        if not m.any():
+            continue
+        g = flop_all[m & (span_all > BMW[b] * 32)].sum()
+        t = flop_all[m].sum()
+        if g > GATED_BUDGET or g * 100 > GATED_FRAC * t:
+            leg.add(b)
+    return leg
+
+
+def gate_take(row, leg):
+    """现役门离线复刻:该 HH 行走两遍式与否。row = (flop, est, span, bkid)。"""
+    b = int(row[3])
+    if b not in HT or b in leg:
+        return False
+    cw = int(row[2] + 31) // 32
+    if not (row[2] > 0 and cw <= BMW[b]):
+        return False
+    return row[0] * 100 <= FX[b] * HT[b]
+
+
+def eval_dir(rtdir, mats_file=None):
+    mats = [l.strip() for l in open(mats_file)] if mats_file else sorted(set(
+        os.path.basename(p).rsplit('.', 2)[0] for p in glob.glob(f'{rtdir}/*.off.1.rt')))
+    out = []
+    for m in mats:
+        def two(arm, rep):
+            p = f'{rtdir}/{m}.{arm}.{rep}.rt'
+            return load_rt(p) if os.path.exists(p) else None
+        o1, o2, m1, m2 = two('off', 1), two('off', 2), two('m2', 1), two('m2', 2)
+        if any(x is None for x in (o1, o2, m1, m2)):
+            continue
+        if not (len(o1) == len(o2) == len(m1) == len(m2)):
+            continue
+        # A/A 带宽 b:同臂两次的逐行周期中位相对差
+        aa = np.median(np.abs(o2[:, 6] - o1[:, 6]) / np.maximum(o1[:, 6], 1))
+        hh = np.isin(o1[:, 8].astype(int), list(HT))
+        if hh.sum() < 50:
+            continue
+        # legacy 近似用全阵行(近似:HH 行的 bin 判据)
+        leg = legacy_bins(o1[:, 8].astype(int), o1[:, 2], o1[:, 4])
+        c_hh = o1[:, 6]          # 哈希周期(off 臂)
+        c_m2 = m1[:, 6]          # 两遍式周期(m2 臂,无门)
+        take = np.array([gate_take((o1[i, 2], o1[i, 3], o1[i, 4], o1[i, 8]), leg) for i in range(len(o1))])
+        take &= hh
+        # 逐行最优
+        c_best = np.where(hh, np.minimum(c_hh, c_m2), c_hh)
+        c_cur = np.where(take, c_m2, c_hh)     # 现役门所选
+        # 常数预测器(fits 全收两遍式;这里以"无门两遍式"近似——差在 fits,与 G 的关系一致)
+        c_const = np.where(hh, c_m2, c_hh)
+        G = c_cur[hh].sum() / max(c_best[hh].sum(), 1)
+        Gc = c_const[hh].sum() / max(c_best[hh].sum(), 1)
+        changed = take != (c_m2 < c_hh)         # 模型=逐行 argmin 时被改判的行(现役 vs 最优)
+        n_ch = int(changed.sum())
+        D = (c_cur[changed].sum() / max(np.where(c_m2 < c_hh, c_m2, c_hh)[changed].sum(), 1)) if n_ch else 1.0
+        s = c_cur[changed].sum() / max(c_cur[hh].sum(), 1)
+        out.append(dict(mat=m, n_hh=int(hh.sum()), s=s, D=D, G=G, G_const=Gc, aa=aa, n_ch=n_ch,
+                        frac_take=take.mean()))
+    return out
+
+
+def main():
+    rtdir = sys.argv[1] if len(sys.argv) > 1 else '/tmp/r0b'
+    mf = sys.argv[2] if len(sys.argv) > 2 else '/tmp/r0b_mats.txt'
+    rows = eval_dir(rtdir, mf)
+    print(f"{'mat':<14}{'n_hh':>7}{'take%':>7}{'s':>7}{'D':>7}{'G':>7}{'G_const':>9}{'A/A':>7}{'n_ch':>6}")
+    for r in rows:
+        print(f"{r['mat']:<14}{r['n_hh']:>7}{r['frac_take']*100:>6.0f}%{r['s']:>7.3f}{r['D']:>7.3f}{r['G']:>7.4f}{r['G_const']:>9.4f}{r['aa']:>7.3f}{r['n_ch']:>6}")
+    if rows:
+        gm = lambda k: math.exp(sum(math.log(r[k]) for r in rows) / len(rows))
+        print(f"\nGM:G(现役门)={gm('G'):.4f}  G(常数=全两遍式)={gm('G_const'):.4f}  "
+              f"1/G(现役↔HELIX 97.8%)={1/gm('G'):.4f}")
+        print(f"A/A 带宽中位 b={statistics.median(r['aa'] for r in rows):.4f}(方向一致的线:D < 1−b = {1-statistics.median(r['aa'] for r in rows):.4f})")
+        print(f"自检锚:常数预测器 G 应 ≈ 1.0(无门全收)——实测 {gm('G_const'):.4f};")
+
+
+if __name__ == '__main__':
+    main()
