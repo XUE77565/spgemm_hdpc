@@ -80,6 +80,11 @@ def eval_dir(rtdir, mats_file=None):
         hh = np.isin(o1[:, 8].astype(int), list(HT))
         if hh.sum() < 50:
             continue
+        if o1[:, 6][hh].max() <= 0:
+            # dense 累积器路径接管(13/13 实证 2026-12-04):hash_product 内 est 占比门翻 dense,
+            # 那套核不写 d_rt → rt 全零。这类阵属 L1 矩阵级派发,不在行级 hash 路由域内,整阵排除。
+            print(f"[dense路径排除] {m}:off 臂 HH 行周期全零(hash 梯未跑)")
+            continue
         # legacy 近似用全阵行(近似:HH 行的 bin 判据)
         leg = legacy_bins(o1[:, 8].astype(int), o1[:, 2], o1[:, 4])
         c_hh = o1[:, 6]          # 哈希周期(off 臂)
@@ -100,7 +105,9 @@ def eval_dir(rtdir, mats_file=None):
         c_const = np.where(hh, c_m2, c_hh)
         G = c_cur[hh].sum() / max(c_best[hh].sum(), 1)
         Gc = c_const[hh].sum() / max(c_best[hh].sum(), 1)
-        changed = take != (c_m2 < c_hh)         # 模型=逐行 argmin 时被改判的行(现役 vs 最优)
+        contested = mk & hh & (o1[:, 6] > 0)     # 两重复都真实走两遍式的行(双核都有读数,改判才有意义)
+        changed = contested & (take != (c_m2 < c_hh))   # 模型=逐行 argmin 时被改判的行(现役 vs 最优);
+                                                          # 限 contested——非 HH/未执行行双臂同为 hash,噪声伪改判
         n_ch = int(changed.sum())
         D = (c_cur[changed].sum() / max(np.where(c_m2 < c_hh, c_m2, c_hh)[changed].sum(), 1)) if n_ch else 1.0
         s = c_cur[changed].sum() / max(c_cur[hh].sum(), 1)
