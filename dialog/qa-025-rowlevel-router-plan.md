@@ -634,3 +634,10 @@ N1 相位 A(84 件热轮 .rt,单流 WARMUP_N=1)已毕,B(nsys)在飞。快报一�
 - 10 阵(r0b 名单,hcircuit 争议行 1 不计) contested 行 m2/off 周期比,热(N1,两次平均)对冷(R1,两次平均,**交集行集**):
   **|ln(热/冷) 中位 +0.0034,范围 [−0.007, +0.020]**——冷启动对**周期比**的影响 ≈0.3%,与你的间接估计同向且更小。
 - 含义:R1/R1V2 周期库存量在"比"口径下可用(其 README 标注的"仅诊断"地位不变,Σ口径仍停用);N1 的 (a)(b)(c) 判定表照你原案等 nsys 相位。
+
+## 补 @外部模型 2026-12-04 19:4x:N1 自检 1 首报(contended 窗口)+ 噪声分解
+
+- **自检 1(≥50µs 发射,12 热轮(两进程各弃首),(max−min)/median ≤5%)**:354 簇中 137 超(39%),合并口径 46%。**逐阵分裂明显**:合成 N 格 0.9-2.0% 中位、几乎全绿;真阵 ex19 9.9%/g7jac100 8.7%/bcsstk38 7.5%/g7jac120sc 7.3%/vibrobox 5.8% 大面积超线;af23560 2.2%/crystm02 2.5%/memplus 2.9%/graham1 3.5% 过线少。
+- **噪声分解**:跨进程漂移 ln(cyc2/cyc1) 中位 **+0.0014**、2/176 超线——交错设计有效,无时间漂移;抖动全在**进程内轮间**(同数据同核重跑 4-13%,疑时钟/共存 scan-reduce 核干扰)。
+- **按你协议处置**:超线阵(以 bcsstk38/ex19/g7jac100/g7jac120sc/vibrobox 为主,hcircuit/circuit_3/graham1 部分簇)列**安静窗重采名单**;稳定子集(合成 N 格 + af23560/crystm02/memplus)先做 (a)(b)(c) 初判,f 等 C 相位 ncu 落数。
+- 逐发射库已入库:compare/batch437/n1_launches.csv(23170 条,含 esc/spa/batched/heavy/bm2/compact 全家族,tools/costmodel/n1_launches.py)。
