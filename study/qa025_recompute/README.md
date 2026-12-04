@@ -75,3 +75,46 @@ python3 -I d1_policies.py                 # 约 1 分钟;默认仓库根 = ../..
 
 - K3、R3、影子 428 的阵都在测试账里。这些读数只作画像和评测，不进任何系数、函数形态或门值。
 - `norm` 单位是由占用数据和记账恒等式推出来的，库里没有同时带逐行周期和发射时长的运行可以直接验证它。答复里把它列为第一个要在训练账上做的判别计时。
+
+## 第二批（main@6e7b44a，对应 qa-025 的"答 @外部模型（二）"）
+
+4 个脚本，只读 `reference/r0b/*.rt|*.log`、`reference/r0c/*.log`，需要 numpy。门的离线复刻（HT / BMW / FX / legacy）照抄 `tools/costmodel/router_eval.py`@6e7b44a。参数是仓库根，默认 `../..`。
+
+```bash
+cd study/qa025_recompute
+python3 -I r0c_time.py        # 约 1 秒
+python3 -I r0b_cycles.py      # 约 1 分钟(读 44 个 .rt)
+python3 -I cell_oracle.py     # 约 1 分钟
+python3 -I proxy_check.py     # 约 1 分钟;data/k3_ncu_long.csv 在时末尾多打一行 ncu 时钟
+```
+
+### r0c_time.py（判定表第 1、2 行）
+
+- 热轮（每个 log 的第 2–4 轮，每臂 6 个值取中位），11 阵 GM：co（TOTAL − h2d − d2h）nogate/def 0.9710、off/def 1.0518；accumulate 0.9378 / 1.1494。A/A（def1 ÷ def2）：co 0.9922，accumulate 0.9966。
+- 四个单开臂对 off 的 accumulate GM：b4 0.9976、b5 0.9918、b7 0.9938、b89 1.0028，逐阵 0.972–1.022。
+- 只取计分轮（每臂 2 个值）的 co：0.9604 / 1.0402，即 6e1b9ce 报的数。
+- `reference/r0b` 的 log 各只有 1 轮：accumulate 9.00–15.35 ms；同臂两次重复 |ln 比| 中位 0.170、最大 0.402；T = mean(m2) ÷ mean(off) 在 0.782–1.267（af23560 是 0.964）。
+
+### r0b_cycles.py（三问第 1 条；判定表第 3 行）
+
+- `[G]`：G(现役) 1.0273、G(常数) 1.0259，与 `router_eval.py` 报的相同。G_null（off1 对 off2 逐行取小）1.0465。用第 1 次重复选核、第 2 次计分：现役 0.9923、常数 0.9892。
+- A/A：HH 行周期和的 |ln(第 1 次 ÷ 第 2 次)|，哈希中位 0.0020、最大 0.0113；两遍式中位 0.0032、最大 0.0250。
+- `[pred]`：各策略对在行周期口径下的预测比，raw 与 norm 并排。
+
+### cell_oracle.py（三问第 3 条；判定表第 3 行）
+
+- fid（离线 fits∧¬legacy 对 m2 臂 bit63）：11 阵两次重复都是 0。
+- contested 74,483 行、143 格，一次重复选、另一次计分，两个方向平均，相对"全走两遍式"的 Σ周期：现役门 1.0028，格级 oracle 1.0000，逐行 argmin 1.0111，全走哈希 1.3119。
+
+### proxy_check.py（二.5）
+
+- 被 FX 帽挡下的行与实测 nogate ÷ def（accumulate）：有行被挪的 5 阵 GM 0.8681，其余 6 阵 1.0001。
+- 固定效应回归 T_acc = a_阵 + k·X，33 个点。斜率放开：X_raw 残差 RMS 25.6 µs（隐含时钟 1.08 GHz）、X_norm 20.9（1.43）、X_L_raw 21.9（1.21）、X_L_norm 13.3（1.45）。nogate ÷ def 实测 GM 0.9378，四式预测 0.9974 / 0.9887 / 0.9128 / 0.9238，实测对预测的对数斜率 17.5 / 3.4 / 0.74 / 0.85。
+- 时钟固定 1.10 GHz：残差 RMS 25.6 / 29.6 / 22.9 / 26.5 µs。
+- K3 的 ncu：`smsp__cycles_active.avg ÷ gpu__time_duration` 最大的 8 个发射 1.089–1.103 GHz。
+
+### 限定
+
+- 时间来自 `reference/r0c` 的 accumulate 相位（log 没有 ENV 行，流数看不出），周期来自另一批带 `HASH_ROWTIME` 的运行；11 个阵都是小阵（accumulate 0.2–1.1 ms）。
+- 发射数和行归属是离线复刻出来的，def 臂没有 `[bm2-stat]` 读数对过。
+- `proxy_check.py` 的斜率和截距是在同一批点上拟合的，它给的是解释，不是样本外检验。
