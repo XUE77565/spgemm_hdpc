@@ -168,7 +168,7 @@ def build_multi(cell_specs, seed=0):
     """cell_specs = [(Lp, L, w, pool, naggr)];各格独立建重行+聚合行,列偏移拼接(块对角)。"""
     rng = np.random.default_rng(seed)
     total_w = sum(c[2] for c in cell_specs)
-    parts, agg_feats, col_off = [], [], 0
+    parts, agg_feats, col_off, row_off = [], [], 0, 0
     for Lp, L, w, pool, naggr in cell_specs:
         h = max(2 * Lp, 1024)
         pos = np.sort(rng.choice(w, size=min(pool, w), replace=False)) if pool > 0 else None
@@ -184,11 +184,12 @@ def build_multi(cell_specs, seed=0):
         for c0 in range(0, naggr, 256):
             k = min(256, naggr - c0)
             ai[c0:c0 + k] = np.argpartition(rng.random((k, h)), Lp, axis=1)[:, :Lp]
-        indptr = np.concatenate([hp, hp[-1] + np.arange(1, naggr * Lp + 1, Lp, dtype=np.int64)]).astype(np.int32)
-        indices = np.concatenate([hv, ai.ravel().astype(np.int32)])
+        indptr = np.concatenate([hp, hp[-1] + np.arange(0, naggr * Lp, Lp, dtype=np.int64)]).astype(np.int32)
+        indices = np.concatenate([hv, ai.ravel().astype(np.int32) + row_off])   # 修:行偏移(原指向第1格重行)
         parts.append(sp.csr_matrix((rng.uniform(.5, 1.5, len(indices)), indices, indptr), shape=(h + naggr, total_w)))
         agg_feats.append(np.full(naggr, Lp))
         col_off += w
+        row_off += h + naggr
     n_r = sum(P_.shape[0] for P_ in parts); n = max(n_r, total_w)
     A = sp.vstack(parts, format='csr')
     if n > A.shape[0]:
