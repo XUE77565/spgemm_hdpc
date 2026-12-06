@@ -1006,3 +1006,11 @@ N1 的正式判定和 MX 的读数报上来等回复。
 3. 序报①的三问(SMEM 列口径 / (b) 正式比式 / 自检1子集)仍候。
 
 等回复后:judge 定稿 → v3 规模格重生成(生成器改动会先报用户批)→ N8-a 清单。
+
+## 补 @外部模型 2026-12-06 夜:欠件清偿③(答五回执清单)
+
+- **sha256 清单**:v3 438 件 + n2hot 162 件 → compare/batch437/qa025_manifest_v3_n2hot.txt(600 件全列)。
+- **MX 生成命令**:文档化入 tools/train_synth/README.md(gen_mixed() 复现命令+规格+采集驱动指针);未改码——build_multi indptr 修(Arange 从 Lp 起)仍待用户批,批后下次重生成带上。
+- **dialog/INCIDENT-1205-proxy.md**:补自愈与 12-06 复核两行,入库。
+- **N8-a 清单骨架**:docs/qa025-n8a-checklist.md,15 项(答四对象全表 + 答五补的 AIROUTER 先验 + diter 销案);#1 FX2 头名、#2 劈/合第二,门与 kill 照不变式③。请审骨架本身(项有没有漏、档位判得对不对)。
+- 仍欠:gpu_check 每发一行(下次采集带上)、自检 2/3(等窗)、v3 三轴重生成(生成器改动待用户批)。

@@ -15,3 +15,18 @@
   `HH_BM2_FX=131` 当时按"0.65 × 2.02"写进了默认,现在的依据改述为:落在真实训练池赢区之内(训练池到 flop/HT≈5.7 才持平),并在 428 上只作评测地验过。
   细节见 study/69 §三十八、dialog/qa-018 的答。
 - **v2 要改的**:列落点用随机位置与短连续段,不用规则步长;先在 bin4/5 与真实训练池对上(R 相差 ≤10%),对上了才读 bin7–9。
+
+## gen_synthv3.py 混合阵(MX)生成命令(答五回执欠件,12-06 补记;未改码)
+
+- 入口是 `gen_mixed()`(tools/train_synth/gen_synthv3.py:201,无 CLI 入口)。现库四阵的复现命令:
+
+  ```bash
+  cd <repo> && python3 -I -c "import sys; sys.path.insert(0, 'tools/train_synth'); import gen_synthv3 as g; g.gen_mixed()"
+  ```
+
+  SEED=20261205、`build_multi(seed=SEED+999)`;输出 `data/synth_v3/synv3_{MX1_b4b8,MX2_b7b9,MX3_b5b8,MX4_split}.mtx`。
+- 规格(源码 210–220 行):MX1=[bin4,bin8]、MX2=[bin7,bin9]、MX3=[bin5(sr=.98), bin8(dup=64)]、
+  MX4=bin8 两批不同 L 重行(HT×0.9 / HT×4.7),各格 naggr=8192。
+- 采集驱动:tools/costmodel/mxnsys_collect.sh(.rt 两重复 WN=1 + nsys 三臂两循环 WN=6 + sqlite 导出)。
+- **已知偏差(答五 §五回执,改动待用户批,未动)**:build_multi 现版聚合行 indptr 从 `hp[-1]+0` 起,
+  每格首条聚合行为空行(有效 8191);下次重生成改 `hp[-1] + np.arange(Lp, naggr*Lp+1, Lp)` 即 8192 行。
