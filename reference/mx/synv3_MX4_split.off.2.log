@@ -1,0 +1,75 @@
+BIN=spgemm_c23 SHA=fc0923aa13459cb2 ENV=HH_BM2=0 NS=0 WN=1 T=2026-12-06T19:08:45+08:00
+[dbg     0.000 ms] main entry, initializing CUDA context...
+[dbg   298.324 ms] CUDA context ready
+[dbg   298.456 ms] start read_matrix_market: data/synth_v3/synv3_MX4_split.mtx
+[dbg  4694.722 ms] read done: 131072 x 131072, nnz=8478720
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg 11927.812 ms] [adapt] n=131072 maxrow=512 skew=7.9 → hash (pregate -8.52 fp=548467200 mr=512 sk=7.9)
+[dbg 11927.846 ms] [hash] start (HASH_CAP=16384)
+[dbg 11932.246 ms] [hash-prof] h2d                3.710 ms
+[dbg 11932.267 ms] [hash] h2d
+[dbg 11968.711 ms] [hash] HASH_BI: B16 交织 8478720 项(+129.4MB)
+[dbg 11969.409 ms] [hash-prof] count_flop         0.361 ms
+[dbg 11969.427 ms] [hash] avg_product=2861.2 (total_flop=375027323)
+[dbg 11969.830 ms] [hash-prof] mh_construct       0.122 ms
+[dbg 11969.856 ms] [hash] est_expand=1.80(total_flop=375027323)
+[dbg 11970.232 ms] [hash-prof] mh_merge           0.360 ms
+[dbg 11970.598 ms] [hash-prof] est_scan           0.143 ms
+[dbg 11977.963 ms] [hash] DUMP_ROUTING → /tmp/mx/synv3_MX4_split.dmp.bin (131072 行)
+[dbg 11977.986 ms] [hash] diter bin=0 行 / 131072
+[dbg 11977.991 ms] [hash] k7 bin=0 行 / 131072
+[dbg 11977.999 ms] [hash] bins: 0:1024 2:1 5:81 6:203 7:694 8:16409 19:112654 22:6 
+[dbg 11978.043 ms] [hash-prof] binning            6.961 ms
+[dbg 11981.063 ms] [hash] RTABLE: b9=0(0.00) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg 12000.609 ms] [hash] Gv4 门普查: bin5 门控Σflop=9701 / 总43247 → HH legacy提取(位图免)
+[dbg 12000.993 ms] [hash] Gv4 门普查: bin7 门控Σflop=212141 / 总1429843 → HH legacy提取(位图免)
+[dbg 12006.258 ms] [hash-prof] accumulate        24.190 ms
+[dbg 12006.289 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg 12006.732 ms] [hash-prof] cnnz_scan          0.157 ms
+[dbg 12006.743 ms] [hash] C_nnz=42885561 (est=71391479, 1.66x over-alloc)
+[dbg 12007.622 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg 12009.096 ms] [hash-prof] compact+sort       1.166 ms
+[dbg 12116.170 ms] [hash] rowtime(131072 行)→ /tmp/mx/synv3_MX4_split.off.2.rt
+[dbg 12138.273 ms] [hash-prof] d2h               22.034 ms
+[dbg 12140.463 ms] [hash-prof] TOTAL(GPU)       59.206 ms
+[dbg 12140.504 ms] warmup done
+[dbg 12140.536 ms] T4f adaptive self_product: start
+[dbg 12140.769 ms] [adapt] n=131072 maxrow=512 skew=7.9 → hash (pregate -8.52 fp=548467200 mr=512 sk=7.9)
+[dbg 12140.777 ms] [hash] start (HASH_CAP=16384)
+[dbg 12147.501 ms] [hash-prof] h2d                6.291 ms
+[dbg 12147.535 ms] [hash] h2d
+[dbg 12148.186 ms] [hash] HASH_BI: B16 交织 8478720 项(+129.4MB)
+[dbg 12148.435 ms] [hash-prof] count_flop         0.122 ms
+[dbg 12148.444 ms] [hash] avg_product=2861.2 (total_flop=375027323)
+[dbg 12148.639 ms] [hash-prof] mh_construct       0.071 ms
+[dbg 12148.658 ms] [hash] est_expand=1.80(total_flop=375027323)
+[dbg 12148.959 ms] [hash-prof] mh_merge           0.286 ms
+[dbg 12149.170 ms] [hash-prof] est_scan           0.045 ms
+[dbg 12150.970 ms] [hash] diter bin=0 行 / 131072
+[dbg 12150.982 ms] [hash] k7 bin=0 行 / 131072
+[dbg 12150.987 ms] [hash] bins: 0:1024 2:1 5:81 6:203 7:694 8:16409 19:112654 22:6 
+[dbg 12150.999 ms] [hash-prof] binning            0.161 ms
+[dbg 12151.019 ms] [hash] RTABLE: b9=0(0.00) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg 12152.172 ms] [hash] Gv4 门普查: bin5 门控Σflop=9701 / 总43247 → HH legacy提取(位图免)
+[dbg 12152.281 ms] [hash] Gv4 门普查: bin7 门控Σflop=212141 / 总1429843 → HH legacy提取(位图免)
+[dbg 12157.292 ms] [hash-prof] accumulate         5.202 ms
+[dbg 12157.355 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg 12157.771 ms] [hash-prof] cnnz_scan          0.095 ms
+[dbg 12157.780 ms] [hash] C_nnz=42885561 (est=71391479, 1.66x over-alloc)
+[dbg 12158.109 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg 12159.254 ms] [hash-prof] compact+sort       0.992 ms
+[dbg 12262.062 ms] [hash] rowtime(131072 行)→ /tmp/mx/synv3_MX4_split.off.2.rt
+[dbg 12284.253 ms] [hash-prof] d2h               22.103 ms
+[dbg 12286.466 ms] [hash-prof] TOTAL(GPU)       35.369 ms
+[dbg 12286.503 ms] T4f adaptive self_product: done (C_nnz=42885561)
+Reading matrix from data/synth_v3/synv3_MX4_split.mtx...
+Input A: 131072 x 131072, nnz = 8478720, sparsity = 99.95%
+===============WARMINGUP (1 rounds)===============[adapt] n=131072 maxrow=512 skew=7.9 → hash (pregate -8.52 fp=548467200 mr=512 sk=7.9)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=131072 maxrow=512 skew=7.9 → hash (pregate -8.52 fp=548467200 mr=512 sk=7.9)
+Result C: 131072 x 131072, nnz = 42885561, sparsity = 99.75%
+Time: 145.975 ms
+
+=== All tests completed ===
