@@ -168,14 +168,20 @@ def main():
               f'{math.log((pg/po)/(g_/o)):+.3f}')
 
     # ---------- 5. MX4 +27% 复现 + A/A ----------
-    print('\n== 5. MX4 bin8 过门组(8218 行)两遍式 Σ周期 nogate÷def;各组 rep1÷rep2 A/A')
-    # 过门组:def 臂 bit63 行 = nogate 臂 bit63 行(同 bkid=8)
+    print('\n== 5. MX4 bin8 过门组同行号两遍式 Σ周期 nogate÷def(+27% 复现);各组 rep1÷rep2 A/A')
+    # 过门组行号 = def 臂 bkid=8 且 bit63 的行;去 nogate 臂取同一批行号(同行同核)
     for rep in (1, 2):
         d1 = RT[('MX4_split', 'def')][rep - 1]
         g1 = RT[('MX4_split', 'nogate')][rep - 1]
-        sd = sum(c for bk, k, c in d1 if bk == 8 and k and c > 0)
-        sg = sum(c for bk, k, c in g1 if bk == 8 and k and c > 0)
-        print(f'   rep{rep}:nogate Σ {sg/1e6:.2f} M ÷ def Σ {sd/1e6:.2f} M = {sg/sd:.3f}')
+        o1 = RT[('MX4_split', 'off')][rep - 1]
+        ti = [i for i, (bk, k, c) in enumerate(d1) if bk == 8 and k]
+        sd = sum(d1[i][2] for i in ti if d1[i][2] > 0)
+        sg = sum(g1[i][2] for i in ti if g1[i][2] > 0)
+        si = [i for i, (bk, k, c) in enumerate(d1) if bk == 8 and not k]
+        so = sum(o1[i][2] for i in si if o1[i][2] > 0)
+        sh = sum(d1[i][2] for i in si if d1[i][2] > 0)
+        print(f'   rep{rep}:过门 {len(ti)} 行 两遍式 Σ nogate {sg/1e6:.2f} M ÷ def {sd/1e6:.2f} M = {sg/sd:.3f};'
+              f'不过门 {len(si)} 行 哈希 Σ off {so/1e6:.2f} M ÷ def {sh/1e6:.2f} M = {so/sh:.3f}')
     print('   各 (阵,臂,bin,核) 组 Σ周期 rep1÷rep2(|ln|,零周期行不计):')
     vals = []
     for (m, a), (r1, r2) in sorted(RT.items()):
