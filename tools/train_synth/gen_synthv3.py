@@ -29,10 +29,15 @@ HTS = {4: 512, 5: 2048, 7: 4096, 8: 8192, 9: 16253}
 ALEN = [32, 128, 512, 2048]
 
 
-def build(Lp, L, w, naggr=8192, pool=0, seed=0, hv_extra=None, hv_pool=True):
-    """v2.1 同构;hv_extra=[(Lh,nh)] 追加另一批重行(成对格 (i));hv_pool=False 时该批不取列池。"""
+def build(Lp, L, w, naggr=8192, pool=0, seed=0, hv_extra=None, hv_pool=True, pure_b=False):
+    """v2.1 同构;hv_extra=[(Lh,nh)] 追加另一批重行(成对格 (i));hv_pool=False 时该批不取列池。
+    pure_b=True(答四 §二 L701 / 答五 §四.4):重行纯 B 行——重行列号从非空行数之后起(指向空行),
+    自身乘积为 0,不落 HH bin,只当 B 侧内容;靶行(聚合行)列仍指向重行,est/flop 不变。"""
     rng = np.random.default_rng(seed)
     h = max(2 * Lp, 1024)
+    n_nz = h + (sum(nh for _, nh in hv_extra) if hv_extra else 0) + naggr   # 非空行总数
+    W2 = w + n_nz if pure_b else w            # pure_b:列域右移 n_nz,重行落在空行区
+    shift = n_nz if pure_b else 0
     parts, cursor = [], 0
     def mk_rows(lens, cols_pool):
         nonlocal cursor
@@ -47,8 +52,9 @@ def build(Lp, L, w, naggr=8192, pool=0, seed=0, hv_extra=None, hv_pool=True):
                 idx.append(rng.choice(w, size=int(m), replace=False))
         n_r = len(lens)
         indptr = np.concatenate([[0], np.cumsum(lens)]).astype(np.int32)
+        cols = np.concatenate(idx).astype(np.int64) + shift
         return sp.csr_matrix((rng.uniform(.5, 1.5, int(indptr[-1])),
-                              np.concatenate(idx).astype(np.int32), indptr), shape=(n_r, w))
+                              cols.astype(np.int32), indptr), shape=(n_r, W2))
     lens_main = np.full(h, L, dtype=np.int64)
     A_main = mk_rows(lens_main, True)
     parts.append((A_main, cursor)); cursor += A_main.shape[0]
@@ -61,13 +67,13 @@ def build(Lp, L, w, naggr=8192, pool=0, seed=0, hv_extra=None, hv_pool=True):
     for c0 in range(0, naggr_eff, 256):
         k = min(256, naggr_eff - c0)
         ai[c0:c0 + k] = np.argpartition(rng.random((k, h)), Lp, axis=1)[:, :Lp]
-    n = max(w, cursor + naggr_eff)
+    n = max(W2, cursor + naggr_eff)
     blocks = []
     for A_p, off in parts:
         blocks.append(A_p)
     A_top = sp.vstack(blocks, format='csr') if len(blocks) > 1 else blocks[0]
     aggr = sp.csr_matrix((rng.uniform(.5, 1.5, naggr_eff * Lp), ai.ravel(),
-                          np.arange(0, naggr_eff * Lp + 1, Lp, dtype=np.int64)), shape=(naggr_eff, w))
+                          np.arange(0, naggr_eff * Lp + 1, Lp, dtype=np.int64)), shape=(naggr_eff, W2))
     A_full = sp.vstack([A_top, aggr], format='csr')
     A_full.resize(n, n) if A_full.shape[0] < n else None
     if A_full.shape[0] < n:
@@ -126,7 +132,7 @@ def cells():
     C += [(f"P0_b8", al, L, w, dict(pool=P)),
           ("P1_b8", al, L, w, dict(pool=P, hv_extra=[(L * 4, 4096)])),          # 同 bin 另一批重行
           ("P2_b8", al, L, w, dict(pool=P, hv_extra=[(L * 4, 4096)], hv_pool=False))]  # 那批不取列池
-    # 规模轴:每 bin 两格,靶行 512 / 32768
+    # 规模轴:每 bin 两格,靶行 512 / 32768(旧 S_*,已采,重行旧语义,件不动)
     for b in (4, 5, 7, 8, 9):
         lo, hi = EST_EDGES[b]; est_t = int(round((lo * hi) ** 0.5)); P = int(est_t / 1.8)
         flop = int(est_t * 16); w = int(BMW[b] * 32 * 0.5)
@@ -135,6 +141,17 @@ def cells():
             if 4 <= L <= P:
                 for nr, tagn in ((512, 's'), (32768, 'l')):
                     C.append((f"S_b{b}{tagn}", al, L, w, dict(pool=P, naggr=nr)))
+                break
+    # 规模格 v2(答五 §四.4 重生成,12-06 用户批):四档 {64,512,4096,32768} × 5 bin,
+    # 重行纯 B 行(pure_b,答四 L701:列号从非空行数之后起);新 tag S2_* 与旧 S_* 并存。
+    for b in (4, 5, 7, 8, 9):
+        lo, hi = EST_EDGES[b]; est_t = int(round((lo * hi) ** 0.5)); P = int(est_t / 1.8)
+        flop = int(est_t * 16); w = int(BMW[b] * 32 * 0.5)
+        for al in ALEN:
+            L = flop // al
+            if 4 <= L <= P:
+                for nr in (64, 512, 4096, 32768):
+                    C.append((f"S2_b{b}_{nr}", al, L, w, dict(pool=P, naggr=nr, pure_b=True)))
                 break
     return C
 
@@ -152,9 +169,9 @@ def main():
                 suff = '' if seed == 0 else f'.s{seed}'
                 n, nnz = save_mtx(A, str(path).replace('.mtx', f'{suff}.mtx'))
         tbl.append((tag, Lp, L, w, kw.get('pool', 0), kw.get('naggr', 8192),
-                    str(kw.get('hv_extra', '')), kw.get('hv_pool', True)))
+                    str(kw.get('hv_extra', '')), kw.get('hv_pool', True), kw.get('pure_b', False)))
     with open(OUT / 'cells.csv', 'w') as f:
-        f.write('tag,a_len,L,span,pool,naggr,hv_extra,hv_pool\n')
+        f.write('tag,a_len,L,span,pool,naggr,hv_extra,hv_pool,pure_b\n')
         for r in tbl: f.write(','.join(map(str, r)) + '\n')
     print(f'{len(tbl)} 格 × 2 种子 → {OUT}')
 
@@ -184,7 +201,7 @@ def build_multi(cell_specs, seed=0):
         for c0 in range(0, naggr, 256):
             k = min(256, naggr - c0)
             ai[c0:c0 + k] = np.argpartition(rng.random((k, h)), Lp, axis=1)[:, :Lp]
-        indptr = np.concatenate([hp, hp[-1] + np.arange(0, naggr * Lp, Lp, dtype=np.int64)]).astype(np.int32)
+        indptr = np.concatenate([hp, hp[-1] + np.arange(Lp, naggr * Lp + 1, Lp, dtype=np.int64)]).astype(np.int32)   # 答五 §五回执:从 Lp 起,聚合行满 8192(旧版首行空、8191;MX 阵不重生成,下次生效)
         indices = np.concatenate([hv, ai.ravel().astype(np.int32) + row_off])   # 修:行偏移(原指向第1格重行)
         parts.append(sp.csr_matrix((rng.uniform(.5, 1.5, len(indices)), indices, indptr), shape=(h + naggr, total_w)))
         agg_feats.append(np.full(naggr, Lp))
