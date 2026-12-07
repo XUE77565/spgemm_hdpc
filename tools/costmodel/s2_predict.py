@@ -3,7 +3,7 @@
 
 v2(答七):
   式子加 max c 硬下界:T̂ = T0 + max(Σc/(114·B) + 0.5·max c, max c)/f,grid ≤ 槽数时 T0 + max c/f;
-  两种子**分开命名**($m.1.rt=seed0 → 名 s0,$m.2.rt=seed1 → 名 s1),各自出预测行,不平均;
+  两种子**分开命名**($m.1.rt=seed0 → 名 s0;**$m.2.rt 实为 seed0 第 2 遍**(首链 rt 段两遍都读 seed0,答九§三)→ 名 s1 但周期是 seed0 的,时长才是 seed1 的——nsys 的 cyc2=seed1 才真),各自出预测行,不平均;
   legacy 形态([bm2-stat] leg=1)的发射:bin4/5/7 取 B=16/7/4(SMEM 读数,答七§五.2),出 T̂;
   bin8/9 的 legacy 没有读过 SMEM 需求,不出 T̂(记 leg=1 行)。
 常数同定稿版:NSM=114、f=1.77、T0=1.8、κ=0.5;B 表:哈希 14/6/3/2/1、两遍式 16/8/4/2/2。

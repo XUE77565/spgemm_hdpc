@@ -68,8 +68,9 @@ def legacy_bins(rows):
     return leg
 
 
-def comp_that(rows_bin, b, take, off_c, m2_c):
-    """take(row)->bool 走两遍式;off_c/m2_c = 两重复的 {行键: 周期} 列表;
+def comp_that(rows_bin, b, take, hash_c, bm2_c):
+    """take(row)->bool 走两遍式;hash_c/bm2_c = 两重复的 {行键: 周期} 列表;
+    组成只用本臂周期(答十§三.2):H 全用 off 臂;M 的哈希腿用 m2 臂自己的哈希周期,G 的哈希腿用 off 臂;
     返回 (T̂ 两重复平均, [rep1 T̂, rep2 T̂])。"""
     th = []
     for r in (0, 1):
@@ -77,8 +78,8 @@ def comp_that(rows_bin, b, take, off_c, m2_c):
         sc_m = mx_m = n_m = 0
         for bk, al, fl, es, sp, isb, cyc in rows_bin:
             k = (bk, al, fl, es, sp)
-            m2cyc = m2_c[r].get(k)
-            offcyc = off_c[r].get(k, 0)
+            m2cyc = bm2_c[r].get(k)
+            offcyc = hash_c[r].get(k, 0)
             if take((fl, sp)) and m2cyc:
                 sc_m += m2cyc; n_m += 1; mx_m = max(mx_m, m2cyc)
             else:
@@ -107,7 +108,8 @@ def main():
         # 行键 → 各臂周期(两重复)
         key = lambda r: (r[0], r[1], r[2], r[3], r[4])
         off_c = [{key(r): (r[6] if r[6] > 0 else 0) for r in O[i]} for i in (0, 1)]
-        m2_c = [{key(r): (r[6] if (r[5] and r[6] > 0) else None) for r in M2[i]} for i in (0, 1)]
+        m2_bm2 = [{key(r): (r[6] if (r[5] and r[6] > 0) else None) for r in M2[i]} for i in (0, 1)]
+        m2_all = [{key(r): (r[6] if r[6] > 0 else 0) for r in M2[i]} for i in (0, 1)]   # M 组成的哈希腿用 m2 臂自己
         thG = thH = thM = thO = 0.0
         th1 = th2 = 0.0     # 两次重复各算 T̂(G) → b 带
         for b in HTS:
@@ -116,9 +118,9 @@ def main():
                 continue
             take_all = lambda row: fits_src(row[1], b) and b not in leg
             take_gate = lambda row: take_all(row) and row[0] * 100 <= FX[b] * HTS[b]
-            tH, _ = comp_that(rb, b, lambda row: False, off_c, m2_c)
-            tM, _ = comp_that(rb, b, take_all, off_c, m2_c)
-            tG, g2 = comp_that(rb, b, take_gate, off_c, m2_c)
+            tH, _ = comp_that(rb, b, lambda row: False, off_c, m2_bm2)
+            tM, _ = comp_that(rb, b, take_all, m2_all, m2_bm2)      # 哈希腿=m2 臂自身(答十)
+            tG, g2 = comp_that(rb, b, take_gate, off_c, m2_bm2)
             thH += tH; thM += tM; thG += tG
             thO += min(tH, tM, tG)
             th1 += g2[0]; th2 += g2[1]
@@ -126,11 +128,13 @@ def main():
             continue
         b_band = abs(math.log(th1 / th2)) if th1 > 0 and th2 > 0 else 0
         E = thO / thG
+        # 常数锚点模型(router_eval 的自检锚:fits 即全两遍式)——R2/N7 模型按答十尾注同一口径重评
         # G_null:重复1 选组成(逐 bin)、重复2 计分——此处按整阵三组成近似(逐 bin 重复算成本高)
         gnull = min(th1, th2) / ((th1 + th2) / 2)
         rows_out.append(dict(mat=m, T_H=round(thH, 1), T_M=round(thM, 1), T_G=round(thG, 1),
                              T_oracle=round(thO, 1), E=round(E, 4), b=round(b_band, 4),
                              E_ok='yes' if E < 1 - b_band else 'no', G_null=round(gnull, 4)))
+        # E_const 逐 bin:M 有合格行取 M 否则 H,与 oracle 之差 = 行级模型可挖的空间
         e_all.append(E); gnull_all.append(gnull)
     with open(f'{root}/compare/batch437/n3_eval.csv', 'w', newline='') as f:
         w = csv.DictWriter(f, fieldnames=list(rows_out[0].keys()))

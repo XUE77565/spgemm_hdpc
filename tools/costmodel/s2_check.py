@@ -20,7 +20,7 @@ def main():
     d = f'{root}/data/synth_v3'
     cells = {r['tag']: r for r in csv.DictReader(open(f'{d}/cells.csv')) if r['tag'].startswith(('S2_', 'T_b'))}
     print(f'S2+T 格 {len(cells)}(cells.csv);深度 = 靶行数 ÷ (114×B):')
-    print('tag            est_t   flop  dup  span/w  靶行   深度(哈希)  深度(两遍式)')
+    print('tag            est_t   flop  dup  span/w  靶行  avg_product(≤64=est门)  深度(哈希)  深度(两遍式)')
     for tag in sorted(cells):
         b = int(tag.split('_')[1][1:])
         lo, hi = EST_EDGES[b]
@@ -28,7 +28,9 @@ def main():
         flop = est_t * 16
         naggr = int(cells[tag]['naggr'])
         w = int(cells[tag]['span'])
-        print(f'{tag:<14} {est_t:>5} {flop:>6} {flop/est_t:>3.0f} {w:>6} {naggr:>6} '
+        n_dim = w + max(2 * 32, 1024) + naggr
+        avg_p = naggr * flop / n_dim
+        print(f'{tag:<14} {est_t:>5} {flop:>6} {flop/est_t:>3.0f} {w:>6} {naggr:>6} avg_prod={avg_p:6.1f}{"≤64!" if avg_p<=64 else ""} '
               f'{naggr/(NSM*BH[b]):>9.2f}  {naggr/(NSM*BM[b]):>9.2f}')
     # 件级头检查
     n_ok = n_miss = 0

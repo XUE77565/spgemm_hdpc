@@ -44,8 +44,10 @@ def that_post(grid, sc, mx, B):
 
 
 def load_rt(p):
+    import gzip
+    op = gzip.open if p.endswith('.gz') else open
     out = []
-    for line in open(p):
+    for line in op(p, 'rt'):
         q = line.split()
         if len(q) < 9:
             continue
@@ -109,12 +111,17 @@ def main():
             print(f'   {kern:4s} {tag}:n={len(v)} ln 中位 {st.median(v):+.4f}、|ln| 中位 {st.median(map(abs, v)):.4f}、'
                   f'超线 {sum(abs(x) > LINE for x in v)}')
         return v
-    print('   —— 不含塌陷格(avg_product>64):')
-    Ain = [cl for cl in A if not cl['coll']]
+    Ain = [cl for cl in A if not cl['coll']]        # 正式口径:不含塌陷格(答十§一)
     Aall = A
+    print('   —— 不含塌陷格(avg_product>64;正式):五行分档 × 两核')
     for kern in ('hash', 'bm2'):
         band(kern, lambda d: d >= 2, '深度≥2(整档,压线)', Ain)
-    print('   —— 含塌陷格(全部):')
+        band(kern, lambda d: 2 <= d < 4 and abs(d - round(d)) < .01, '  2–4 整数倍深度', Ain)
+        band(kern, lambda d: 2 <= d < 4 and abs(d - round(d)) >= .01, '  2–4 非整数倍深度', Ain)
+        band(kern, lambda d: d >= 4, '  ≥4', Ain)
+        band(kern, lambda d: 1 < d < 2, '过渡区 1–2(单列)', Ain)
+        band(kern, lambda d: d <= 1, '≤1(单列)', Ain)
+    print('   —— 含塌陷格(并排):')
     for kern in ('hash', 'bm2'):
         band(kern, lambda d: d >= 2, '深度≥2(整档)', Aall)
     print('   —— 按末位分两列(答九§三;.s0=同阵=正式;.s1=seed0 周期对 seed1 时长):')
@@ -129,14 +136,14 @@ def main():
         band(kern, lambda d: d <= 1, '≤1(单列)', Ain)
     # 种子对:同(格,臂)两种子 ln 差的中位
     pair = collections.defaultdict(list)
-    for cl in A:
+    for cl in Ain:                                      # 正式=不含塌陷(答十)
         if cl['pr']['That_post_norm_us']:
             pair[(cl['mat'].rsplit('.', 1)[0], cl['arm'], cl['kern'], cl['bin'],
                   round(cl['grid'] / (NSM * cl['pr']['B_own']), 2))].append(
                 math.log(cl['pr']['That_post_norm_us'] / cl['dur']))
     ds_ = [abs(v[0] - v[1]) for v in pair.values() if len(v) == 2]
     if ds_:
-        print(f'   两件之差(同格同臂 .s0/.s1 两 ln 之差)|Δ| 中位 {st.median(ds_):.4f}(n={len(ds_)})'
+        print(f'   两件之差(不含塌陷,正式;同格同臂 .s0/.s1 两 ln 之差)|Δ| 中位 {st.median(ds_):.4f}(n={len(ds_)})'
               f'——答九拆解:T̂ 之比 0.002,时长之比 0.013/最大 0.100,差主要在时长(两种子本就不同阵)')
     fh_big = [cl for cl in A if cl['floor_hit'] and cl['grid'] > NSM * cl['pr']['B_own']]
     fh_sml = [cl for cl in A if cl['floor_hit'] and cl['grid'] <= NSM * cl['pr']['B_own']]
@@ -153,7 +160,7 @@ def main():
     kvs = []
 
     by_depth = collections.defaultdict(list)
-    for cl in A:
+    for cl in Ain:                                     # κ̂ 正式=不含塌陷(答十§一)
         pr = cl['pr']
         if not pr['B_own'] or cl['grid'] <= NSM * pr['B_own']:
             continue
@@ -178,7 +185,7 @@ def main():
         cs = [c for bk, k, c in rows if c > 0]
         return sum(cs) / max(1, len(cs)), len(cs)
     for b in (5, 7, 8, 9):        # bin4 撤(S2_b4_512 是塌陷格,答八§一)
-        old_p = f'/tmp/v3/synv3_S_b{b}s.off.1.rt'
+        old_p = f'{root}/reference/s2/old_S/synv3_S_b{b}s.off.1.rt.gz'
         new_p = f'/tmp/s2col/rt/synv3_S2_b{b}_512.off.1.rt'
         if os.path.exists(old_p) and os.path.exists(new_p):
             o_, on = tgt_cycles(old_p, 1024)

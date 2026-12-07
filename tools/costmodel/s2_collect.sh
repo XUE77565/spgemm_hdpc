@@ -25,7 +25,7 @@ if [ "$PHASE" = rt ]; then
       for rep in 1 2; do
         f=$W/rt/$m.$arm.$rep.rt
         [ -s $f ] && continue
-        src=$m.mtx; [ $rep = 2 ] && src=$m.s1.mtx   # rep2=seed1(两种子当两重复,dialog 记)
+        src=$m.mtx; [ $rep = 2 ] && src=$m.s1.mtx   # 注意:nsys 的 cyc2=seed1 成立;.rt 的 rep2 首链已采成 seed0 第 2 遍(答九§三),此行此后只对补采生效
         wait_slot
         { echo "BIN=spgemm_c23 SHA=$SHAS SM=$SM1 ENV=$E NS=0 WN=1 T=$(date -Is) load=$(cut -d' ' -f1 /proc/loadavg)"; } > $W/rt/$m.$arm.$rep.log
         env CUDA_VISIBLE_DEVICES=1 HASH_NSTREAMS=0 WARMUP_N=1 HASH_ROWTIME=$f \
