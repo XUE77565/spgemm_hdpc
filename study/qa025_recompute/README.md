@@ -332,3 +332,37 @@ python3 -I bin13_check.py ../..         # 约 2 分钟
 
 - R = 1024 是由 ncu 的表反推的，没有读过设备属性 `reservedSharedMemPerBlock`。
 - MX 的行整组同 flop；尾项系数和 1–2 倍槽数的过渡区在这批数据上判不了。
+
+## 第七批（main@76471cb，对应 qa-025 的"答 @外部模型（七）"）
+
+3 个脚本，只用 Python 标准库，第一个参数是仓库根。只读 `reference/n1/rt/*.rt.gz` 和 `compare/batch437/` 下的 `n1_launches.csv`、`mx_launches.csv`（76471cb 重出、带 SMEM 三列的版本）、`n1_predict_launch.csv`、`mx_predict.csv`、`n1_judge_clusters.csv`。常数：SM 114、f 1.77 GHz、T_launch 1.8 µs、尾项系数 0.5、每块预留 R 1024 B、每 SM 233472 B。每 SM 块数 B = min(2048 ÷ 块宽, ⌊233472 ÷ (static + dynamic + R)⌋)。
+
+```bash
+cd study/qa025_recompute
+python3 -I smem_recheck.py ../..        # 约 2 秒
+python3 -I floor_check.py ../..         # 不到 1 秒
+python3 -I kappa_probe.py ../..         # 不到 1 秒
+```
+
+### smem_recheck.py
+
+- N1 的 107 个 HH 簇：簇内 SMEM 三列恒定。R = 1024 时 B 与表（哈希 14/6/3/2/1、两遍式 16/8/4/2/2）不同的 9 个，全是 hcircuit 三臂的 bin4 / 5 / 7（每块需求 11024 → 16、29456 → 7、49408 → 4）；R = 0 时不同的 40 个。B × (需求 + R) > executed 的 0 个。
+- 按逐发射的 B（T̂ 由 `.rt` 重算）：哈希深度 ≥ 2 的 24 个 |ln| 中位 0.032（按表 0.024），两遍式 30 个 0.022；深度 1–2 的哈希 5 个 0.036、两遍式 9 个 0.083。全部 107 个 |ln| 中位 0.021，超 0.10 的 7 个（按表 5 个）：hcircuit bin7 三臂 −0.253 / −0.192 / −0.171，另 4 个在深度 1–2。(c) 23 个 0.013。
+- (b) 判定对象 13 对 0.041；其中两侧自检 1 过的 6 对 0.017（af23560 b4、circuit_3 b7、crystm02 b4、memplus b5、synv2_N2 b4、synv2_N3 b7）。hcircuit 不在 13 对里。
+- MX 的 36 个 HH 簇：非 legacy 的 30 个 B 全部等于表；legacy 的 6 个是 bin5 29456 → 7、bin7 49408 → 4。bin7 的 694 行按 4 块：def −0.021、nogate −0.050、off +0.010（按表的 3 块是 +0.174 / +0.146 / +0.206）。深度 ≥ 2：哈希 14 个 0.005，两遍式 9 个 0.013。
+
+### floor_check.py
+
+- 事后式 T̂ = T_launch + [Σc ÷ (114·B) + 0.5·max c] ÷ f 在 max c > 2·Σc ÷ (114·B) 时低于 T_launch + max c ÷ f。107 个发射里落在这种情形的 3 个，都是 hcircuit bin7（1400 行、4 块、深度 3.07、max c ÷ 平均 c 约 8.6）；MX 的 36 个里 0 个。
+- 这 3 个（def / nogate / off）：原 T̂ 110.4 / 109.6 / 111.5 µs，ln −0.253 / −0.192 / −0.171；加下界 T̂ = T_launch + max(…, max c) ÷ f 是 128.6 / 127.0 / 130.7 µs，ln −0.100 / −0.045 / −0.013；对 12 个热轮里最小的时长是 −0.019 / −0.009 / +0.017。
+- 加下界之后：107 个里超 0.10 的 7 → 5 个，哈希深度 ≥ 2 的中位 0.032 → 0.026；MX 的读数一个都不变。
+
+### kappa_probe.py
+
+- 深度 1–4 的 51 个发射（107 个里的 47 个加 MX 的 4 个），由时长解出的尾项系数 [(时长 − T_launch)·f − Σc ÷ 槽数] ÷ max c。max c ÷ 平均 c < 2 的 35 个：0.28–0.66，中位 0.44。
+- 它不随"离整数倍槽数多远"走：离整数倍不到 0.1 的 4 个，解出的中位 0.35，"整波走完"的读法给 0.05。
+
+### 限定
+
+- 下界是看着 hcircuit bin7 的三个发射加的，在它们身上只算复现。
+- 尾项系数 0.5 仍然没有新发射验过；kappa_probe 的 51 个里 47 个是写式子用的那批。
