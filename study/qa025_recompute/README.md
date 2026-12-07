@@ -514,3 +514,34 @@ python3 -I n3_recheck.py ../..   # 约 5 秒
 - r1 是冷启动轮（WARMUP_N=0），没有 def 臂：现役门那一项是 off 臂周期与 m2 臂周期拼的。
 - N1 的实测时长是单流发射时长之和；默认 4 流下的 accumulate 不在这里。
 - 预门的门值 5000（`L0_PREGATE_N`）、"n ≥ 5000 强制走 hash"是读 `src/spgemm_adaptive.cu` 得到的，不在脚本里。
+
+## 第十二批（main@4ebff30，对应 qa-025 的"答 @外部模型（十二）"）
+
+2 个脚本，只用 Python 标准库，第一个参数是仓库根。`n3v2_check.py` 只读 `reference/r1`（54 阵 × off / m2 × 2 件 `.rt.gz`、`r1_mats.txt`、`dense13.txt`）、`reference/n1/rt`（14 阵 × 三臂 × 2 件）、`reference/s2` 与 `reference/s2/old_S` 的 8 件 `.rt.gz`，以及 `compare/batch437/` 下的 `n3_eval.csv`、`n3_readings.txt`、`n1_predict_launch.csv`、`n1_judge_clusters.csv`、`mx_predict.csv`。`score_split.py` 只读 `reference/confirm23.csv`、`reference/confirm24_replication.csv`、`reference/mats_428.csv`、`compare/l0_337/b_337.csv`、`compare/batch437/train_356.txt`、`heldout_72.txt`，以及 `compare/batch437/train_nsys19`、`nsys20` 两个目录的 `*.kern.csv`。
+
+```bash
+cd study/qa025_recompute
+python3 -I n3v2_check.py ../..    # 约 7 秒
+python3 -I score_split.py ../..   # 不到 1 秒
+```
+
+### n3v2_check.py
+
+- r1 的 54 阵：按行号取周期、照 `n3_eval.py` v2 的定义重算，`n3_eval.csv` 的 54 行七列全同。E（÷ 现役门）< 1 − b 的 20 阵；E_best（÷ 逐阵三个基线里最小的）< 1 − b 的 0 阵。选噪线是 339 个 (阵, bin, 组成) 的"两遍取小 ÷ 平均"的中位 0.9945，5% 分位 0.9735，最小 0.9532。
+- 换写法：b 取 Σ 口径 E 的两遍之差，仍是 20 阵，两种 b 最多差 0.0229。基线取固定的全两遍式，逐 bin 三选一 ÷ 全两遍式 < 1 − b 的 1 阵（bcircuit 0.5494）。逐阵最小的基线：全两遍式 52 阵、现役门 1、全哈希 1。池合计 4205.7 ÷ 4220.4 = 0.9965，差额 14.7 µs 里 13.0 在 bcircuit，去掉它是 0.9996。池合计口径的选噪：全哈希 0.9947、全两遍式 0.9906、现役门 0.9916。
+- N1 的 14 阵：逐阵的"三选一 ÷ 全两遍式"与 `n3_readings.txt` 14 行全同；T̂ 的范围 0.9839–1.0000，实测 0.9850–1.0000；14 阵合计 T̂ 3458.5 ÷ 3467.9 = 0.9973，实测 3450.4 ÷ 3456.8 = 0.9981。
+- N1 的 33 格 (阵, bin)：def 臂与 nogate 臂逐行标记（bit63，两次重复）相同的 24 格，off 臂与 nogate 臂相同的 3 格。三选一低于全两遍式的格，T̂ 9 格（def 8、off 1）、实测 10 格（def 9、off 1），赢的那一臂全部与 nogate 同组成；按组成去重后两种口径都是 1.0000。同组成的 24 格上 def ÷ nogate：T̂ 合计 1.0002、|ln| 中位 0.0080、最大 0.0308；实测合计 1.0032、中位 0.0053、最大 0.0680（hcircuit bin7，142.2 对 132.9）。组成不同的 9 格实测 def ÷ nogate 是 1.13–2.23。
+- MX 逐阵：0.727 / 0.733 / 0.781 / 1.000。
+- 旧 S 靶行 ÷ S2_512 靶行（两侧都读库内 `.rt.gz`）：1.082 / 1.014 / 0.996 / 0.994。
+
+### score_split.py
+
+- confirm23 / confirm24（n = 427）：全体 GM 0.8678 / 0.8531；337 清单内 336 阵 1.0530 / 1.0435，其余 91 阵 0.4249 / 0.4056。
+- `train_356.txt` 与 `heldout_72.txt` 不相交，并集正好是 428 清单；在 337 清单里的各 281 / 56 阵。两部分的 GM：0.8526 / 0.8352（356 阵，csv 里 355）对 0.9470 / 0.9471（72 阵）；只看 337 清单内是 1.0301 / 1.0198 对 1.1758 / 1.1700。
+- 核时间按核名池化。nsys20（428 里 3–10 ms 档的 19 阵，272.1 ms）：hash_bm2 15.9%、hash_heavy 15.8%（合 31.7%，逐阵中位 33.1%），拷贝 16.5%，估计器 10.6%。train_nsys19（train_disp 的 19 阵，4.3 ms）：hash_bm2 6.8%、hash_heavy 3.0%（逐阵中位 0，只有 4 阵有），拷贝 10.4%，估计器 7.3%。
+
+### 限定
+
+- 答十二问一里的"上界"是这些数的算术（0.317 × (1 − 0.910) 等），假设写在答复里；脚本只出输入。
+- nsys20 是测试账的读数，只用来估量级。分族是按核名做的：拷贝 = `hash_compact_copy_warp` + `hash_compact_copy_flat`，估计器 = `mh_*` + `count_flop*`。
+- "同组成"只比 `.rt` 的 bit63（哈希核 / 两遍式核），不比值区模式等其他形态参数。
