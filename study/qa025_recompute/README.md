@@ -599,3 +599,32 @@ cd ../.. && python3 -I study/qa025_recompute/launch_streams.py   # 约 1 秒
 - 引用计数是去掉注释后的整词匹配，模板实参里的名字、宏展开出来的名字都按文本算。"没有发射点"指源码里没有 `名字<…><<<`。
 - `bin_reach.py` 的两个条件照 K:3345、3359、3376 的源码写，est 取 `.rt` 第 4 列（分桶时的快照）。没出现的 bin 里，20 号（largest）在源码上走得到，只是这批阵没有；10、11、14、16、17 在源码上就走不到。
 - 清单里其余的结论出自读源码，没有脚本。
+
+## 第十五批（main@1794bfc，对应 qa-025 的"答 @外部模型（十四）"）
+
+2 个脚本加 1 份清单。脚本只用 Python 标准库，第一个参数是仓库根；只读 `reference/aaprobe/` 的 6 个 log、`reference/r0c/` 的 154 个 log、`reference/confirm23.csv`、`reference/confirm24_replication.csv`、`compare/l0_337/b_337.csv`，以及 `compare/batch437/` 下的 `calibration_data.csv`、`confirm16_428.csv`、`train_356.txt`、`heldout_72.txt`。`q14_replies.py` 不 import、不运行 `scripts/gen_routing_table.py`，只照它的规则重数一遍。
+`kernel_general_opt_2026-12-08.md` 是通用性优化的排序清单，出自读源码和 dialog 旧档，没有脚本。
+
+```bash
+cd study/qa025_recompute
+python3 -I aaprobe_check.py ../..   # 约 1 秒
+python3 -I q14_replies.py ../..     # 约 1 秒
+```
+
+### aaprobe_check.py
+
+- **[1] 探针**（3 阵 × 2 进程，WN=6，每进程弃第 1 轮余 6 个热轮，SHA 都是 fc0923aa13459cb2，load 3.89–4.32）：同臂两进程的 |ln|，按 `Time:` 是 0.0008 / 0.0111 / 0.3977（bcsstk38 / cavity14 / af23560），按 accumulate 的热轮中位是 0.0092 / 0.0030 / 0.0907（中位 435.0 对 439.0、166.5 对 166.0、305.5 对 334.5 µs），按 accumulate 的最小值是 0.0118 / 0.0124 / 0.0359。accumulate ÷ Time 是 0.164 / 0.124 / 0.107，d2h ÷ Time 是 0.267 / 0.110 / 0.361。af23560 进程 2 的计时轮比进程 1 多 1.396 ms，其中 Time − TOTAL(GPU) 多 1.196 ms（86%）；热轮的"一轮墙钟 − TOTAL(GPU)"进程 1 是 0.950–1.164 ms，进程 2 是 1.427–2.108 ms。6 个热轮首尾相距 8.2–22.4 ms。由报里"对安静 cyc1"一列反推的安静 Time：3.37 / 1.61 / 3.18 ms。
+- **[2] r0c**（77 个 (阵, 臂)，每进程 3 个热轮）：同臂两进程的 |ln|，Time 中位 0.0208、90% 分位 0.1086、最大 0.3725，> 0.10 的 11 个；accumulate 中位 0.0106、90% 分位 0.0426、最大 0.0897，> 0.10 的 0 个；d2h 中位 0.0273、90% 分位 0.2318、最大 0.5839。accumulate ÷ Time 中位 0.119，d2h ÷ Time 中位 0.389。Time 的 |ln| > 0.10 的 11 个里，d2h 的 |ln| > 0.10 的 9 个。
+- **[3] 探针对 r0c**（同阵 off 臂）：accumulate 两进程热轮合并的中位，bcsstk38 0.4380 对 0.4475（ln −0.0215），af23560 0.3105 对 0.3165（ln −0.0191）；d2h 中位 bcsstk38 探针 0.712 / 0.713 对 r0c 0.880 / 1.577。
+
+### q14_replies.py
+
+- **[1] RTABLE 的标定数据**：`calibration_data.csv` 1527 行，509 个阵 × 3 个变体；在 `train_356.txt` 里的 356 个，其余 153 个是合成格。`co_ms > 0` 的 470 = 真实 356 + 合成 114，另外 39 个合成阵三个变体都是 −1。没有 bins 签名、不进表的 61 个（全是走 merge3 的真实阵）；进表投票的 409 = 真实 295 + 合成 114，18 格。none_high_medium 一格 144 阵，`H69=1,H45=1` 101 票。
+- **[2] heldout_72**：72 阵，56 个在 337 清单里，0 个在 `calibration_data.csv` 里；≥ 3 阵的族：bcs 12、snap 7、TSOPF 5、atmosmod 4、delaunay 4、cage 3。337 清单内 ln(我方 ÷ Ocean) 的均值差（72 一侧减 356 一侧）：按阵 56 对 280，0.1323 / 0.1373，标准误 0.0450 / 0.0454；按族均值 35 对 135，0.1253 / 0.1274，标准误 0.0527 / 0.0533（confirm23 / confirm24）。
+
+### 限定
+
+- 探针只有 3 阵 × 1 臂 × 2 进程；"三个臂里一个无效"定不出吵日的无效率。安静窗的件不在库里，"对安静"一列没有复算。
+- r0c 的 log 不记 load、流数、二进制；[3] 是两批不同日子的采集并排。
+- [2] 的族键是名字开头的字母串，另手工并了 atmosmod、blowey、bcs、snap 四组，是粗分；按族的标准误只用来说明"把阵当独立样本"会低估。
+- 清单里的"证据现状"一列出自读源码和 dialog 旧档；没有一条有训练账上的配对读数。
