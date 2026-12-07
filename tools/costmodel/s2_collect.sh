@@ -22,10 +22,11 @@ if [ "$PHASE" = rt ]; then
       for rep in 1 2; do
         f=$W/rt/$m.$arm.$rep.rt
         [ -s $f ] && continue
+        src=$m.mtx; [ $rep = 2 ] && src=$m.s1.mtx   # rep2=seed1(两种子当两重复,dialog 记)
         { echo "BIN=spgemm_c23 SHA=$SHAS SM=114 ENV=$E NS=0 WN=1 T=$(date -Is) load=$(cut -d' ' -f1 /proc/loadavg)"; } > $W/rt/$m.$arm.$rep.log
         env CUDA_VISIBLE_DEVICES=1 HASH_NSTREAMS=0 WARMUP_N=1 HASH_ROWTIME=$f \
           HH_BM2_STAT=1 USE_MEMPOOL=1 MP_HOST_MB=8192 D6EXP=0 METHOD=adaptive $E \
-          ./spgemm_c23 data/synth_v3/$m.mtx >> $W/rt/$m.$arm.$rep.log 2>&1 \
+          ./spgemm_c23 data/synth_v3/$src >> $W/rt/$m.$arm.$rep.log 2>&1 \
           || { echo "RT_FAIL $m $arm $rep" >> $W/progress.log; exit 1; }
       done
     done
@@ -40,10 +41,11 @@ elif [ "$PHASE" = nsys ]; then
         case $arm in off) E="HH_BM2=0";; def) E="";; nogate) E="HH_BM2=2 HH_BM2_FX=0 HH_BM2_FX2=0";; esac
         o=$W/nsys/$m.$arm.$cyc
         [ -s $o.nsys-rep ] && continue
+        src=$m.mtx; [ $cyc = 2 ] && src=$m.s1.mtx   # cyc2=seed1
         { echo "BIN=spgemm_c23 SHA=$SHAS SM=114 ENV=$E NS=0 WN=6 T=$(date -Is) load=$(cut -d' ' -f1 /proc/loadavg)"; } > $o.log
         env CUDA_VISIBLE_DEVICES=1 HASH_NSTREAMS=0 WARMUP_N=6 HH_BM2_STAT=1 USE_MEMPOOL=1 MP_HOST_MB=8192 D6EXP=0 METHOD=adaptive $E \
           nsys profile -o $o --trace=cuda --sample=none --cpuctxsw=none --force-overwrite true \
-          ./spgemm_c23 data/synth_v3/$m.mtx >> $o.log 2>&1 \
+          ./spgemm_c23 data/synth_v3/$src >> $o.log 2>&1 \
           || { echo "NSYS_FAIL $m $arm $cyc" >> $W/progress.log; exit 1; }
       done
     done

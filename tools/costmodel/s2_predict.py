@@ -72,10 +72,10 @@ def main():
                     print(f'# 单侧组跳过 {m}.{a} bin{b}')
                     continue
                 x1, x2 = g1[key], g2[key]
-                if x1[0] + x1[4] != x2[0] + x2[4]:
+                if x1[0] + x1[3] != x2[0] + x2[3]:
                     print(f'# 两重复 grid 不一致 {m}.{a} bin{b}')
                     continue
-                grid = x1[0] + x1[4]
+                grid = x1[0] + x1[3]
                 Sc = (x1[1] + x2[1]) / 2
                 MXc = (x1[2] + x2[2]) / 2
                 Bown = BM[b] if isb else BH[b]
