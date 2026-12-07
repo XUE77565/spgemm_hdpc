@@ -1,0 +1,68 @@
+BIN=spgemm_c23 SHA=fc0923aa13459cb2 SM=114 ENV=HH_BM2=2 HH_BM2_FX=0 HH_BM2_FX2=0 NS=0 WN=1 T=2026-12-07T15:34:55+08:00 load=18.52
+[dbg     0.000 ms] main entry, initializing CUDA context...
+[dbg   318.947 ms] CUDA context ready
+[dbg   319.120 ms] start read_matrix_market: data/synth_v3/synv3_S2_b4_64.mtx
+[dbg   376.901 ms] read done: 33856 x 33856, nnz=125952
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  5267.665 ms] [adapt] n=33856 maxrow=121 skew=32.5 → hash (pregate -1.80 fp=468570 mr=121 sk=32.5)
+[dbg  5267.690 ms] [hash] start (HASH_CAP=16384)
+[dbg  5268.149 ms] [hash-prof] h2d                0.113 ms
+[dbg  5268.164 ms] [hash] h2d
+[dbg  5293.741 ms] [hash] HASH_BI: B16 交织 125952 项(+1.9MB)
+[dbg  5294.445 ms] [hash-prof] count_flop         0.324 ms
+[dbg  5294.463 ms] [hash] avg_product=7.3 (total_flop=247808)
+[dbg  5294.467 ms] [hash] 低均度 → est=精确 flop(免 MinHash)
+[dbg  5294.644 ms] [hash-prof] est_scan           0.148 ms
+[dbg  5295.227 ms] [hash] diter bin=0 行 / 33856
+[dbg  5295.240 ms] [hash] k7 bin=0 行 / 33856
+[dbg  5295.243 ms] [hash] bins: 0:1024 8:64 19:32768 
+[dbg  5295.257 ms] [hash-prof] binning            0.386 ms
+[dbg  5297.687 ms] [hash] RTABLE: b9=0(0.00) b45=0(0.00) sz=0 → h69=1 h45=1 h55=1
+[bm2-stat] bin=8 mode=2 leg=0 rows=64 taken_rows=64 taken_flop=247808 skip_rows=0 skip_flop=0 ovf_rows=0 elig_rows=64 elig_flop=247808 smem_words=2304
+[dbg  5312.599 ms] [hash-prof] accumulate        14.457 ms
+[dbg  5312.626 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5313.031 ms] [hash-prof] cnnz_scan          0.159 ms
+[dbg  5313.043 ms] [hash] C_nnz=8576 (est=247808, 28.90x over-alloc)
+[dbg  5313.334 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5313.478 ms] [hash-prof] compact+sort       0.121 ms
+[dbg  5328.198 ms] [hash] rowtime(33856 行)→ /tmp/s2col/rt/synv3_S2_b4_64.nogate.2.rt
+[dbg  5328.313 ms] [hash-prof] d2h                0.038 ms
+[dbg  5328.893 ms] [hash-prof] TOTAL(GPU)       15.746 ms
+[dbg  5328.917 ms] warmup done
+[dbg  5328.939 ms] T4f adaptive self_product: start
+[dbg  5328.989 ms] [adapt] n=33856 maxrow=121 skew=32.5 → hash (pregate -1.80 fp=468570 mr=121 sk=32.5)
+[dbg  5328.993 ms] [hash] start (HASH_CAP=16384)
+[dbg  5329.134 ms] [hash-prof] h2d                0.090 ms
+[dbg  5329.139 ms] [hash] h2d
+[dbg  5329.355 ms] [hash] HASH_BI: B16 交织 125952 项(+1.9MB)
+[dbg  5329.474 ms] [hash-prof] count_flop         0.077 ms
+[dbg  5329.480 ms] [hash] avg_product=7.3 (total_flop=247808)
+[dbg  5329.484 ms] [hash] 低均度 → est=精确 flop(免 MinHash)
+[dbg  5329.550 ms] [hash-prof] est_scan           0.043 ms
+[dbg  5330.215 ms] [hash] diter bin=0 行 / 33856
+[dbg  5330.234 ms] [hash] k7 bin=0 行 / 33856
+[dbg  5330.238 ms] [hash] bins: 0:1024 8:64 19:32768 
+[dbg  5330.250 ms] [hash-prof] binning            0.175 ms
+[dbg  5330.269 ms] [hash] RTABLE: b9=0(0.00) b45=0(0.00) sz=0 → h69=1 h45=1 h55=1
+[bm2-stat] bin=8 mode=2 leg=0 rows=64 taken_rows=64 taken_flop=247808 skip_rows=0 skip_flop=0 ovf_rows=0 elig_rows=64 elig_flop=247808 smem_words=2304
+[dbg  5330.653 ms] [hash-prof] accumulate         0.118 ms
+[dbg  5330.668 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5330.758 ms] [hash-prof] cnnz_scan          0.064 ms
+[dbg  5330.762 ms] [hash] C_nnz=8576 (est=247808, 28.90x over-alloc)
+[dbg  5330.873 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5330.939 ms] [hash-prof] compact+sort       0.050 ms
+[dbg  5345.394 ms] [hash] rowtime(33856 行)→ /tmp/s2col/rt/synv3_S2_b4_64.nogate.2.rt
+[dbg  5345.513 ms] [hash-prof] d2h                0.038 ms
+[dbg  5346.009 ms] [hash-prof] TOTAL(GPU)        0.656 ms
+[dbg  5346.030 ms] T4f adaptive self_product: done (C_nnz=8576)
+Reading matrix from data/synth_v3/synv3_S2_b4_64.mtx...
+Input A: 33856 x 33856, nnz = 125952, sparsity = 99.99%
+===============WARMINGUP (1 rounds)===============[adapt] n=33856 maxrow=121 skew=32.5 → hash (pregate -1.80 fp=468570 mr=121 sk=32.5)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=33856 maxrow=121 skew=32.5 → hash (pregate -1.80 fp=468570 mr=121 sk=32.5)
+Result C: 33856 x 33856, nnz = 8576, sparsity = 100.00%
+Time: 17.095 ms
+
+=== All tests completed ===

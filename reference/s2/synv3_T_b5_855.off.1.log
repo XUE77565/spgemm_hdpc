@@ -1,0 +1,70 @@
+BIN=spgemm_c23 SHA=fc0923aa13459cb2 SM=114 ENV=HH_BM2=0 NS=0 WN=1 T=2026-12-07T15:51:34+08:00 load=18.23
+[dbg     0.000 ms] main entry, initializing CUDA context...
+[dbg   331.007 ms] CUDA context ready
+[dbg   331.258 ms] start read_matrix_market: data/synth_v3/synv3_T_b5_855.mtx
+[dbg   454.219 ms] read done: 34647 x 34647, nnz=274144
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  4857.478 ms] [adapt] n=34647 maxrow=241 skew=30.5 → hash (pregate -3.11 fp=2169161 mr=241 sk=30.5)
+[dbg  4857.487 ms] [hash] start (HASH_CAP=16384)
+[dbg  4858.210 ms] [hash-prof] h2d                0.186 ms
+[dbg  4858.228 ms] [hash] h2d
+[dbg  4880.518 ms] [hash] HASH_BI: B16 交织 274144 项(+4.2MB)
+[dbg  4880.846 ms] [hash-prof] count_flop         0.264 ms
+[dbg  4880.852 ms] [hash] avg_product=190.3 (total_flop=6593760)
+[dbg  4881.127 ms] [hash-prof] mh_construct       0.047 ms
+[dbg  4881.137 ms] [hash] est_expand=1.80(total_flop=6593760)
+[dbg  4881.202 ms] [hash-prof] mh_merge           0.054 ms
+[dbg  4881.427 ms] [hash-prof] est_scan           0.117 ms
+[dbg  4881.861 ms] [hash] diter bin=0 行 / 34647
+[dbg  4881.878 ms] [hash] k7 bin=0 行 / 34647
+[dbg  4881.881 ms] [hash] bins: 0:1024 5:855 19:32768 
+[dbg  4881.891 ms] [hash-prof] binning            0.286 ms
+[dbg  4883.722 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.46) sz=0 → h69=1 h45=1 h55=1
+[dbg  4894.994 ms] [hash-prof] accumulate        10.919 ms
+[dbg  4895.030 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  4895.139 ms] [hash-prof] cnnz_scan          0.081 ms
+[dbg  4895.142 ms] [hash] C_nnz=229140 (est=483522, 2.11x over-alloc)
+[dbg  4895.346 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  4895.610 ms] [hash-prof] compact+sort       0.097 ms
+[dbg  4905.217 ms] [hash] rowtime(34647 行)→ /tmp/s2col/rt/synv3_T_b5_855.off.1.rt
+[dbg  4905.411 ms] [hash-prof] d2h                0.146 ms
+[dbg  4905.896 ms] [hash-prof] TOTAL(GPU)       12.198 ms
+[dbg  4905.912 ms] warmup done
+[dbg  4905.935 ms] T4f adaptive self_product: start
+[dbg  4905.999 ms] [adapt] n=34647 maxrow=241 skew=30.5 → hash (pregate -3.11 fp=2169161 mr=241 sk=30.5)
+[dbg  4906.002 ms] [hash] start (HASH_CAP=16384)
+[dbg  4906.274 ms] [hash-prof] h2d                0.142 ms
+[dbg  4906.279 ms] [hash] h2d
+[dbg  4906.356 ms] [hash] HASH_BI: B16 交织 274144 项(+4.2MB)
+[dbg  4906.451 ms] [hash-prof] count_flop         0.070 ms
+[dbg  4906.455 ms] [hash] avg_product=190.3 (total_flop=6593760)
+[dbg  4906.546 ms] [hash-prof] mh_construct       0.021 ms
+[dbg  4906.550 ms] [hash] est_expand=1.80(total_flop=6593760)
+[dbg  4906.589 ms] [hash-prof] mh_merge           0.029 ms
+[dbg  4906.700 ms] [hash-prof] est_scan           0.035 ms
+[dbg  4907.030 ms] [hash] diter bin=0 行 / 34647
+[dbg  4907.037 ms] [hash] k7 bin=0 行 / 34647
+[dbg  4907.040 ms] [hash] bins: 0:1024 5:855 19:32768 
+[dbg  4907.050 ms] [hash-prof] binning            0.108 ms
+[dbg  4907.063 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.46) sz=0 → h69=1 h45=1 h55=1
+[dbg  4907.455 ms] [hash-prof] accumulate         0.219 ms
+[dbg  4907.470 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  4907.524 ms] [hash-prof] cnnz_scan          0.036 ms
+[dbg  4907.528 ms] [hash] C_nnz=229140 (est=483522, 2.11x over-alloc)
+[dbg  4907.616 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  4907.742 ms] [hash-prof] compact+sort       0.048 ms
+[dbg  4917.163 ms] [hash] rowtime(34647 行)→ /tmp/s2col/rt/synv3_T_b5_855.off.1.rt
+[dbg  4917.358 ms] [hash-prof] d2h                0.144 ms
+[dbg  4917.820 ms] [hash-prof] TOTAL(GPU)        0.852 ms
+[dbg  4917.829 ms] T4f adaptive self_product: done (C_nnz=229140)
+Reading matrix from data/synth_v3/synv3_T_b5_855.mtx...
+Input A: 34647 x 34647, nnz = 274144, sparsity = 99.98%
+===============WARMINGUP (1 rounds)===============[adapt] n=34647 maxrow=241 skew=30.5 → hash (pregate -3.11 fp=2169161 mr=241 sk=30.5)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=34647 maxrow=241 skew=30.5 → hash (pregate -3.11 fp=2169161 mr=241 sk=30.5)
+Result C: 34647 x 34647, nnz = 229140, sparsity = 99.98%
+Time: 11.896 ms
+
+=== All tests completed ===
