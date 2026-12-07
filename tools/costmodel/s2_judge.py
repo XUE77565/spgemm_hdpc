@@ -80,16 +80,36 @@ def main():
 
     # 分档读数
     print(f'\n== 逐发射 |ln(T̂÷时长)|(事后式含下界;预测表 B 为正式)分档,线 {LINE} 压在深度≥2 整档中位:')
+    def band(kern, sel, tag, pool):
+        v = [math.log(cl['pr']['That_post_norm_us'] / cl['dur']) for cl in pool
+             if cl['kern'] == kern and cl['pr']['That_post_norm_us'] and sel(cl['grid'] / (NSM * cl['pr']['B_own']))]
+        if v:
+            print(f'   {kern:4s} {tag}:n={len(v)} ln 中位 {st.median(v):+.4f}、|ln| 中位 {st.median(map(abs, v)):.4f}、'
+                  f'超线 {sum(abs(x) > LINE for x in v)}')
+        return v
+    Ain = [cl for cl in A]                                  # 不含塌陷格(BROKEN 已在归 bin 排除)
+    print('   —— 不含塌陷格(=归上 228):')
     for kern in ('hash', 'bm2'):
-        xs = [cl for cl in A if cl['kern'] == kern and cl['pr']['That_post_norm_us']]
-        for lab, sel in (('深度≥2(整档,压线)', lambda d: d >= 2), ('  2–4', lambda d: 2 <= d < 4),
-                         ('  ≥4', lambda d: d >= 4), ('过渡区 1–2(单列)', lambda d: 1 < d < 2),
-                         ('≤1(小发射,单列)', lambda d: d <= 1)):
-            v = [math.log(cl['pr']['That_post_norm_us'] / cl['dur']) for cl in xs
-                 if sel(cl['grid'] / (NSM * cl['pr']['B_own']))]
-            if v:
-                print(f'   {kern:4s} {lab}:n={len(v)} ln 中位 {st.median(v):+.4f}、|ln| 中位 {st.median(map(abs, v)):.4f}、'
-                      f'超线 {sum(abs(x) > LINE for x in v)}')
+        band(kern, lambda d: d >= 2, '深度≥2(整档,压线)', Ain)
+        band(kern, lambda d: 2 <= d < 4 and abs(d - round(d)) < .01, '  2–4 整数倍深度', Ain)
+        band(kern, lambda d: 2 <= d < 4 and abs(d - round(d)) >= .01, '  2–4 非整数倍深度', Ain)
+        band(kern, lambda d: d >= 4, '  ≥4', Ain)
+        band(kern, lambda d: 1 < d < 2, '过渡区 1–2(单列)', Ain)
+        band(kern, lambda d: d <= 1, '≤1(单列)', Ain)
+    # 种子对:同(格,臂)两种子 ln 差的中位
+    pair = collections.defaultdict(list)
+    for cl in A:
+        if cl['pr']['That_post_norm_us']:
+            pair[(cl['mat'].rsplit('.', 1)[0], cl['arm'], cl['kern'], cl['bin'],
+                  round(cl['grid'] / (NSM * cl['pr']['B_own']), 2))].append(
+                math.log(cl['pr']['That_post_norm_us'] / cl['dur']))
+    ds_ = [abs(v[0] - v[1]) for v in pair.values() if len(v) == 2]
+    if ds_:
+        print(f'   种子对(同格同臂两 ln 之差)|Δ| 中位 {st.median(ds_):.4f}(n={len(ds_)})')
+    fh_big = [cl for cl in A if cl['floor_hit'] and cl['grid'] > NSM * cl['pr']['B_own']]
+    fh_sml = [cl for cl in A if cl['floor_hit'] and cl['grid'] <= NSM * cl['pr']['B_own']]
+    print(f'   下界:grid≤槽数走 T0+maxc/f 支 {len(fh_sml)} 个;grid>槽数且下界起作用 {len(fh_big)} 个'
+          f'(后者=答八"仍未验"的那一支,S2 上 0)')
     fh = [cl for cl in A if cl['floor_hit']]
     print(f'   下界起作用的发射 {len(fh)} 个(单列):'
           + (';'.join(f"{c['mat']}/{c['arm']}/{c['kern']}/b{c['bin']} {math.log(c['pr']['That_post_norm_us']/c['dur']):+.3f}" for c in fh) if fh else ''))
@@ -99,21 +119,23 @@ def main():
     # 过渡区逐格 κ 解
     print('\n== 过渡区格(1<深度≤4)逐格 κ̂ = [(时长−T0)·f − Σc÷槽数] ÷ max c(答七§五.3;系数出数后不动):')
     kvs = []
+
+    by_depth = collections.defaultdict(list)
     for cl in A:
         pr = cl['pr']
         if not pr['B_own'] or cl['grid'] <= NSM * pr['B_own']:
             continue
         d = cl['grid'] / (NSM * pr['B_own'])
-        if d > 4 or pr['MXc'] < pr['Sc'] / (NSM * pr['B_own']) * 0.5:
+        if d > 4:
             continue
         kap = ((cl['dur'] - T0) * F0 * 1e3 - pr['Sc'] / (NSM * pr['B_own'])) / pr['MXc']
-        if 0 < d <= 4:
-            kvs.append((cl, kap))
-    for cl, kap in kvs:
-        print(f"   {cl['mat']:<22} {cl['arm']:<7} {cl['kern']:<4} b{cl['bin']} 深度 {cl['grid']/(NSM*cl['pr']['B_own']):.2f}:κ̂ {kap:+.3f}")
-    if kvs:
-        v = [k for _, k in kvs]
-        print(f'   κ̂ 中位 {st.median(v):+.3f},范围 {min(v):+.3f}~{max(v):+.3f},n={len(v)}')
+        by_depth[round(d, 2)].append(kap)
+    for d in sorted(by_depth):
+        v = by_depth[d]
+        print(f'   深度 {d:>4}:n={len(v):>3} κ̂ 中位 {st.median(v):+.3f}(范围 {min(v):+.3f}~{max(v):+.3f})')
+    allk = [k for v in by_depth.values() for k in v]
+    if allk:
+        print(f'   合计 n={len(allk)} κ̂ 中位 {st.median(allk):+.3f};表述照答八:1.25/1.5 倍槽数上与 0.5 相符,整数倍上偏低')
 
     # 旧 S 对 S2 靶行周期对照(同臂;靶行 = 聚合行,bin 内 Σ周期÷行数)
     print('\n== 旧 S(重行旧语义,/tmp/v3)对 S2(纯 B 行)靶行平均周期对照(同臂 off):')
@@ -123,7 +145,7 @@ def main():
             rows = rows[lo:lo + 512]
         cs = [c for bk, k, c in rows if c > 0]
         return sum(cs) / max(1, len(cs)), len(cs)
-    for b in (4, 5, 7, 8, 9):
+    for b in (5, 7, 8, 9):        # bin4 撤(S2_b4_512 是塌陷格,答八§一)
         old_p = f'/tmp/v3/synv3_S_b{b}s.off.1.rt'
         new_p = f'/tmp/s2col/rt/synv3_S2_b{b}_512.off.1.rt'
         if os.path.exists(old_p) and os.path.exists(new_p):
