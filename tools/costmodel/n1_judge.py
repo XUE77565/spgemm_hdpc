@@ -31,7 +31,7 @@ LINE_A, LINE_B, LINE_C = 0.10, 0.05, 0.10
 def that_post(grid, sc, mx, B):
     if grid <= NSM * B:
         return T0 + mx / F0 / 1e3
-    return T0 + (sc / (NSM * B) + KAP * mx) / F0 / 1e3
+    return T0 + max(sc / (NSM * B) + KAP * mx, mx) / F0 / 1e3   # 答七:max c 硬下界
 
 
 def that_orig(sc, mx, B):

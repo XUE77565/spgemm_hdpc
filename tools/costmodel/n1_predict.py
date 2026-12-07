@@ -54,7 +54,7 @@ def that_post(grid, sc, mx, B):
     """事后式 T̂(µs);grid ≤ 槽数时 max c 项独占。"""
     if grid <= NSM * B:
         return T0 + mx / F0 / 1e3
-    return T0 + (sc / (NSM * B) + KAP * mx) / F0 / 1e3
+    return T0 + max(sc / (NSM * B) + KAP * mx, mx) / F0 / 1e3   # 答七:max c 硬下界
 
 
 def that_orig(grid, sc, mx, B):

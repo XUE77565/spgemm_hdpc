@@ -34,7 +34,7 @@ def need_words(span):
 def that_post(grid, sc, mx, B):
     if grid <= NSM * B:
         return T0 + mx / F0 / 1e3
-    return T0 + (sc / (NSM * B) + KAP * mx) / F0 / 1e3
+    return T0 + max(sc / (NSM * B) + KAP * mx, mx) / F0 / 1e3   # 答七:加 max c 硬下界
 
 
 def load(path):

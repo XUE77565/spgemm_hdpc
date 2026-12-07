@@ -10,7 +10,10 @@ SHAS=$(sha256sum /tmp/mainwt/spgemm_c23 | cut -c1-16)
 [ "$SHAS" = "fc0923aa13459cb2" ] || { echo "SHA_MISMATCH $SHAS" >> $W/progress.log; exit 1; }
 MATS=$(ls data/synth_v3/ | grep -E '^synv3_(S2_|T_b)' | sed 's/\.s1\.mtx$//; s/\.mtx$//' | sort -u)
 PHASE=${1:-rt}
+SM1=$(CUDA_VISIBLE_DEVICES=1 /tmp/smq/smq2 2>/dev/null | grep -o 'SM=[0-9]*' | cut -d= -f2); [ -n "$SM1" ] || SM1=114
 gpu1_free() { [ "$(nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader -i 1 | cut -d, -f1 | tr -d ' %')" = "0" ]; }
+# 答七§四.5:逐发前查——卡1 有外来进程→等;卡0 有计算进程(n2_resume 计时/重采中)→等(答七§五.4)
+wait_slot() { while [ -n "$(nvidia-smi --query-compute-apps=pid --format=csv,noheader -i 1 2>/dev/null)" ]                  || [ -n "$(nvidia-smi --query-compute-apps=pid --format=csv,noheader -i 0 2>/dev/null)" ]; do sleep 60; done; }
 
 if [ "$PHASE" = rt ]; then
   gpu1_free || { echo "GPU1_BUSY $(date -Is)" >> $W/progress.log; exit 2; }
@@ -23,7 +26,8 @@ if [ "$PHASE" = rt ]; then
         f=$W/rt/$m.$arm.$rep.rt
         [ -s $f ] && continue
         src=$m.mtx; [ $rep = 2 ] && src=$m.s1.mtx   # rep2=seed1(两种子当两重复,dialog 记)
-        { echo "BIN=spgemm_c23 SHA=$SHAS SM=114 ENV=$E NS=0 WN=1 T=$(date -Is) load=$(cut -d' ' -f1 /proc/loadavg)"; } > $W/rt/$m.$arm.$rep.log
+        wait_slot
+        { echo "BIN=spgemm_c23 SHA=$SHAS SM=$SM1 ENV=$E NS=0 WN=1 T=$(date -Is) load=$(cut -d' ' -f1 /proc/loadavg)"; } > $W/rt/$m.$arm.$rep.log
         env CUDA_VISIBLE_DEVICES=1 HASH_NSTREAMS=0 WARMUP_N=1 HASH_ROWTIME=$f \
           HH_BM2_STAT=1 USE_MEMPOOL=1 MP_HOST_MB=8192 D6EXP=0 METHOD=adaptive $E \
           ./spgemm_c23 data/synth_v3/$src >> $W/rt/$m.$arm.$rep.log 2>&1 \
@@ -42,7 +46,8 @@ elif [ "$PHASE" = nsys ]; then
         o=$W/nsys/$m.$arm.$cyc
         [ -s $o.nsys-rep ] && continue
         src=$m.mtx; [ $cyc = 2 ] && src=$m.s1.mtx   # cyc2=seed1
-        { echo "BIN=spgemm_c23 SHA=$SHAS SM=114 ENV=$E NS=0 WN=6 T=$(date -Is) load=$(cut -d' ' -f1 /proc/loadavg)"; } > $o.log
+        wait_slot
+        { echo "BIN=spgemm_c23 SHA=$SHAS SM=$SM1 ENV=$E NS=0 WN=6 T=$(date -Is) load=$(cut -d' ' -f1 /proc/loadavg)"; } > $o.log
         env CUDA_VISIBLE_DEVICES=1 HASH_NSTREAMS=0 WARMUP_N=6 HH_BM2_STAT=1 USE_MEMPOOL=1 MP_HOST_MB=8192 D6EXP=0 METHOD=adaptive $E \
           nsys profile -o $o --trace=cuda --sample=none --cpuctxsw=none --force-overwrite true \
           ./spgemm_c23 data/synth_v3/$src >> $o.log 2>&1 \
