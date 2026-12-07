@@ -176,6 +176,7 @@ def main():
         print(f'   合计 n={len(allk)} κ̂ 中位 {st.median(allk):+.3f};表述照答八:1.25/1.5 倍槽数上与 0.5 相符,整数倍上偏低')
 
     # 旧 S 对 S2 靶行周期对照(同臂;靶行 = 聚合行,bin 内 Σ周期÷行数)
+    print('   [出处] COMMIT=timed-confirm428-527-g97079b9-dirty(12-04 20:28,无 SHA 字段;答十二:不重编,仅诊断)')
     print('\n== 旧 S(重行旧语义,/tmp/v3)对 S2(纯 B 行)靶行平均周期对照(同臂 off):')
     def tgt_cycles(path, lo=None):
         rows = load_rt(path)

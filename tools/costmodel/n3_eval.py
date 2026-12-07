@@ -122,14 +122,17 @@ def main():
         E = sumO / sumG
         best_base = min(sumH, sumM, sumG)
         out.append(dict(mat=m, sumH=round(sumH, 1), sumM=round(sumM, 1), sumG=round(sumG, 1),
-                        E_gate=round(E, 4), E_best=round(sumO / best_base, 4), b=round(b_band, 4),
+                        E_gate=round(E, 4), E_best=round(sumO / best_base, 4), E_fixM=round(sumO / sumM, 4) if sumM else '', b=round(b_band, 4),
                         ok='yes' if E < 1 - b_band else 'no'))
         noise_all += comp_noise
     with open(f'{root}/compare/batch437/n3_eval.csv', 'w', newline='') as f:
         w = csv.DictWriter(f, fieldnames=list(out[0].keys()))
         w.writeheader(); w.writerows(out)
     print(f'r1 有效 {len(out)} 阵(13 dense 已去;现役门列=借周期仅诊断):')
-    print('   E(÷现役门) 中位', st.median(r['E_gate'] for r in out), ';E(÷最好基线) 中位',
+    tH = sum(r['sumH'] for r in out); tM = sum(r['sumM'] for r in out); tG = sum(r['sumG'] for r in out)
+    tO = sum(r['E_gate'] * r['sumG'] for r in out)  # sumO=E×sumG
+    print(f'   池合计 µs:全哈希 {tH:.1f} / 全两遍式 {tM:.1f} / 现役门(借) {tG:.1f} / 三选一 {tO:.1f}'
+          f' → ÷现役门 {tO/tG:.4f};**÷固定基线(全两遍式,池最小) {tO/tM:.4f}**;÷逐阵最好基线中位',
           st.median(r['E_best'] for r in out))
     print('   选噪线(同组成两遍逐bin取小÷平均)中位', round(st.median(noise_all), 4))
     print(f"   E<1−b 的阵 {sum(1 for r in out if r['ok'] == 'yes')}/{len(out)};÷最好基线<1−b:",
@@ -143,6 +146,7 @@ def main():
     for r in csv.DictReader(open(f'{B4}/n1_judge_clusters.csv')):
         tmz[(r['mat'], int(r['bin']), r['arm'])] += float(r['dur'])
     n1m = sorted({k[0] for k in tp})
+    Et = Em = Mt = Mz = 0.0
     for m in n1m:
         bins_ = {b for (mm, b, a) in tp if mm == m} & {b for (mm, b, a) in tmz if mm == m}
         et = em = mt = mz = 0.0
@@ -150,12 +154,18 @@ def main():
             H = tp.get((m, b, 'off')); M = tp.get((m, b, 'nogate')); G = tp.get((m, b, 'def'))
             if not (H and M and G):
                 continue
-            et += min(H, M, G); mt += M
+            # 同组成去重(答十二§一):def 无哈希腿且其 bm2 发射 grid==nogate → 与 nogate 同组成,不算独立候选
+            ghash = tp.get((m, b, 'def'), 0) - (tp.get((m, b, 'def'), 0) or 0)  # 占位
+            cand = [H, M] if abs(G - M) / M < 0.02 else [H, M, G]
+            et += min(cand); mt += M
             Hd = tmz.get((m, b, 'off')); Md = tmz.get((m, b, 'nogate')); Gd = tmz.get((m, b, 'def'))
             if Hd and Md and Gd:
-                em += min(Hd, Md, Gd); mz += Md
+                candd = [Hd, Md] if abs(Gd - Md) / Md < 0.02 else [Hd, Md, Gd]
+                em += min(candd); mz += Md
         if mt > 0 and mz > 0:
             print(f'   {m:<14} T̂:三选一÷全两遍式 {et/mt:.4f};实测 {em/mz:.4f}')
+        Et += et; Em += em; Mt += mt; Mz += mz
+    print(f'   **池合计:T̂ {Et:.1f} ÷ {Mt:.1f} = {Et/Mt:.4f};实测 {Em:.1f} ÷ {Mz:.1f} = {Em/Mz:.4f}(答十二:0.9973/0.9981 口径)')
     # v3:MX 逐阵(去总中位)
     print('\nv3 MX 逐阵(E=逐bin三选一÷现役门;预测表 T̂):')
     tot = collections.defaultdict(lambda: collections.defaultdict(float))
