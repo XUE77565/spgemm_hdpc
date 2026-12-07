@@ -5,6 +5,8 @@
 自检1 标注;下界起作用的发射单列;过渡区格逐格解尾项系数 κ̂ = [(时长−T0)·f − Σc÷槽数] ÷ max c;
 旧 S 对 S2 的靶行周期对照(同臂,靶行=聚合行;旧 S .rt 在 /tmp/v3,重行旧语义)。
 输入:s2_predict.csv(预测表 B 为正式,SMEM 只核)、/tmp/s2col/sqlite、/tmp/s2col/rt、/tmp/v3。
+口径(答九§三):nsys 的 cyc2=seed1 成立;.rt 的 rep2 实为 seed0 第 2 遍(首链 39f158a 两遍都读 seed0,
+ac3ee36 后 rt 段见文件即跳过未补采)——故 .s1 行=seed0 周期对 seed1 时长,读数按末位分两列,.s0 为正式。
 用法:python3 -I tools/costmodel/s2_judge.py [repo_root=.]
 """
 import collections, csv, glob, math, os, statistics as st, sys
@@ -14,8 +16,25 @@ BW2BINS = {128: (4,), 256: (5,), 512: (6, 7), 1024: (8, 9)}
 KNAME = {'hash_heavy_kernel': 'hash', 'hash_bm2_kernel': 'bm2'}
 MASK = (1 << 63) - 1
 LINE = 0.10
-BROKEN = {'synv3_S2_b4_64', 'synv3_S2_b4_512', 'synv3_S2_b5_64', 'synv3_S2_b7_64'}
-# est 估计器塌陷格(靶行 est≈flop,总 flop∈[2^18,2^21] 窗口;详见序报⑤B)——读数排除,单列上报
+
+
+def collapsed_mats(root='.'):
+    """est=flop 门(答九§四):K:5726 avg_product(总flop÷n)≤64 → 整阵 est=flop 不跑 MinHash。
+    由 cells.csv 算:n = span + max(2·a_len,1024) + naggr(pure_b 列域);总 flop = naggr·a_len·L。"""
+    import csv as _csv
+    out = set()
+    try:
+        cells = _csv.DictReader(open(f'{root}/data/synth_v3/cells.csv'))
+    except FileNotFoundError:
+        return out
+    for r in cells:
+        if not r['tag'].startswith(('S2_', 'T_b')):
+            continue
+        al, L, w, naggr = int(r['a_len']), int(r['L']), int(r['span']), int(r['naggr'])
+        n = w + max(2 * al, 1024) + naggr
+        if naggr * al * L / n <= 64:
+            out.add(f"synv3_{r['tag']}")
+    return out
 
 
 def that_post(grid, sc, mx, B):
@@ -62,17 +81,20 @@ def main():
             if nm not in KNAME:
                 continue
             C[(f'{m}.{seed}', a, nm, int(r[3]), int(r[4]))].append((int(r[1]) - int(r[0])) / 1e3)
+    COLL = collapsed_mats(root)
     A = []
     for (m, a, name, grid, blk), ds in sorted(C.items()):
         kern = KNAME[name]
         cand = [b for b in BW2BINS.get(blk, ())
                 if (m, a, b, kern) in pred and pred[(m, a, b, kern)]['grid'] == grid]
-        if len(cand) != 1 or len(ds) != 6 or m.rsplit('.', 1)[0] in BROKEN:
+        if len(cand) != 1 or len(ds) != 6:
             continue
+        cl_coll = m.rsplit('.', 1)[0] in COLL
         pr = pred[(m, a, cand[0], kern)]
         ds2 = sorted(ds)                     # 已是 µs(簇循环里除过 1e3)
         med_u = st.median(ds2)
-        A.append(dict(mat=m, arm=a, kern=kern, bin=cand[0], grid=grid, dur=med_u,
+        A.append(dict(mat=m, arm=a, kern=kern, bin=cand[0], grid=grid, dur=med_u, coll=cl_coll,
+                      sfx=m.rsplit('.', 1)[1],
                       spread=(ds2[-1] - ds2[0]) / med_u,
                       ok1=(ds2[-1] - ds2[0]) / med_u <= 0.05 and med_u >= 50, pr=pr,
                       floor_hit=(pr['Sc'] / (NSM * pr['B_own']) + KAP * pr['MXc'] < pr['MXc']) if pr['B_own'] else None))
@@ -87,10 +109,19 @@ def main():
             print(f'   {kern:4s} {tag}:n={len(v)} ln 中位 {st.median(v):+.4f}、|ln| 中位 {st.median(map(abs, v)):.4f}、'
                   f'超线 {sum(abs(x) > LINE for x in v)}')
         return v
-    Ain = [cl for cl in A]                                  # 不含塌陷格(BROKEN 已在归 bin 排除)
-    print('   —— 不含塌陷格(=归上 228):')
+    print('   —— 不含塌陷格(avg_product>64):')
+    Ain = [cl for cl in A if not cl['coll']]
+    Aall = A
     for kern in ('hash', 'bm2'):
         band(kern, lambda d: d >= 2, '深度≥2(整档,压线)', Ain)
+    print('   —— 含塌陷格(全部):')
+    for kern in ('hash', 'bm2'):
+        band(kern, lambda d: d >= 2, '深度≥2(整档)', Aall)
+    print('   —— 按末位分两列(答九§三;.s0=同阵=正式;.s1=seed0 周期对 seed1 时长):')
+    for sfx, note in (('s0', '正式'), ('s1', 'seed0周期/seed1时长')):
+        Ain2 = [cl for cl in Ain if cl['sfx'] == sfx]
+        for kern in ('hash', 'bm2'):
+            band(kern, lambda d: d >= 2, f'深度≥2 [{sfx}·{note}]', Ain2)
         band(kern, lambda d: 2 <= d < 4 and abs(d - round(d)) < .01, '  2–4 整数倍深度', Ain)
         band(kern, lambda d: 2 <= d < 4 and abs(d - round(d)) >= .01, '  2–4 非整数倍深度', Ain)
         band(kern, lambda d: d >= 4, '  ≥4', Ain)
@@ -105,7 +136,8 @@ def main():
                 math.log(cl['pr']['That_post_norm_us'] / cl['dur']))
     ds_ = [abs(v[0] - v[1]) for v in pair.values() if len(v) == 2]
     if ds_:
-        print(f'   种子对(同格同臂两 ln 之差)|Δ| 中位 {st.median(ds_):.4f}(n={len(ds_)})')
+        print(f'   两件之差(同格同臂 .s0/.s1 两 ln 之差)|Δ| 中位 {st.median(ds_):.4f}(n={len(ds_)})'
+              f'——答九拆解:T̂ 之比 0.002,时长之比 0.013/最大 0.100,差主要在时长(两种子本就不同阵)')
     fh_big = [cl for cl in A if cl['floor_hit'] and cl['grid'] > NSM * cl['pr']['B_own']]
     fh_sml = [cl for cl in A if cl['floor_hit'] and cl['grid'] <= NSM * cl['pr']['B_own']]
     print(f'   下界:grid≤槽数走 T0+maxc/f 支 {len(fh_sml)} 个;grid>槽数且下界起作用 {len(fh_big)} 个'

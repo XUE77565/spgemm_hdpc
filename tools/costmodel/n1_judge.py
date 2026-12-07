@@ -23,8 +23,7 @@ BH = {4: 14, 5: 6, 7: 3, 8: 2, 9: 1}    # 回退表(标准形态,ncu [occ])
 BM = {4: 16, 5: 8, 7: 4, 8: 2, 9: 2}
 BW2BINS = {128: (4,), 256: (5,), 512: (6, 7), 1024: (8, 9)}
 KNAME = {'hash_heavy_kernel': 'hash', 'hash_bm2_kernel': 'bm2'}
-RTLOG_DIR = '/tmp/n1/rt'
-SQLITE_DIR = '/tmp/n1/sqlite'
+RTLOG_DIR = '/tmp/n1/rt'   # [bm2-stat] 交叉核对用(库外件,只报不卡)
 LINE_A, LINE_B, LINE_C = 0.10, 0.05, 0.10
 
 
@@ -101,18 +100,11 @@ def main():
             pass
     print(f'\n== 1. 归 bin:HH 簇 {len(C)},唯一归上 {len(A)};[bm2-stat] 对行数(库外 log):符 {bm2ok} / 不符 {bm2bad}')
 
-    # ---------- 2. SMEM:B 逐发射算 ----------
+    # ---------- 2. SMEM:B 逐发射算(答八:改读 launches csv 三列,不碰库外 sqlite) ----------
     smem = {}
-    for f in sorted(glob.glob(f'{SQLITE_DIR}/*.sqlite')):
-        if '.rt_' in f:
-            continue
-        m, a, c = os.path.basename(f)[:-7].rsplit('.', 2)
-        db = sqlite3.connect(f)
-        for st_, sex, sst, sdy in db.execute(
-                'SELECT start, sharedMemoryExecuted, staticSharedMemory, dynamicSharedMemory '
-                'FROM CUPTI_ACTIVITY_KIND_KERNEL'):
-            smem[(m, a, int(c), int(st_))] = tuple(-1 if v is None else int(v) for v in (sex, sst, sdy))
-        db.close()
+    for r in L:
+        smem[(r['mat'], r['arm'], int(r['cyc']), int(r['start_ns']))] = (
+            int(r.get('smem_exec', -1)), int(r.get('smem_static', -1)), int(r.get('smem_dynamic', -1)))
     for cl in A:
         vals = [smem.get((cl['mat'], cl['arm'], cl['cyc'], int(r['start_ns']))) for r in cl['rows']]
         sd = [v[1] + v[2] for v in vals if v and v[1] >= 0 and v[2] >= 0]

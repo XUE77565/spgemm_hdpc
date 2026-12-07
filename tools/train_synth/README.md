@@ -21,8 +21,11 @@
 - 入口是 `gen_mixed()`(tools/train_synth/gen_synthv3.py:201,无 CLI 入口)。现库四阵的复现命令:
 
   ```bash
-  cd <repo> && python3 -I -c "import sys; sys.path.insert(0, 'tools/train_synth'); import gen_synthv3 as g; g.gen_mixed()"
+  git stash 2>/dev/null; git checkout 57d25e6 -- tools/train_synth/gen_synthv3.py   # 现库四阵出自该版生成器(答八§一)
+  python3 -c "import sys; sys.path.insert(0, 'tools/train_synth'); import gen_synthv3 as g; g.gen_mixed()"
+  git checkout HEAD -- tools/train_synth/gen_synthv3.py
   ```
+  (HEAD 的 `gen_mixed()` 生成 8192 行/格——答五修后;现库四阵是 8191,别用 HEAD 复现。)
 
   SEED=20261205、`build_multi(seed=SEED+999)`;输出 `data/synth_v3/synv3_{MX1_b4b8,MX2_b7b9,MX3_b5b8,MX4_split}.mtx`。
 - 规格(源码 210–220 行):MX1=[bin4,bin8]、MX2=[bin7,bin9]、MX3=[bin5(sr=.98), bin8(dup=64)]、
