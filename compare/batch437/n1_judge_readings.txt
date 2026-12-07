@@ -1,36 +1,35 @@
-== 常数(写死):NSM=114 f=1.77 GHz T_launch=1.8 µs κ=0.5;线:(a)0.1 (b)0.05 (c)0.1
-== 0. 预检(grid≤8 的 16 个 HH 簇重拟):f̂ = 1.770 GHz,T̂0 = 1.8 µs,残差 RMS 0.5 µs(与写死值差 0.0% / 2.7%;只报不回填)
+== 常数(写死,定稿):NSM=114 f=1.77 GHz T_launch=1.8 µs κ=0.5 R=1024 B;线:(a)0.1 (b)0.05 (c)0.1
+== 0. 预检(grid≤8 的 16 簇重拟):f̂=1.770 GHz T̂0=1.8 µs(只报)
 
-== 1. 发射归 bin(核名+块宽+grid==预测表行数):HH 簇 107,唯一归上且有 12 热轮的 107
-   [bm2-stat] 对行数(库外 log):符 236 / 不符 0 / 无 log 0
+== 1. 归 bin:HH 簇 107,唯一归上 107;[bm2-stat] 对行数(库外 log):符 236 / 不符 0
 
-== 2. SMEM 逐发射(sqlite join 107/107 簇;executed 与 static+dynamic 两列并排,帽按 static+dynamic 算)
-   观察:哈希侧 executed 恒读 233472 B(=228 KB 整 SM,疑为 carveout 上限而非逐块分配),两遍式侧 executed 读 32–135 KB;static+dynamic 才像逐块需求。列口径问外部模型。
-   bm2  bin4(B表16):executed 65536/102400/135168 B; static+dyn 1024/2048/3072/4096/5120/7168 B → 帽 32/45/57/76/114/228
-   bm2  bin5(B表8):executed 32768/65536/102400/135168 B; static+dyn 1024/2048/3072/4096/5120/8192 B → 帽 28/45/57/76/114/228
-   bm2  bin7(B表4):executed 32768/65536 B; static+dyn 2048/3072/4096/5120 B → 帽 45/57/76/114
-   bm2  bin8(B表2):executed 16384/65536 B; static+dyn 4096/5120/24576 B → 帽 9/45/57
-   bm2  bin9(B表2):executed 16384 B; static+dyn 5120 B → 帽 45
-   hash bin4(B表14):executed 200704/233472 B; static+dyn 11024/14608 B → 帽 15/21
-   hash bin5(B表6):executed 233472 B; static+dyn 29456/33040 B → 帽 7
-   hash bin7(B表3):executed 200704/233472 B; static+dyn 49408/57600 B → 帽 4
-   hash bin8(B表2):executed 233472 B; static+dyn 115200 B → 帽 2
-   hash bin9(B表1):executed 233472 B; static+dyn 228832 B → 帽 1
+== 2. SMEM:join 107/107;B= min(2048÷块宽, ⌊233472÷(s+d+1024)⌋);与表不同的 9 个(单列):
+   hcircuit.def hash bin5 grid 32: s+d=29456.0 B → B=7.0(表 6)
+   hcircuit.def hash bin7 grid 1400: s+d=49408.0 B → B=4(表 3)
+   hcircuit.def hash bin4 grid 5172: s+d=11024.0 B → B=16(表 14)
+   hcircuit.nogate hash bin5 grid 32: s+d=29456.0 B → B=7.0(表 6)
+   hcircuit.nogate hash bin7 grid 1400: s+d=49408.0 B → B=4(表 3)
+   hcircuit.nogate hash bin4 grid 5172: s+d=11024.0 B → B=16(表 14)
+   hcircuit.off hash bin5 grid 32: s+d=29456.0 B → B=7.0(表 6)
+   hcircuit.off hash bin7 grid 1400: s+d=49408.0 B → B=4(表 3)
+   hcircuit.off hash bin4 grid 5172: s+d=11024.0 B → B=16(表 14)
+   executed 旁核(B×(s+d+R) ≤ executed)违例 0 个
 
-== 3. 判据 (a):grid ≥ 2 倍槽数,|ln(T̂÷时长)| 中位 ≤ 0.1(事后式 vs 原式并排;归一)
-   hash grid≥2×槽数:n=24 事后式 |ln|中位 0.024 ≤ 线,过 / 自检1过 12 个 0.013;原式 0.184
-   hash 过渡区 1–2×(单列,不计线):n=5 事后式 |ln|中位 0.036 / 自检1过 0 个 nan;原式 0.356
-   bm2  grid≥2×槽数:n=30 事后式 |ln|中位 0.022 ≤ 线,过 / 自检1过 17 个 0.018;原式 0.181
-   bm2  过渡区 1–2×(单列,不计线):n=9 事后式 |ln|中位 0.083 / 自检1过 0 个 nan;原式 0.214
-   全部 107 簇:ln 中位 +0.008,|ln| 中位 0.021,|ln|>0.1 的 5 个;|ln| 最大的 5 个:synv2_N2/nogate/bm2/b5 +0.141; hcircuit/def/hash/b7 -0.125; synv2_N5/nogate/bm2/b7 +0.123; synv2_N2/def/bm2/b5 +0.119; bcsstk38/def/hash/b4 -0.101
+== 3. (a) grid≥2×槽数 |ln(T̂÷时长)| 中位 ≤0.1——本批 107 发射为**复现**(式子看着这批写;过线与否由 MX/规模格等新发射判)
+   hash grid≥2×:n=24 事后式 0.032(自检1过 12 个 0.013);原式(取大) 0.184
+   hash 过渡区1–2×(单列):n=5 事后式 0.036(自检1过 0 个 nan);原式(取大) 0.356
+   bm2  grid≥2×:n=30 事后式 0.022(自检1过 17 个 0.018);原式(取大) 0.181
+   bm2  过渡区1–2×(单列):n=9 事后式 0.083(自检1过 0 个 nan);原式(取大) 0.214
+   全部 107:ln 中位 +0.006,|ln| 中位 0.021,|ln|>0.1 的 7 个:hcircuit/def/hash/b7/-0.253;hcircuit/nogate/hash/b7/-0.192;hcircuit/off/hash/b7/-0.171;synv2_N2/nogate/bm2/b5/+0.141;synv2_N5/nogate/bm2/b7/+0.123;synv2_N2/def/bm2/b5/+0.119;bcsstk38/def/hash/b4/-0.101
 
-== 4. 判据 (b):两遍式(nogate)÷哈希(off),同阵同 bin、grid 相同;|ln(预测比÷实测比)| ≤ 0.05
-   全部同 grid 对:n=30 事后式(含T0)归一 ln 中位 +0.024、|ln| 中位 0.024、最大 0.105;无T0 max 形 |ln| 中位 0.033
-   grid≥2×槽数(去 bin8):n=15 事后式(含T0)归一 ln 中位 +0.041、|ln| 中位 0.041、最大 0.105;无T0 max 形 |ln| 中位 0.032
-   grid≥2× 且两侧吞吐项定:n=13 事后式(含T0)归一 ln 中位 +0.041、|ln| 中位 0.041、最大 0.105;无T0 max 形 |ln| 中位 0.031  ≤ 线,过
-   两侧自检1都过:n=9 事后式(含T0)归一 ln 中位 -0.001、|ln| 中位 0.009、最大 0.048;无T0 max 形 |ln| 中位 0.016
+== 4. (b) 两遍式(nogate)÷哈希(off) 同阵同 bin 同 grid;正式比=事后式 T̂ 之比,线 0.05
+   判定对象(深度≥2、去bin8、吞吐定)13 对:事后式 ln 中位 +0.041、|ln| 中位 0.041、最大 0.105
+   **正式子集(判定对象内两侧自检1都过)6 对:|ln| 中位 0.017**(答六:6 对 0.017)
+   全部同 grid 对 30:事后式 |ln| 中位 0.024;原式(取大形,并排对照不作判定)0.024
+   bin4:7 对 ln 中位 +0.053
+   bin5:4 对 ln 中位 +0.016
+   bin7:2 对 ln 中位 +0.020
 
-== 5. 判据 (c):grid > 8 的小发射,|ln((T_launch+max c/f) ÷ 时长)| 中位(线 0.1)
-   n=23,|ln| 中位 0.013 ≤ 线,过
+== 5. (c) grid>8 小发射 23 个:|ln| 中位 0.013(复现;线 0.1)
 
-对账表 107 簇 → ./compare/batch437/n1_judge_clusters.csv
+对账表 107 簇 → ./compare/batch437/n1_judge_clusters.csv(含 B_l/B_src/sd/ex 逐发射 SMEM)

@@ -28,5 +28,9 @@
 - 规格(源码 210–220 行):MX1=[bin4,bin8]、MX2=[bin7,bin9]、MX3=[bin5(sr=.98), bin8(dup=64)]、
   MX4=bin8 两批不同 L 重行(HT×0.9 / HT×4.7),各格 naggr=8192。
 - 采集驱动:tools/costmodel/mxnsys_collect.sh(.rt 两重复 WN=1 + nsys 三臂两循环 WN=6 + sqlite 导出)。
-- **已知偏差(答五 §五回执,改动待用户批,未动)**:build_multi 现版聚合行 indptr 从 `hp[-1]+0` 起,
-  每格首条聚合行为空行(有效 8191);下次重生成改 `hp[-1] + np.arange(Lp, naggr*Lp+1, Lp)` 即 8192 行。
+- **现库四阵的出处(答六 §四更正)**:它们出自 **57d25e6 时代**的生成器(聚合行 indptr 从 `hp[-1]+0` 起,
+  每格首条聚合行为空行,有效 8191 行;采集的 12+12 件 .rt 与 24 件 nsys 都对这批件)。sha256 前 16 位:
+  MX1 `1bac633b5afdbc91`、MX2 `bc699acd79c1039f`、MX3 `a7bd62babf4a8d62`、MX4 `c5f0fbcc36857a2f`。
+- HEAD 的 `gen_mixed()` 已按答五回执修 indptr(`hp[-1] + np.arange(Lp, naggr*Lp+1, Lp)`,8192 行);
+  **MX 不重生成**(答六同意)。批的范围说明:该修随用户 12-06 批的 v3 重生成批入库(cb64fab),
+  12-07 用户追认"按答六做"。下次重生成生效。

@@ -50,7 +50,7 @@ def main():
     mats = ['MX1_b4b8', 'MX2_b7b9', 'MX3_b5b8', 'MX4_split']
     pred = {}
     for r in csv.DictReader(open(f'{root}/compare/batch437/mx_predict.csv')):
-        for k in ('bin', 'n', 'n_zero', 'grid', 'Sc', 'MXc'):
+        for k in ('bin', 'n', 'n_zero', 'grid', 'Sc', 'MXc', 'B_own'):
             r[k] = int(r[k])
         for k in ('That_post_norm_us', 'That_post_raw_us'):
             r[k] = float(r[k]) if r[k] != '' else None
@@ -136,16 +136,22 @@ def main():
             print(f"   {cl['mat']:<13} {cl['arm']:<7} {cl['bin']:>3} {cl['kern']:<4} {cl['grid']:>6} {cl['dur']:>7.1f}  {cl['spread']*100:5.1f}%   legacy")
             continue
         ln_n, ln_r = math.log(tn / cl['dur']), math.log(tr / cl['dur'])
+        cl['depth'] = cl['grid'] / (114 * cl['pr']['B_own'])
         v_norm[cl['kern']].append(ln_n)
         v_norm[(cl['kern'], 'raw')].append(ln_r)
-        print(f"   {cl['mat']:<13} {cl['arm']:<7} {cl['bin']:>3} {cl['kern']:<4} {cl['grid']:>6} {cl['dur']:>7.1f}  {cl['spread']*100:5.1f}% {tn:>7.1f} {tr:>7.1f} {ln_n:>+7.3f} {ln_r:>+7.3f}"
-              + ('  <超线>' if abs(ln_n) > LINE else ''))
+        if cl['depth'] >= 2:
+            v_norm[(cl['kern'], 'deep')].append(ln_n)
+        print(f"   {cl['mat']:<13} {cl['arm']:<7} {cl['bin']:>3} {cl['kern']:<4} {cl['grid']:>6} {cl['dur']:>7.1f}  {cl['spread']*100:5.1f}%{'!' if not cl['ok1'] else ' '} {tn:>7.1f} {tr:>7.1f} {ln_n:>+7.3f} {ln_r:>+7.3f}"
+              + ('  <超线>' if abs(ln_n) > LINE else '')
+              + ('' if cl['ok1'] else '  <自检1超线>' if cl['dur'] >= 50 else '  <自检1不适用(<50µs)>'))
     for kern in ('hash', 'bm2'):
         v = v_norm[kern]
         vr = v_norm[(kern, 'raw')]
+        vd = v_norm[(kern, 'deep')]
         if v:
-            print(f'   {kern}:n={len(v)} 归一 ln 中位 {st.median(v):+.3f}、|ln| 中位 {st.median(map(abs, v)):.3f}、'
-                  f'超线 {sum(abs(x) > LINE for x in v)};原始 |ln| 中位 {st.median(map(abs, vr)):.3f}')
+            print(f'   {kern}:全部 n={len(v)} 归一 |ln| 中位 {st.median(map(abs, v)):.3f};'
+                  f'深度≥2 n={len(vd)} |ln| 中位 {st.median(map(abs, vd)):.3f}(答六复算口径)、'
+                  f'超线 {sum(abs(x) > LINE for x in v)};原始(全档) |ln| 中位 {st.median(map(abs, vr)):.3f}')
 
     # ---------- 4. 每 bin 实测比对预测 ----------
     print('\n== 4. 每 bin 实测比 ÷ 预测比(答五 §三.4 表的实测版;实测=该 bin 归上发射的 12 轮中位之和)')

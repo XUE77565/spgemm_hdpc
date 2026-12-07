@@ -16,11 +16,14 @@ def one(f):
     db = sqlite3.connect(f)
     strs = dict(db.execute('SELECT id, value FROM StringIds'))
     rows = []
-    for st, en, sn, gx, bx, strm in db.execute(
-            'SELECT start,end,shortName,gridX,blockX,streamId '
+    for st, en, sn, gx, bx, strm, sex, sst, sdy in db.execute(
+            'SELECT start,end,shortName,gridX,blockX,streamId,'
+            'sharedMemoryExecuted,staticSharedMemory,dynamicSharedMemory '
             'FROM CUPTI_ACTIVITY_KIND_KERNEL ORDER BY start'):
         rows.append((mat, arm, int(cyc), len(rows), strs.get(sn, str(sn)),
-                     gx, bx, int(en) - int(st), int(st), strm))
+                     gx, bx, int(en) - int(st), int(st), strm,
+                     -1 if sex is None else int(sex), -1 if sst is None else int(sst),
+                     -1 if sdy is None else int(sdy)))
     db.close()
     return rows
 
@@ -31,7 +34,7 @@ def main():
         all_rows += one(f)
     with open(OUT, 'w', newline='') as fh:
         w = csv.writer(fh)
-        w.writerow(['mat', 'arm', 'cyc', 'kidx', 'name', 'grid', 'block', 'dur_ns', 'start_ns', 'stream'])
+        w.writerow(['mat', 'arm', 'cyc', 'kidx', 'name', 'grid', 'block', 'dur_ns', 'start_ns', 'stream', 'smem_exec', 'smem_static', 'smem_dynamic'])
         w.writerows(all_rows)
     print(f'{len(all_rows)} 条发射记录 → {OUT}')
 
