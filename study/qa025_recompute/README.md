@@ -545,3 +545,26 @@ python3 -I score_split.py ../..   # 不到 1 秒
 - 答十二问一里的"上界"是这些数的算术（0.317 × (1 − 0.910) 等），假设写在答复里；脚本只出输入。
 - nsys20 是测试账的读数，只用来估量级。分族是按核名做的：拷贝 = `hash_compact_copy_warp` + `hash_compact_copy_flat`，估计器 = `mh_*` + `count_flop*`。
 - "同组成"只比 `.rt` 的 bit63（哈希核 / 两遍式核），不比值区模式等其他形态参数。
+
+## 第十三批（main@5dc32de，对应 qa-025 的"答 @外部模型（十三）"）
+
+1 个脚本，只用 Python 标准库，第一个参数是仓库根。只读 `reference/r1`（54 阵 × off / m2 × 2 件 `.rt.gz`、`r1_mats.txt`、`dense13.txt`）、`reference/n1/rt`、`reference/r0c` 的 154 个 log 与 `mats.txt`、`reference/s2/nsys` 的 252 个 log 首行、`reference/confirm23.csv`、`reference/confirm24_replication.csv`、`compare/l0_337/b_337.csv`，以及 `compare/batch437/` 下的 `n3_eval.csv`、`n1_predict_launch.csv`、`n1_judge_clusters.csv`、`n1_launches.csv`、`mx_launches.csv`、`s2_launches.csv`、`train_356.txt`、`heldout_72.txt`。
+
+```bash
+cd study/qa025_recompute
+python3 -I q345_inputs.py ../..    # 约 15 秒
+```
+
+### q345_inputs.py
+
+- **[1] 序报⑪**：`n3_eval.csv` 各列之和 6070.3 / 4220.1 / 5148.2，三选一 4205.8，÷ 全两遍式 0.9966；`E_fixM` 54 行与按行号重算的相同。N1 的 33 格：与 nogate 同组成的臂，bit63 逐行判法和"发射腿相同"（`n1_predict_launch.csv` 的 (核, 行数) 相同）都是 def 24 格、off 3 格，两种判法没有一处不同。三选一 ÷ 全两遍式：2% 启发式 0.9985（T̂）/ 0.9992（实测），两种精确判法都是 1.0000 / 1.0000。
+- **[2] 设备侧发射时长的轮间极差**（单个进程 6 个热轮内的 (最大 − 最小) ÷ 中位，HH 发射，中位）：S2 是 3.4% / 1.2% / 1.1%（< 50 µs / 50–150 µs / ≥ 150 µs），N1 是 4.0% / 4.3% / 1.7%，MX 是 4.7% / 2.6% / 0.7%。S2 的 nsys log 首行 load 17.3–19.3；N1 的 31.5 和 MX 的 55–69 出自 dialog。≥ 50 µs 的发射两进程中位的 |ln|：N1 中位 0.0078、最大 0.0658（68 个），MX 中位 0.0022、最大 0.0187（26 个）。
+- **[3] r0c 的计时轮**（11 阵 × 7 臂 × 2 进程 × 3 热轮）：同臂两进程 accumulate 中位的 |ln| 共 77 个，中位 0.0106，90% 分位 0.0426，最大 0.0897，≤ 0.03 的 63 个。预演（预测 accumulate = 基臂实测 − 基臂 ΣHH + 该臂 ΣHH，对 r0c 的 accumulate 之比）：用 T̂ 时 nogate ÷ off、def ÷ off、def ÷ nogate 的 |ln 误差| 中位 0.034 / 0.029 / 0.012，最大 0.055，33 个都 ≤ 0.10，斜率 1.03 / 1.07 / 1.11，秩相关 0.99 / 0.98 / 0.94。accumulate 的 def ÷ nogate：有被劈开的格的 5 阵 1.078–1.342，其余 6 阵 0.986–1.031。r0c 的 accumulate 减 N1 单流下 accumulate 段各核时长之和：中位 +58 µs，范围 −7（hcircuit off）到 +99 µs。
+- **[4] 真实训练池各 bin**（r1 的 54 个非 dense 阵）：行数 110767 / 32901 / 8787 / 89 / 153（bin4 / 5 / 7 / 8 / 9）；过 FX 帽的行 3208 / 4 / 105 / 7 / 124；行数 ≥ 2 倍哈希槽数又有过帽行的阵 8 / 1 / 1 / 0 / 0。
+- **[5] 337 清单内**：逐阵 ln(我方 ÷ Ocean) 的均值，train_356 部分（280 阵）+0.0296 / +0.0197，heldout_72 部分（56 阵）+0.1619 / +0.1570（confirm23 / confirm24）；差 0.1323 / 0.1373，标准误 0.0450 / 0.0454。
+
+### 限定
+
+- [2] 的三批采集阵不同、load 不同，只能说极差不随 load 排序；库里没有安静窗下的同类数据。
+- [3] 的预演用的 11 阵就是定式子用的那批，只算复现，不是 N2 的读数。r0c 的 log 不记 load、流数、二进制。
+- [5] 的"标准误"是两组各自方差 ÷ 阵数之和的平方根；72 阵当初怎么抽的不在库里。
