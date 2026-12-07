@@ -15,7 +15,7 @@
 | 3 | FX 帽 | K:4845(出处 K:4829–4841 注:真实训练池交点 5.71×0.65,11-30 翻转) | 发射 | 可定价 | 训练账 | HH_BM2_FX | 两侧有 | 行路由(两遍式收行) | 归一改述见去偏表(答八§四);MX1 bin4 实测同向 |
 | 4 | ESC 档 | K:6004–6010 | 行 | 可定价 | 未查(批次) | ESC_K / ESC64 / ESC128 | hash 侧 | 行路由+extract | flop≤8/16/32/64/rank128 |
 | 5 | LHT23 | K:5487 | 行 | **护栏** | study/57 tick2 | HASH_LHT23 | — | bin2-3 extract(常量折叠) | 防病理错值,非硬资源约束(答六 §四.4) |
-| 6 | extract2/CS2 | K:2002 | 行 | 可定价 | spec81(注释) | HASH_EXTRACT | hash 侧 | extract/compact | |
+| 6 | extract2/CS2 | 读入处 K:5217(定义 K:2002) | 行 | 可定价 | spec81(注释) | HASH_EXTRACT | hash 侧 | extract/compact | |
 | 7a | 块宽梯 | K:5232 | 发射 | 可定价 | 未查 | HASH_BLK_LADDER | — | 核形态/发射组成 | bi≥8→1024,默认值 |
 | 7b | 每 SM 块数 B 表 | 哈希 14/6/3/2/1、两遍式 16/8/4/2/2 | 发射 | **读数** | ncu [occ]+SMEM 复算(R=1024) | — | — | 答六定稿:B 逐发射由 SMEM 算,表回退;legacy 腿单列 |
 | 8 | m1/m2 值区 | K:4842(HH_BM2 默认 2;字段说明 K:4808) | 行 | 可定价 | 训练账 | — | 两侧有 | 行路由(m1/m2 臂) | |
@@ -26,14 +26,14 @@
 | 13 | dense 门 | structural_params.cuh:88(14966=190·1024÷13)、:91(0.15);判式 K:6396–6399,无 env | 行 | 可定价 | 训练账 | — | dense 侧 | 行路由(dense/非 dense) | N9-0 开关设计在排 |
 | 14 | AIROUTER 物理先验 | K:6357–6369 `132.0×1.7e9`,默认关 | 发射 | **待修常数** | 428 那一批 | — | — | SM 数设备属性=114(非 132);时钟 1.77 与 nsys 相符;改码待批 |
 | 15 | diter 预门 | spgemm_adaptive.cu:104–105(K:5726 avg_product≤64 门=另一道) | 行 | **冻结的定价对象** | 428 那一批(batch437 实测) | DITER_MIN_FLOP | diter 侧无 | 行路由(hash/dense-iter) | 答六销案;分歧行 r1 5.0%/r1v2 64%;带状族 0 命中;排 R5 后 |
-| 16 | RTABLE | K:6297 | 相位 | 可定价 | K:6295 注:470 阵标定(356 真实+153 合成) | RTABLE(0=回手拍) | — | h69/h45/h55 门值 | 答四点名补 |
+| 16 | RTABLE | K:6297 | 相位 | 可定价 | K:6295 注:509 阵标定(356 真实+153 合成;答十一改:356+153=509 非 470) | RTABLE(0=回手拍) | — | h69/h45/h55 门值 | 答四点名补 |
 | 17 | DISPATCH_MODEL | spgemm_adaptive.cu:2(structural_params.cuh:245 行注为准) | 相位 | 可定价 | 现值出自 c1859d6(10-16);拟合用 91 阵全在 428 清单(答十§〇.5);"disp_synth+disp_train"是旧权重注释 | — | — | 整阵 dispatch | 答四点名补 |
-| 18 | legacy 普查 | 5% / 64M | K:4890(HH_CENSUS 附近) | 行 | 可定价 | 未查 | HH_CENSUS(核对用) | — | 行路由(legacy/标准形态) | 答四点名补 |
+| 18 | legacy 普查 | K:4756–4757(普查判据) | 行 | 可定价 | 未查 | HH_CENSUS(核对用) | — | 行路由(legacy/标准形态) | 答四点名补 |
 | 19 | bin9 压制 dense | K:6399 | 行 | 可定价 | 训练账 | RTABLE 间接 | — | 行路由 | g_rtable?rt_h69:h69(R0-f 注) |
 | 20 | DENSE_WIN_MAX_N | K:6395–6400 | 行 | 可定价 | structural_params(注释) | —(头文件常数) | — | dense 窗扫描/dense 门 | 答四点名补 |
 | 21 | 表长梯 α=150 / expand 1.8 | K:6019 / K:5765 | 行 | 可定价 | 未查 | HASH_TGT_ALPHA / HASH_EXPAND | — | 行路由(est 目标/expand) | 答四点名补 |
 | 22 | 小阵守卫 | K:6025–6030(DITER_SMALL_NNZ 默认 4M,structural_params.cuh:363–370,T10 的 52 阵) | 整阵 | 可定价 | structural_params(T10 52 阵) | DITER_SMALL_NNZ | — | 行路由(hash/dense-iter 的门值;答十:不是整阵 dispatch) | 答四点名补 |
-| 23 | CX | K:4848(HH_BM2_CX 默认 0;经 geti K:4828 读入故 getenv 搜不到——FX/FX2 同) | 行 | 可定价 | 未查 | 未查 | — | 未查 | 答四点名补 |
+| 23 | CX | K:4848(HH_BM2_CX 默认 0;经 geti K:4828 读入故 getenv 搜不到——FX/FX2 同) | 行 | 可定价 | 未查(答十:env=HH_BM2_CX) | 未查 | — | 未查 | 答四点名补 |
 
 ## 做法(答四原案;答六 §四.3 改)
 

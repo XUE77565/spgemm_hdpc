@@ -145,11 +145,10 @@ def main():
     if ds_:
         print(f'   两件之差(不含塌陷,正式;同格同臂 .s0/.s1 两 ln 之差)|Δ| 中位 {st.median(ds_):.4f}(n={len(ds_)})'
               f'——答九拆解:T̂ 之比 0.002,时长之比 0.013/最大 0.100,差主要在时长(两种子本就不同阵)')
-    fh_big = [cl for cl in A if cl['floor_hit'] and cl['grid'] > NSM * cl['pr']['B_own']]
-    fh_sml = [cl for cl in A if cl['floor_hit'] and cl['grid'] <= NSM * cl['pr']['B_own']]
-    print(f'   下界:grid≤槽数走 T0+maxc/f 支 {len(fh_sml)} 个;grid>槽数且下界起作用 {len(fh_big)} 个'
-          f'(后者=答八"仍未验"的那一支,S2 上 0)')
-    fh = [cl for cl in A if cl['floor_hit']]
+    fh_in = [cl for cl in Ain if cl['floor_hit']]
+    print(f'   下界:grid≤槽数支 不含塌陷 {len(fh_in)} 个(正式)/含 {sum(1 for cl in A if cl["floor_hit"])}(并排);'
+          f'grid>槽数且下界起作用 {sum(1 for cl in A if cl["floor_hit"] and cl["grid"] > NSM*cl["pr"]["B_own"])} 个(=答八"仍未验"支,S2 上 0)')
+    fh = fh_in
     print(f'   下界起作用的发射 {len(fh)} 个(单列):'
           + (';'.join(f"{c['mat']}/{c['arm']}/{c['kern']}/b{c['bin']} {math.log(c['pr']['That_post_norm_us']/c['dur']):+.3f}" for c in fh) if fh else ''))
     nok1 = [cl for cl in A if not cl['ok1'] and cl['dur'] >= 50]
@@ -186,7 +185,7 @@ def main():
         return sum(cs) / max(1, len(cs)), len(cs)
     for b in (5, 7, 8, 9):        # bin4 撤(S2_b4_512 是塌陷格,答八§一)
         old_p = f'{root}/reference/s2/old_S/synv3_S_b{b}s.off.1.rt.gz'
-        new_p = f'/tmp/s2col/rt/synv3_S2_b{b}_512.off.1.rt'
+        new_p = f'{root}/reference/s2/synv3_S2_b{b}_512.off.1.rt.gz'
         if os.path.exists(old_p) and os.path.exists(new_p):
             o_, on = tgt_cycles(old_p, 1024)
             n_, nn = tgt_cycles(new_p)
