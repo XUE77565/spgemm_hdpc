@@ -18,8 +18,8 @@ BMW = {4: 2048, 5: 2048, 7: 2048, 8: 4096, 9: 8192}
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else '.'
     d = f'{root}/data/synth_v3'
-    cells = {r['tag']: r for r in csv.DictReader(open(f'{d}/cells.csv')) if r['tag'].startswith('S2_')}
-    print(f'S2 格 {len(cells)}(cells.csv);深度 = 靶行数 ÷ (114×B):')
+    cells = {r['tag']: r for r in csv.DictReader(open(f'{d}/cells.csv')) if r['tag'].startswith(('S2_', 'T_b'))}
+    print(f'S2+T 格 {len(cells)}(cells.csv);深度 = 靶行数 ÷ (114×B):')
     print('tag            est_t   flop  dup  span/w  靶行   深度(哈希)  深度(两遍式)')
     for tag in sorted(cells):
         b = int(tag.split('_')[1][1:])
@@ -43,7 +43,7 @@ def main():
                     if not line.startswith('%'):
                         n, m, nnz = map(int, line.split()); break
             n_ok += 1
-    print(f'\n.mtx 件:在 {n_ok} / 缺 {n_miss}(40 期望)')
+    print(f'\n.mtx 件:在 {n_ok} / 缺 {n_miss}(S2 40 + T 44 期望)')
     # 结构抽查:每 bin 的 64 行档 seed0
     print('\n结构抽查(seed0,64 行档;重行列号应 ≥ 非空行数 = 1024+naggr):')
     for tag in sorted(cells):

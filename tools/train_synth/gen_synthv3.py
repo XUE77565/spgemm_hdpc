@@ -153,6 +153,19 @@ def cells():
                 for nr in (64, 512, 4096, 32768):
                     C.append((f"S2_b{b}_{nr}", al, L, w, dict(pool=P, naggr=nr, pure_b=True)))
                 break
+    # 过渡区格(答六 §四补,12-07 用户批):靶行数 = 114×哈希块数×{1.25,1.5,2,3},落 1–2 倍槽数;
+    # bin9 两遍式槽数是哈希两倍,再加 ×4、×6。同 S2 规格(pure_b),小件。
+    for b in (4, 5, 7, 8, 9):
+        lo, hi = EST_EDGES[b]; est_t = int(round((lo * hi) ** 0.5)); P = int(est_t / 1.8)
+        flop = int(est_t * 16); w = int(BMW[b] * 32 * 0.5)
+        mult = [1.25, 1.5, 2, 3] + ([4, 6] if b == 9 else [])
+        for al in ALEN:
+            L = flop // al
+            if 4 <= L <= P:
+                for m_ in mult:
+                    nr = int(round(114 * {4: 14, 5: 6, 7: 3, 8: 2, 9: 1}[b] * m_))
+                    C.append((f"T_b{b}_{nr}", al, L, w, dict(pool=P, naggr=nr, pure_b=True)))
+                break
     return C
 
 
