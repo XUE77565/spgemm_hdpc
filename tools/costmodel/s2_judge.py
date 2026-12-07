@@ -14,6 +14,8 @@ BW2BINS = {128: (4,), 256: (5,), 512: (6, 7), 1024: (8, 9)}
 KNAME = {'hash_heavy_kernel': 'hash', 'hash_bm2_kernel': 'bm2'}
 MASK = (1 << 63) - 1
 LINE = 0.10
+BROKEN = {'synv3_S2_b4_64', 'synv3_S2_b4_512', 'synv3_S2_b5_64', 'synv3_S2_b7_64'}
+# est 估计器塌陷格(靶行 est≈flop,总 flop∈[2^18,2^21] 窗口;详见序报⑤B)——读数排除,单列上报
 
 
 def that_post(grid, sc, mx, B):
@@ -54,26 +56,25 @@ def main():
         rows = sorted(db.execute('SELECT start,end,shortName,gridX,blockX FROM CUPTI_ACTIVITY_KIND_KERNEL'), key=lambda r: r[0])
         db.close()
         n = len(rows) // 7
-        for rd in (1, 2):                       # cyc1=seed0, cyc2=seed1 → 挂到对应 mat 名
-            seed = 's0' if rd == 1 else 's1'
-            for r in rows[rd * n:(rd + 1) * n]:
-                nm = strs.get(r[2], str(r[2]))
-                if nm not in KNAME:
-                    continue
-                C[(f'{m.replace("synv3_", "")}.{seed}', a, nm, int(r[3]), int(r[4]))].append((int(r[1]) - int(r[0])) / 1e3)
+        seed = 's0' if c == '1' else 's1'       # 文件名 cyc=种子(cyc1=seed0,cyc2=seed1);弃首轮后全取
+        for r in rows[n:]:
+            nm = strs.get(r[2], str(r[2]))
+            if nm not in KNAME:
+                continue
+            C[(f'{m}.{seed}', a, nm, int(r[3]), int(r[4]))].append((int(r[1]) - int(r[0])) / 1e3)
     A = []
     for (m, a, name, grid, blk), ds in sorted(C.items()):
         kern = KNAME[name]
         cand = [b for b in BW2BINS.get(blk, ())
                 if (m, a, b, kern) in pred and pred[(m, a, b, kern)]['grid'] == grid]
-        if len(cand) != 1 or len(ds) != 12:
+        if len(cand) != 1 or len(ds) != 6 or m.rsplit('.', 1)[0] in BROKEN:
             continue
         pr = pred[(m, a, cand[0], kern)]
-        ds2 = sorted(ds)
-        med_ns = st.median(ds2)
-        A.append(dict(mat=m, arm=a, kern=kern, bin=cand[0], grid=grid, dur=med_ns / 1e3,
-                      spread=(ds2[-1] - ds2[0]) / med_ns,
-                      ok1=(ds2[-1] - ds2[0]) / med_ns <= 0.05 and med_ns / 1e3 >= 50, pr=pr,
+        ds2 = sorted(ds)                     # 已是 µs(簇循环里除过 1e3)
+        med_u = st.median(ds2)
+        A.append(dict(mat=m, arm=a, kern=kern, bin=cand[0], grid=grid, dur=med_u,
+                      spread=(ds2[-1] - ds2[0]) / med_u,
+                      ok1=(ds2[-1] - ds2[0]) / med_u <= 0.05 and med_u >= 50, pr=pr,
                       floor_hit=(pr['Sc'] / (NSM * pr['B_own']) + KAP * pr['MXc'] < pr['MXc']) if pr['B_own'] else None))
     print(f'== 归 bin:簇 {len(C)},唯一归上 {len(A)}')
 
@@ -116,15 +117,19 @@ def main():
 
     # 旧 S 对 S2 靶行周期对照(同臂;靶行 = 聚合行,bin 内 Σ周期÷行数)
     print('\n== 旧 S(重行旧语义,/tmp/v3)对 S2(纯 B 行)靶行平均周期对照(同臂 off):')
-    def tgt_cycles(path, hrows=None):
+    def tgt_cycles(path, lo=None):
         rows = load_rt(path)
-        return sum(c for bk, k, c in rows if c > 0) / max(1, sum(1 for bk, k, c in rows if c > 0))
-    import gzip as gz
+        if lo is not None:                     # 旧 S:靶行 = 行号 [1024, 1024+512)(h=max(2·a_len,1024))
+            rows = rows[lo:lo + 512]
+        cs = [c for bk, k, c in rows if c > 0]
+        return sum(cs) / max(1, len(cs)), len(cs)
     for b in (4, 5, 7, 8, 9):
         old_p = f'/tmp/v3/synv3_S_b{b}s.off.1.rt'
         new_p = f'/tmp/s2col/rt/synv3_S2_b{b}_512.off.1.rt'
         if os.path.exists(old_p) and os.path.exists(new_p):
-            print(f'   bin{b}:旧S(512靶+1024重行) {tgt_cycles(old_p):.0f} cyc/行 对 S2_512(纯B) {tgt_cycles(new_p):.0f} cyc/行')
+            o_, on = tgt_cycles(old_p, 1024)
+            n_, nn = tgt_cycles(new_p)
+            print(f'   bin{b}:旧S 靶行{n_ and ""}{o_:.0f} cyc/行(n={on}) 对 S2_512(纯B) {n_:.0f} cyc/行(n={nn}),比 {o_/n_:.3f}')
 
 
 if __name__ == '__main__':
