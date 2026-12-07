@@ -568,3 +568,34 @@ python3 -I q345_inputs.py ../..    # 约 15 秒
 - [2] 的三批采集阵不同、load 不同，只能说极差不随 load 排序；库里没有安静窗下的同类数据。
 - [3] 的预演用的 11 阵就是定式子用的那批，只算复现，不是 N2 的读数。r0c 的 log 不记 load、流数、二进制。
 - [5] 的"标准误"是两组各自方差 ÷ 阵数之和的平方根；72 阵当初怎么抽的不在库里。
+
+## 第十四批（main@bcbea83，对应 qa-025 的"答 @外部模型（审码）"）
+
+清单在 `src_review_2026-12-08.md`。3 个脚本，只用 Python 标准库，只读 `src/` 的文本和库内的 log、`.rt.gz`、csv。`src/` 自 415cb61 起没有提交。
+
+```bash
+cd study/qa025_recompute
+python3 -I src_refcount.py --repo ../..   # 约 2 秒
+python3 -I bin_reach.py ../..             # 约 5 秒
+cd ../.. && python3 -I study/qa025_recompute/launch_streams.py   # 约 1 秒
+```
+
+### src_refcount.py
+
+- `structural_params.cuh` 里除定义外零引用的名字 10 个：`DIM2_DENSE_BINS`、`DSTRUCT_BYTES_PER_COL`、`HYB_VAL_POOL_MAX`、`MHSAMP_MIN_ROWS`、`MHSAMP_SAMPLES`、`MRG3_K_BUCKETS`、`OCC_GATE_COEFF`、`TARGET_LOAD_FACTOR`、`dense_cols_max`、`estimator_expand`。
+- `spgemm_kernel_hash.cu` 里没有发射点的核 5 个（K:196、474、946、1274、2656），只有定义的宏 5 个（K:259、277、279、1661、3017）。
+
+### bin_reach.py
+
+- `reference/` 下 747 个 log 的 2996 条 bins 行：出现过的 bin 号只有 0、2–9、12、13、19、21–23；没有 1、10、11、14–18、20、24、25。bin12 出现在 12 行，bin13 在 54 行。
+- 54 件 `.rt.gz`（`reference/n1/rt/*.off.1.rt.gz` 14 件加 `reference/r1/*.rt.gz` 按文件名排序的前 40 件）：满足 14 号桶条件的 916 行，最终 bkid 是 2 / 3 / 4（253 / 515 / 148）；满足 11 号桶条件的 11,431 行，最终 bkid 全是 19。
+
+### launch_streams.py
+
+- `compare/batch437/` 的四张发射表（n1、mx、mx1card、s2），84 / 24 / 12 / 252 个 (阵, 臂, 轮次) 组，每组的 stream 列只有一个取值。库里没有 4 流的发射表。给它 4 流的表，它数相邻且不同流的 accumulate 发射里重叠的对数。
+
+### 限定
+
+- 引用计数是去掉注释后的整词匹配，模板实参里的名字、宏展开出来的名字都按文本算。"没有发射点"指源码里没有 `名字<…><<<`。
+- `bin_reach.py` 的两个条件照 K:3345、3359、3376 的源码写，est 取 `.rt` 第 4 列（分桶时的快照）。没出现的 bin 里，20 号（largest）在源码上走得到，只是这批阵没有；10、11、14、16、17 在源码上就走不到。
+- 清单里其余的结论出自读源码，没有脚本。
