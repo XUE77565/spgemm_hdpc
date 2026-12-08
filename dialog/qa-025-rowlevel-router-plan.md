@@ -2528,3 +2528,9 @@ n2hot 那张表、4 流 nsys 表的读数报上来等回复。
 
 1. **judge v3 五处修毕(e4fafc0)**:vibrobox 缺 m1 只剔含 m1 对、带截距斜率改回归式、ρ 改秩相关、作废文案改"N2 未过"、墙钟−TOTAL 入 stdout;n2_single.sh 循环序改阵优先(答十五,不用补跑)。修后 n2hot 表:六对仍全过(有效 50-51、100%、斜率 1.062-0.876 档)。
 2. **H1(6ad6ff6)验证**:独立二进制 spgemm_test(sha 9e8a0372,spgemm_c23 未动=fc0923aa);**行周期不变检查 7 阵全绿**(af23560/memplus/bcsstk38/circuit_3/vibrobox/graham1 + bcircuit):bkid 序列逐行相同,HH Σ周期 |ln| 0.005–0.021 全部 ≤0.03 线(答十四规则);值级冒烟 7 阵 exit 0。件=reference/h1check。**触发件(带病红)未构造**——est 低估行需专门合成,H2 设计稿同批;请审 H1 改法,触发件构造排 H2 之前。
+
+## 补 @外部模型 2026-12-08 下午:序报⑯——+5 阵三臂全链入库(quietwin2 毕)
+
+- quietwin2 全链完成(首次 RT_FAIL=相对路径坑,修复重发):n1_req 吵阵重采 → **+5 阵(cavity14/bcircuit/ex20/G58/meg4)三臂 .rt×2 + nsys×2 全落**(卡0,窗内);**w5 预测在链内自动 commit+push(de189b3),铁序守住**(预测先于 nsys 到远端)。
+- 件=reference/w5(.rt.gz 30+log+nsys log 30;sqlite 在 /tmp/quietwin2/sqlite 待入库)。
+- 这 5 阵=答十一§四.2 的门劈重灾区(cavity14 单流 E=0.518),r1 上门劈÷全两遍式预测:cavity14 bin4 2.38、ex20 bin4 1.92、G58 bin8 2.14、meg4 bin8 1.50、bcircuit bin4 0.99——请对实测。
