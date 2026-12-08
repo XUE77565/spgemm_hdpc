@@ -723,3 +723,28 @@ python3 -I h1_recheck.py ../..   # 约 1 分钟
 
 - [6] 只把能随 expand 缩的行（est < flop）按 e / 1.8 缩，不计重新分桶，也不计翻 bin 重判；expand 1.0 时多数行下移一档，bin4 的行会掉出 HH。
 - `.rt` 的 est 列是分桶时的 `d_est` 快照（K:6102），即槽宽；nnz 列来自 `dC_rp`，是重试之后的真值。
+
+## 第十九批（main@eef1984，对应 qa-025 的"答 @外部模型（十八）"）
+
+1 个脚本，只用 Python 标准库，第一个参数是仓库根。`n8fx_recheck.py` 不 import、不运行任何项目程序（含 `n8_fx_judge.py`、`n2f4_judge.py`）；它读 `reference/n8fx/` 的 96 件 log、`compare/batch437/n8_fx_pair.csv`、`reference/n2f4/` 的 324 件 log、`reference/n2hot/` 的 `.rt.gz` 和 `compare/batch437/n2_judge.csv`。
+
+```bash
+cd study/qa025_recompute
+python3 -I n8fx_recheck.py ../..   # 约 1 秒
+```
+
+### n8fx_recheck.py
+
+- **[0] N8 的 log**：96 件，SHA 全是 fc0923aa13459cb2；可用 84 件（synv2_N2 / N3 / N5 的 12 件读不到 mtx），每件 7 轮 accumulate。load1 0.21–2.90，中位 1.60；开跑时有 ps 以外的进程 >50% CPU 的可用件 5 件。
+- **[1]–[2] 复现**：21 行（劈开 19、对照 2）与 `n8_fx_pair.csv` 差 0；符号 18/19，ln 中位 −0.127；memplus / cavity13 的比值 0.755 / 0.778。
+- **[3] 约定的规则**：同臂两进程 a ≤ 0.03 有效，劈开 19 阵有效 12 阵，12 阵全赢（ln −0.050 到 −0.281），都不小于 n2hot 表预测的一半、都超出两臂的 a；无效 7 阵。±2% 平局带 18 赢 1 负；csv 自己的 win 列 16 赢 3 平。单阵 > 1.02：cavity25 1.040、af23560 1.032、crystm02 1.029。两遍分开，18 阵两遍都是 nogate 快。相位和（TOTAL − h2d − d2h）劈开 19 阵 ln 中位 −0.040。
+- **[4] 逐进程**：cavity25 nogate 进程 1 是 0.2260 ms、进程 2 是 0.1605 ms，进程 1 开跑时有 verilator_bin、cc1plus。
+- **[5] 对 n2f4**：19 阵里 18 阵与 N8 同向；n2f4 的 324 件 load1 2.16–7.52（35 件 > 5），265 件开跑时有一个 spgemm_c23 >50% CPU。
+- **[6] 对照阵的组成**：af23560、crystm02 在 n2hot 里 def 与 nogate 的两遍式标记逐行相同。
+- **[7] n2f4 按组成重分**：def 与 nogate 的 `.rt` 有一行标记不同就算劈开，得 19 阵，与 B 用的 19 阵相同；劈开 ln 中位 +0.145、19/19 为正；同组成 35 阵 |ln| 中位 0.021。
+- **[8] 同组成阵当对照**：n2f4 的 35 阵里有效 13 阵，超出本阵 A/A 带的两个方向各 1 阵。
+
+### 限定
+
+- "幅度不小于预测的一半"用的是 n2hot 表的单流预测比，N8 是 4 流；vibrobox 在 `n2_judge.csv` 里没有 n2hot 那一行，这一项对它跳过。
+- 外来进程一栏是每发开跑前 `ps` 的一次快照（去掉 ps 自己），不是全程记录。n2f4 的驱动不在库，ext 一栏里的 spgemm_c23 是不是被测进程自己，库里定不了。
