@@ -2527,7 +2527,11 @@ static __global__ void __launch_bounds__(HASH_BLOCK_STRUCT * 4, 2) hash_spa_kern
             int c = sh_col[s];
             if (c >= 0) {
                 int pos = atomicAdd(&cnt, 1);
-                if (pos >= cap) { atomicExch(overflow_flag, 1); continue; }
+                if (pos >= cap) {   // H2(审码 2026-12-08 二.1):只立旗会被 K:7266 清掉 → 登记行走 retry
+                atomicExch(overflow_flag, 1);
+                if (!atomicExch(&row_ovf[i], 1)) { int p2 = atomicAdd(ovf_cnt, 1); ovf_rows[p2] = i; }
+                continue;
+            }
                 tmp_key[base + pos] = ((unsigned long long)i << 32) | (unsigned int)c;
                 tmp_val[base + pos] = val_rd[s];   // spec91 刀E:VG 行值在 gmem 块切片(val_rd 统一指针)
             }
@@ -3083,8 +3087,9 @@ static __global__ void retry_prep_kernel(
     int row = rows[t];
     long long f = flop[row];
     if (f > ncols) f = ncols;                              // distinct ≤ ncols(数学封顶)
-    if (2 * f > (long long)GLOBAL_HT_MAX_SLOTS) {         // 不可重试:overflow 已置。Fix(study/16 排雷):
+    if (2 * f > (long long)GLOBAL_HT_MAX_SLOTS) {         // 不可重试。Fix(study/16 排雷):
         rht[t] = 2LL * HASH_CAP;                          // 仍写合法表值——裸 alloc 无 memset,早退留垃圾
+        atomicExch(overflow_flag, 1);                     // H2(审码 2026-12-08 二.1):K:7266 已清旗,此处须重置
         return;                                           // 进 exclusive_scan → tab_off 垃圾 → hash_global 越界写
     }
     long long h = 2 * HASH_CAP;
