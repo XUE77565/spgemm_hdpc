@@ -4651,6 +4651,11 @@ __global__ __launch_bounds__((1 << LOG_NTHR), (2048 >> LOG_NTHR)) void hash_heav
             for (int s = tid; s < HT_P; s += blockDim.x) {
                 if (sh_col[s] != -1) {
                     const int pos = atomicAdd(&row_nnz[i], 1);
+                    if (pos >= capf) {   // H1(审码 2026-12-08 二.1):est 低估,槽宽外不写,交 retry 机具(与融合/位图分支同语义)
+                        atomicExch(overflow_flag, 1);
+                        if (!atomicExch(&row_ovf[i], 1)) { const int p2 = atomicAdd(ovf_cnt, 1); ovf_rows[p2] = i; }
+                        break;
+                    }
                     tmp_key[base + pos] = ((unsigned long long)i << 32) | (unsigned int)sh_col[s];
                     tmp_val[base + pos] = sh_val[s];
                 }
@@ -4685,11 +4690,19 @@ __global__ __launch_bounds__((1 << LOG_NTHR), (2048 >> LOG_NTHR)) void hash_heav
         }
     } else
     // 提取(legacy):无序 compact 写(hash_spa 大行同款;行内有序由下游 compact_sort_kernel 保证)
-    for (int s = tid; s < HT_P; s += blockDim.x) {
-        if (sh_col[s] != -1) {
-            const int pos = atomicAdd(&row_nnz[i], 1);
-            tmp_key[base + pos] = ((unsigned long long)i << 32) | (unsigned int)sh_col[s];
-            tmp_val[base + pos] = sh_val[s];
+    {
+        const int capL = (int)(d_off[i + 1] - d_off[i]);   // H1(审码 2026-12-08 二.1):槽宽检查,同上
+        for (int s = tid; s < HT_P; s += blockDim.x) {
+            if (sh_col[s] != -1) {
+                const int pos = atomicAdd(&row_nnz[i], 1);
+                if (pos >= capL) {
+                    atomicExch(overflow_flag, 1);
+                    if (!atomicExch(&row_ovf[i], 1)) { const int p2 = atomicAdd(ovf_cnt, 1); ovf_rows[p2] = i; }
+                    break;
+                }
+                tmp_key[base + pos] = ((unsigned long long)i << 32) | (unsigned int)sh_col[s];
+                tmp_val[base + pos] = sh_val[s];
+            }
         }
     }
     // 公平口径:完整 kernel 时间(含提取),对齐彼方 ROWCYCLES 窗
