@@ -7,10 +7,11 @@ W=/tmp/n2s1; mkdir -p $W/logs
 SHAS=$(sha256sum spgemm_c23 | cut -c1-16)
 SM1=$(CUDA_VISIBLE_DEVICES=1 /tmp/smq/smq2 2>/dev/null | grep -o 'SM=[0-9]*' | cut -d= -f2); [ -n "$SM1" ] || { echo SM_READ_FAIL >> $W/progress.log; exit 1; }
 MATS=$(cd /tmp/mainwt && cat reference/r1/r1_mats.txt | head -200 | while read m; do grep -qx "$m" reference/r1/dense13.txt || echo "$m"; done)
+# 循环序=答十五修正:for pass → for mat → for arm(同阵各臂连着跑;第二遍臂序倒)
 for pass in 1 2; do
-  if [ $pass = 1 ]; then ARMS="off def nogate m1"; else ARMS="m1 nogate def off"; fi   # 第2遍倒序(答十三§二2)
-  for arm in $ARMS; do
-    for m in $MATS; do
+  for m in $MATS; do
+    if [ $pass = 1 ]; then ARMS="off def nogate m1"; else ARMS="m1 nogate def off"; fi
+    for arm in $ARMS; do
       o=$W/logs/$m.$arm.p$pass.log
       [ -s $o ] && [ $(grep -c 'hash-prof' $o) -gt 60 ] && continue
       case $arm in off) E="HH_BM2=0";; def) E="";; nogate) E="HH_BM2=2 HH_BM2_FX=0 HH_BM2_FX2=0";; m1) E="HH_BM2=1 HH_BM2_FX=0 HH_BM2_FX2=0";; esac
