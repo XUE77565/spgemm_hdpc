@@ -1,0 +1,270 @@
+BIN=spgemm_c23 SHA=fc0923aa13459cb2 SM=114 ENV=HH_BM2=2 HH_BM2_FX=0 HH_BM2_FX2=0 NS=def(4) WN=6 PASS=2 T=2026-12-08T13:15:40+08:00 load1=3.31 ext= 100 spgemm_c23; N2F4=4流窗内正式
+[dbg     0.001 ms] main entry, initializing CUDA context...
+[dbg   315.163 ms] CUDA context ready
+[dbg   315.369 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/G63.mtx
+[dbg   325.851 ms] read done: 7000 x 7000, nnz=82918
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  5056.554 ms] [adapt] n=7000 maxrow=589 skew=49.7 → hash (pregate -1.52 fp=982199 mr=589 sk=49.7)
+[dbg  5056.567 ms] [hash] start (HASH_CAP=16384)
+[dbg  5057.004 ms] [hash-prof] h2d                0.054 ms
+[dbg  5057.008 ms] [hash] h2d
+[dbg  5078.011 ms] [hash] HASH_BI: B16 交织 82918 项(+1.3MB)
+[dbg  5078.235 ms] [hash-prof] count_flop         0.184 ms
+[dbg  5078.240 ms] [hash] avg_product=404.5 (total_flop=2831410)
+[dbg  5078.420 ms] [hash-prof] mh_construct       0.029 ms
+[dbg  5078.426 ms] [hash] est_expand=1.80(total_flop=2831410)
+[dbg  5078.533 ms] [hash-prof] mh_merge           0.097 ms
+[dbg  5078.699 ms] [hash-prof] est_scan           0.083 ms
+[dbg  5078.991 ms] [hash] diter bin=0 行 / 7000
+[dbg  5078.994 ms] [hash] k7 bin=0 行 / 7000
+[dbg  5078.996 ms] [hash] bins: 0:33 2:222 3:1763 4:2137 5:1777 6:886 7:148 8:33 9:1 
+[dbg  5079.006 ms] [hash-prof] binning            0.242 ms
+[dbg  5080.585 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.56) sz=0 → h69=1 h45=1 h55=1
+[dbg  5091.811 ms] [hash-prof] accumulate        11.051 ms
+[dbg  5091.828 ms] [hash] dbg: overflow=1 ovf_cnt=1
+[dbg  5091.831 ms] [hash] row-retry: 1 行 → flop 定表重跑
+[dbg  5091.837 ms] [rtprof] 2 memset_overflow
+[dbg  5091.967 ms] [rtprof] 3 prep_scan+rslot(全A_rows memset 7000)
+[dbg  5092.005 ms] [rtprof] 4 rslot_scan(全A_rows inclusive)+D2H#1
+[dbg  5092.033 ms] [rtprof] 5 D2H#2/3(rtab尾)+arena_alloc=32768 槽
+[dbg  5092.068 ms] [rtprof] 6 gather_flop+2×D2H(分流)
+[dbg  5092.116 ms] [hash] v40 SMEM 重试车: 1/1 行 ht=4096(SMEM=48KB);鲸鱼全局路 0 行
+[dbg  5092.119 ms] [rtprof] 7 车发射+全局路完成
+[dbg  5092.121 ms] [hash] docs/54 retry 免排序: 1 行(r_slots=1613)→csort
+[dbg  5092.123 ms] [rtprof] 8 retry排序段完成
+[dbg  5092.131 ms] [hash-prof] retry              0.292 ms
+[dbg  5092.226 ms] [hash-prof] cnnz_scan          0.077 ms
+[dbg  5092.230 ms] [hash] C_nnz=2331072 (est=2813811, 1.21x over-alloc)
+[dbg  5092.413 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5093.528 ms] [hash-prof] compact+sort       1.016 ms
+[dbg  5094.744 ms] [hash-prof] d2h                1.175 ms
+[dbg  5095.114 ms] [hash-prof] TOTAL(GPU)       14.299 ms
+[dbg  5095.131 ms] [adapt] n=7000 maxrow=589 skew=49.7 → hash (pregate -1.52 fp=982199 mr=589 sk=49.7)
+[dbg  5095.134 ms] [hash] start (HASH_CAP=16384)
+[dbg  5095.208 ms] [hash-prof] h2d                0.052 ms
+[dbg  5095.210 ms] [hash] h2d
+[dbg  5095.305 ms] [hash] HASH_BI: B16 交织 82918 项(+1.3MB)
+[dbg  5095.370 ms] [hash-prof] count_flop         0.041 ms
+[dbg  5095.373 ms] [hash] avg_product=404.5 (total_flop=2831410)
+[dbg  5095.453 ms] [hash-prof] mh_construct       0.014 ms
+[dbg  5095.457 ms] [hash] est_expand=1.80(total_flop=2831410)
+[dbg  5095.536 ms] [hash-prof] mh_merge           0.071 ms
+[dbg  5095.630 ms] [hash-prof] est_scan           0.028 ms
+[dbg  5095.743 ms] [hash] diter bin=0 行 / 7000
+[dbg  5095.745 ms] [hash] k7 bin=0 行 / 7000
+[dbg  5095.748 ms] [hash] bins: 0:33 2:222 3:1763 4:2137 5:1777 6:886 7:148 8:33 9:1 
+[dbg  5095.757 ms] [hash-prof] binning            0.088 ms
+[dbg  5095.766 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.56) sz=0 → h69=1 h45=1 h55=1
+[dbg  5096.276 ms] [hash-prof] accumulate         0.379 ms
+[dbg  5096.289 ms] [hash] dbg: overflow=1 ovf_cnt=1
+[dbg  5096.291 ms] [hash] row-retry: 1 行 → flop 定表重跑
+[dbg  5096.295 ms] [rtprof] 2 memset_overflow
+[dbg  5096.342 ms] [rtprof] 3 prep_scan+rslot(全A_rows memset 7000)
+[dbg  5096.374 ms] [rtprof] 4 rslot_scan(全A_rows inclusive)+D2H#1
+[dbg  5096.411 ms] [rtprof] 5 D2H#2/3(rtab尾)+arena_alloc=32768 槽
+[dbg  5096.434 ms] [rtprof] 6 gather_flop+2×D2H(分流)
+[dbg  5096.479 ms] [hash] v40 SMEM 重试车: 1/1 行 ht=4096(SMEM=48KB);鲸鱼全局路 0 行
+[dbg  5096.481 ms] [rtprof] 7 车发射+全局路完成
+[dbg  5096.483 ms] [hash] docs/54 retry 免排序: 1 行(r_slots=1613)→csort
+[dbg  5096.484 ms] [rtprof] 8 retry排序段完成
+[dbg  5096.492 ms] [hash-prof] retry              0.193 ms
+[dbg  5096.542 ms] [hash-prof] cnnz_scan          0.032 ms
+[dbg  5096.544 ms] [hash] C_nnz=2331072 (est=2813811, 1.21x over-alloc)
+[dbg  5096.619 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5097.328 ms] [hash-prof] compact+sort       0.634 ms
+[dbg  5098.541 ms] [hash-prof] d2h                1.179 ms
+[dbg  5098.831 ms] [hash-prof] TOTAL(GPU)        2.712 ms
+[dbg  5098.844 ms] [adapt] n=7000 maxrow=589 skew=49.7 → hash (pregate -1.52 fp=982199 mr=589 sk=49.7)
+[dbg  5098.846 ms] [hash] start (HASH_CAP=16384)
+[dbg  5098.917 ms] [hash-prof] h2d                0.050 ms
+[dbg  5098.919 ms] [hash] h2d
+[dbg  5098.989 ms] [hash] HASH_BI: B16 交织 82918 项(+1.3MB)
+[dbg  5099.050 ms] [hash-prof] count_flop         0.040 ms
+[dbg  5099.053 ms] [hash] avg_product=404.5 (total_flop=2831410)
+[dbg  5099.130 ms] [hash-prof] mh_construct       0.013 ms
+[dbg  5099.134 ms] [hash] est_expand=1.80(total_flop=2831410)
+[dbg  5099.212 ms] [hash-prof] mh_merge           0.070 ms
+[dbg  5099.311 ms] [hash-prof] est_scan           0.028 ms
+[dbg  5099.423 ms] [hash] diter bin=0 行 / 7000
+[dbg  5099.425 ms] [hash] k7 bin=0 行 / 7000
+[dbg  5099.428 ms] [hash] bins: 0:33 2:222 3:1763 4:2137 5:1777 6:886 7:148 8:33 9:1 
+[dbg  5099.437 ms] [hash-prof] binning            0.086 ms
+[dbg  5099.444 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.56) sz=0 → h69=1 h45=1 h55=1
+[dbg  5099.947 ms] [hash-prof] accumulate         0.378 ms
+[dbg  5099.958 ms] [hash] dbg: overflow=1 ovf_cnt=1
+[dbg  5099.960 ms] [hash] row-retry: 1 行 → flop 定表重跑
+[dbg  5099.964 ms] [rtprof] 2 memset_overflow
+[dbg  5100.003 ms] [rtprof] 3 prep_scan+rslot(全A_rows memset 7000)
+[dbg  5100.041 ms] [rtprof] 4 rslot_scan(全A_rows inclusive)+D2H#1
+[dbg  5100.066 ms] [rtprof] 5 D2H#2/3(rtab尾)+arena_alloc=32768 槽
+[dbg  5100.088 ms] [rtprof] 6 gather_flop+2×D2H(分流)
+[dbg  5100.132 ms] [hash] v40 SMEM 重试车: 1/1 行 ht=4096(SMEM=48KB);鲸鱼全局路 0 行
+[dbg  5100.134 ms] [rtprof] 7 车发射+全局路完成
+[dbg  5100.136 ms] [hash] docs/54 retry 免排序: 1 行(r_slots=1613)→csort
+[dbg  5100.137 ms] [rtprof] 8 retry排序段完成
+[dbg  5100.145 ms] [hash-prof] retry              0.178 ms
+[dbg  5100.196 ms] [hash-prof] cnnz_scan          0.033 ms
+[dbg  5100.198 ms] [hash] C_nnz=2331072 (est=2813811, 1.21x over-alloc)
+[dbg  5100.277 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5100.974 ms] [hash-prof] compact+sort       0.622 ms
+[dbg  5102.177 ms] [hash-prof] d2h                1.174 ms
+[dbg  5102.456 ms] [hash-prof] TOTAL(GPU)        2.672 ms
+[dbg  5102.470 ms] [adapt] n=7000 maxrow=589 skew=49.7 → hash (pregate -1.52 fp=982199 mr=589 sk=49.7)
+[dbg  5102.472 ms] [hash] start (HASH_CAP=16384)
+[dbg  5102.541 ms] [hash-prof] h2d                0.050 ms
+[dbg  5102.543 ms] [hash] h2d
+[dbg  5102.609 ms] [hash] HASH_BI: B16 交织 82918 项(+1.3MB)
+[dbg  5102.667 ms] [hash-prof] count_flop         0.038 ms
+[dbg  5102.669 ms] [hash] avg_product=404.5 (total_flop=2831410)
+[dbg  5102.743 ms] [hash-prof] mh_construct       0.014 ms
+[dbg  5102.746 ms] [hash] est_expand=1.80(total_flop=2831410)
+[dbg  5102.824 ms] [hash-prof] mh_merge           0.070 ms
+[dbg  5102.912 ms] [hash-prof] est_scan           0.027 ms
+[dbg  5103.025 ms] [hash] diter bin=0 行 / 7000
+[dbg  5103.028 ms] [hash] k7 bin=0 行 / 7000
+[dbg  5103.030 ms] [hash] bins: 0:33 2:222 3:1763 4:2137 5:1777 6:886 7:148 8:33 9:1 
+[dbg  5103.040 ms] [hash-prof] binning            0.091 ms
+[dbg  5103.045 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.56) sz=0 → h69=1 h45=1 h55=1
+[dbg  5103.543 ms] [hash-prof] accumulate         0.375 ms
+[dbg  5103.555 ms] [hash] dbg: overflow=1 ovf_cnt=1
+[dbg  5103.562 ms] [hash] row-retry: 1 行 → flop 定表重跑
+[dbg  5103.566 ms] [rtprof] 2 memset_overflow
+[dbg  5103.607 ms] [rtprof] 3 prep_scan+rslot(全A_rows memset 7000)
+[dbg  5103.640 ms] [rtprof] 4 rslot_scan(全A_rows inclusive)+D2H#1
+[dbg  5103.671 ms] [rtprof] 5 D2H#2/3(rtab尾)+arena_alloc=32768 槽
+[dbg  5103.701 ms] [rtprof] 6 gather_flop+2×D2H(分流)
+[dbg  5103.745 ms] [hash] v40 SMEM 重试车: 1/1 行 ht=4096(SMEM=48KB);鲸鱼全局路 0 行
+[dbg  5103.747 ms] [rtprof] 7 车发射+全局路完成
+[dbg  5103.748 ms] [hash] docs/54 retry 免排序: 1 行(r_slots=1613)→csort
+[dbg  5103.750 ms] [rtprof] 8 retry排序段完成
+[dbg  5103.757 ms] [hash-prof] retry              0.187 ms
+[dbg  5103.805 ms] [hash-prof] cnnz_scan          0.030 ms
+[dbg  5103.807 ms] [hash] C_nnz=2331072 (est=2813811, 1.21x over-alloc)
+[dbg  5103.884 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5104.586 ms] [hash-prof] compact+sort       0.632 ms
+[dbg  5105.796 ms] [hash-prof] d2h                1.177 ms
+[dbg  5106.073 ms] [hash-prof] TOTAL(GPU)        2.689 ms
+[dbg  5106.084 ms] [adapt] n=7000 maxrow=589 skew=49.7 → hash (pregate -1.52 fp=982199 mr=589 sk=49.7)
+[dbg  5106.086 ms] [hash] start (HASH_CAP=16384)
+[dbg  5106.155 ms] [hash-prof] h2d                0.049 ms
+[dbg  5106.157 ms] [hash] h2d
+[dbg  5106.226 ms] [hash] HASH_BI: B16 交织 82918 项(+1.3MB)
+[dbg  5106.287 ms] [hash-prof] count_flop         0.038 ms
+[dbg  5106.289 ms] [hash] avg_product=404.5 (total_flop=2831410)
+[dbg  5106.363 ms] [hash-prof] mh_construct       0.013 ms
+[dbg  5106.366 ms] [hash] est_expand=1.80(total_flop=2831410)
+[dbg  5106.445 ms] [hash-prof] mh_merge           0.071 ms
+[dbg  5106.534 ms] [hash-prof] est_scan           0.026 ms
+[dbg  5106.647 ms] [hash] diter bin=0 行 / 7000
+[dbg  5106.649 ms] [hash] k7 bin=0 行 / 7000
+[dbg  5106.652 ms] [hash] bins: 0:33 2:222 3:1763 4:2137 5:1777 6:886 7:148 8:33 9:1 
+[dbg  5106.662 ms] [hash-prof] binning            0.088 ms
+[dbg  5106.667 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.56) sz=0 → h69=1 h45=1 h55=1
+[dbg  5107.161 ms] [hash-prof] accumulate         0.372 ms
+[dbg  5107.171 ms] [hash] dbg: overflow=1 ovf_cnt=1
+[dbg  5107.173 ms] [hash] row-retry: 1 行 → flop 定表重跑
+[dbg  5107.177 ms] [rtprof] 2 memset_overflow
+[dbg  5107.221 ms] [rtprof] 3 prep_scan+rslot(全A_rows memset 7000)
+[dbg  5107.257 ms] [rtprof] 4 rslot_scan(全A_rows inclusive)+D2H#1
+[dbg  5107.286 ms] [rtprof] 5 D2H#2/3(rtab尾)+arena_alloc=32768 槽
+[dbg  5107.309 ms] [rtprof] 6 gather_flop+2×D2H(分流)
+[dbg  5107.353 ms] [hash] v40 SMEM 重试车: 1/1 行 ht=4096(SMEM=48KB);鲸鱼全局路 0 行
+[dbg  5107.355 ms] [rtprof] 7 车发射+全局路完成
+[dbg  5107.356 ms] [hash] docs/54 retry 免排序: 1 行(r_slots=1613)→csort
+[dbg  5107.358 ms] [rtprof] 8 retry排序段完成
+[dbg  5107.366 ms] [hash-prof] retry              0.185 ms
+[dbg  5107.412 ms] [hash-prof] cnnz_scan          0.029 ms
+[dbg  5107.414 ms] [hash] C_nnz=2331072 (est=2813811, 1.21x over-alloc)
+[dbg  5107.486 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5108.184 ms] [hash-prof] compact+sort       0.630 ms
+[dbg  5109.386 ms] [hash-prof] d2h                1.172 ms
+[dbg  5109.667 ms] [hash-prof] TOTAL(GPU)        2.672 ms
+[dbg  5109.678 ms] [adapt] n=7000 maxrow=589 skew=49.7 → hash (pregate -1.52 fp=982199 mr=589 sk=49.7)
+[dbg  5109.680 ms] [hash] start (HASH_CAP=16384)
+[dbg  5109.749 ms] [hash-prof] h2d                0.050 ms
+[dbg  5109.751 ms] [hash] h2d
+[dbg  5109.814 ms] [hash] HASH_BI: B16 交织 82918 项(+1.3MB)
+[dbg  5109.873 ms] [hash-prof] count_flop         0.039 ms
+[dbg  5109.875 ms] [hash] avg_product=404.5 (total_flop=2831410)
+[dbg  5109.950 ms] [hash-prof] mh_construct       0.013 ms
+[dbg  5109.953 ms] [hash] est_expand=1.80(total_flop=2831410)
+[dbg  5110.030 ms] [hash-prof] mh_merge           0.069 ms
+[dbg  5110.117 ms] [hash-prof] est_scan           0.026 ms
+[dbg  5110.233 ms] [hash] diter bin=0 行 / 7000
+[dbg  5110.237 ms] [hash] k7 bin=0 行 / 7000
+[dbg  5110.239 ms] [hash] bins: 0:33 2:222 3:1763 4:2137 5:1777 6:886 7:148 8:33 9:1 
+[dbg  5110.254 ms] [hash-prof] binning            0.098 ms
+[dbg  5110.259 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.56) sz=0 → h69=1 h45=1 h55=1
+[dbg  5110.756 ms] [hash-prof] accumulate         0.372 ms
+[dbg  5110.767 ms] [hash] dbg: overflow=1 ovf_cnt=1
+[dbg  5110.768 ms] [hash] row-retry: 1 行 → flop 定表重跑
+[dbg  5110.772 ms] [rtprof] 2 memset_overflow
+[dbg  5110.811 ms] [rtprof] 3 prep_scan+rslot(全A_rows memset 7000)
+[dbg  5110.843 ms] [rtprof] 4 rslot_scan(全A_rows inclusive)+D2H#1
+[dbg  5110.872 ms] [rtprof] 5 D2H#2/3(rtab尾)+arena_alloc=32768 槽
+[dbg  5110.902 ms] [rtprof] 6 gather_flop+2×D2H(分流)
+[dbg  5110.945 ms] [hash] v40 SMEM 重试车: 1/1 行 ht=4096(SMEM=48KB);鲸鱼全局路 0 行
+[dbg  5110.947 ms] [rtprof] 7 车发射+全局路完成
+[dbg  5110.949 ms] [hash] docs/54 retry 免排序: 1 行(r_slots=1613)→csort
+[dbg  5110.950 ms] [rtprof] 8 retry排序段完成
+[dbg  5110.958 ms] [hash-prof] retry              0.182 ms
+[dbg  5111.004 ms] [hash-prof] cnnz_scan          0.029 ms
+[dbg  5111.006 ms] [hash] C_nnz=2331072 (est=2813811, 1.21x over-alloc)
+[dbg  5111.079 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5111.776 ms] [hash-prof] compact+sort       0.633 ms
+[dbg  5112.981 ms] [hash-prof] d2h                1.172 ms
+[dbg  5113.260 ms] [hash-prof] TOTAL(GPU)        2.684 ms
+[dbg  5113.265 ms] warmup done
+[dbg  5113.276 ms] T4f adaptive self_product: start
+[dbg  5113.285 ms] [adapt] n=7000 maxrow=589 skew=49.7 → hash (pregate -1.52 fp=982199 mr=589 sk=49.7)
+[dbg  5113.287 ms] [hash] start (HASH_CAP=16384)
+[dbg  5113.356 ms] [hash-prof] h2d                0.050 ms
+[dbg  5113.358 ms] [hash] h2d
+[dbg  5113.423 ms] [hash] HASH_BI: B16 交织 82918 项(+1.3MB)
+[dbg  5113.480 ms] [hash-prof] count_flop         0.038 ms
+[dbg  5113.482 ms] [hash] avg_product=404.5 (total_flop=2831410)
+[dbg  5113.554 ms] [hash-prof] mh_construct       0.012 ms
+[dbg  5113.557 ms] [hash] est_expand=1.80(total_flop=2831410)
+[dbg  5113.635 ms] [hash-prof] mh_merge           0.069 ms
+[dbg  5113.721 ms] [hash-prof] est_scan           0.025 ms
+[dbg  5113.834 ms] [hash] diter bin=0 行 / 7000
+[dbg  5113.836 ms] [hash] k7 bin=0 行 / 7000
+[dbg  5113.838 ms] [hash] bins: 0:33 2:222 3:1763 4:2137 5:1777 6:886 7:148 8:33 9:1 
+[dbg  5113.848 ms] [hash-prof] binning            0.088 ms
+[dbg  5113.853 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.56) sz=0 → h69=1 h45=1 h55=1
+[dbg  5114.340 ms] [hash-prof] accumulate         0.367 ms
+[dbg  5114.353 ms] [hash] dbg: overflow=1 ovf_cnt=1
+[dbg  5114.354 ms] [hash] row-retry: 1 行 → flop 定表重跑
+[dbg  5114.359 ms] [rtprof] 2 memset_overflow
+[dbg  5114.398 ms] [rtprof] 3 prep_scan+rslot(全A_rows memset 7000)
+[dbg  5114.431 ms] [rtprof] 4 rslot_scan(全A_rows inclusive)+D2H#1
+[dbg  5114.456 ms] [rtprof] 5 D2H#2/3(rtab尾)+arena_alloc=32768 槽
+[dbg  5114.477 ms] [rtprof] 6 gather_flop+2×D2H(分流)
+[dbg  5114.520 ms] [hash] v40 SMEM 重试车: 1/1 行 ht=4096(SMEM=48KB);鲸鱼全局路 0 行
+[dbg  5114.522 ms] [rtprof] 7 车发射+全局路完成
+[dbg  5114.524 ms] [hash] docs/54 retry 免排序: 1 行(r_slots=1613)→csort
+[dbg  5114.525 ms] [rtprof] 8 retry排序段完成
+[dbg  5114.534 ms] [hash-prof] retry              0.171 ms
+[dbg  5114.580 ms] [hash-prof] cnnz_scan          0.029 ms
+[dbg  5114.582 ms] [hash] C_nnz=2331072 (est=2813811, 1.21x over-alloc)
+[dbg  5114.657 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5115.342 ms] [hash-prof] compact+sort       0.618 ms
+[dbg  5116.545 ms] [hash-prof] d2h                1.171 ms
+[dbg  5116.822 ms] [hash-prof] TOTAL(GPU)        2.638 ms
+[dbg  5116.825 ms] T4f adaptive self_product: done (C_nnz=2331072)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/G63.mtx...
+Input A: 7000 x 7000, nnz = 82918, sparsity = 99.83%
+===============WARMINGUP (6 rounds)===============[adapt] n=7000 maxrow=589 skew=49.7 → hash (pregate -1.52 fp=982199 mr=589 sk=49.7)
+[adapt] n=7000 maxrow=589 skew=49.7 → hash (pregate -1.52 fp=982199 mr=589 sk=49.7)
+[adapt] n=7000 maxrow=589 skew=49.7 → hash (pregate -1.52 fp=982199 mr=589 sk=49.7)
+[adapt] n=7000 maxrow=589 skew=49.7 → hash (pregate -1.52 fp=982199 mr=589 sk=49.7)
+[adapt] n=7000 maxrow=589 skew=49.7 → hash (pregate -1.52 fp=982199 mr=589 sk=49.7)
+[adapt] n=7000 maxrow=589 skew=49.7 → hash (pregate -1.52 fp=982199 mr=589 sk=49.7)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=7000 maxrow=589 skew=49.7 → hash (pregate -1.52 fp=982199 mr=589 sk=49.7)
+Result C: 7000 x 7000, nnz = 2331072, sparsity = 95.24%
+Time: 3.550 ms
+
+=== All tests completed ===
