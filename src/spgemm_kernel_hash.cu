@@ -4860,8 +4860,10 @@ static inline const Bm2Cfg &bm2_cfg()
         c.mode = geti("HH_BM2", 2);
         if (c.mode < 0 || c.mode > 2) c.mode = 0;
         c.leg1 = geti("HH_BM2_L1", 0) > 0 ? 1 : 0;
-        c.fx = geti("HH_BM2_FX", 371);
-        c.fx2 = geti("HH_BM2_FX2", 131);
+        // FX 翻转(12-08,N8 配对计时 18/19=95% 赢,线≥80%):371/131→0/0(不设门)
+        // 逃生门:HH_BM2_FX=371 HH_BM2_FX2=131 回旧形态;HH_BM2=0 回全哈希
+        c.fx = geti("HH_BM2_FX", 0);
+        c.fx2 = geti("HH_BM2_FX2", 0);
         if (c.fx2 < 0) c.fx2 = c.fx;             // 显式给 -1 = 跟 FX(单 FX 时代的行为)
         c.cx = geti("HH_BM2_CX", 0);
         c.bins = geti("HH_BM2_BINS", 0x3b0);     // bin4/5/7/8/9;bin6 默认不走 hash_heavy(HASH_H69=2 时自行加上 0x40)
