@@ -3308,7 +3308,7 @@ static __global__ void compute_bucket_kernel(
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= A_rows) return;
     int e = est[i];
-    int bid;
+    int bid = -1;   // G2(审码 2026-12-08):未初始化,换编译器不保证无症状
     int sl0 = span_len[i];
     // DIM2(docs/61 双维路由复活,保守版):Ocean 逐行双维代价比较(dense_bin ≤ hash_bin → dense)
     // 移植 —— 但 v4 门全保留,双维只【增补】est<2048 的行:hash_bin 先按梯算出(含 2× 松弛),
