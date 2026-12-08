@@ -699,3 +699,27 @@ python3 -I n2hot_recheck.py ../.. [逐阵逐对表的输出路径]   # 约 10 �
 - n2hot 表是读数之后算出来的；它的输入（`.rt` 的 sha256、式子与常数、门的规则）都早于读数，m1 列的接法是事后定的，[5] 的 M 给了另一种。
 - 斜率的标准误按普通最小二乘的残差算，没有计入预测一侧的噪声。
 - [5] 的各个子集不是判据。
+
+## 第十八批（main@dec1fbe，对应 qa-025 的"答 @外部模型（十七）"）
+
+1 个脚本，只用 Python 标准库，第一个参数是仓库根。`h1_recheck.py` 不 import、不运行任何项目程序；它读 `reference/` 下 r0b、r1、r1v2、n1/rt、n2hot、mx、s2、h1check 的 `.rt` / `.rt.gz`（共 1237 件）和同名 log。门普查翻 legacy 的规则照 K:5383–5384 从 `.rt` 复刻。
+
+```bash
+cd study/qa025_recompute
+python3 -I h1_recheck.py ../..   # 约 1 分钟
+```
+
+### h1_recheck.py
+
+- **[1] 序报⑮的 7 阵**：逐行特征（a_len、flop、est、span、nnz、bkid、row_ovf）对 n2hot off 臂不同的行 0；7 阵都没有翻 legacy 的 bin，log 里没有"门普查"一行，首行没有 SHA / ENV。HH Σ周期的 ln：全 HH 对 n2hot −0.036 到 −0.004，对 n1 off.1 的前 6 阵 |ln| 0.0048–0.0209；(阵, bin) 里对 n2hot 过 0.03 的是 memplus bin9（152 行）+0.054（对 n1 两件 +0.057、+0.062，三份基线彼此 ≤ 0.008）和 bcircuit bin4 −0.036。
+- **[2] 翻 legacy 的阵**：真阵只有 hcircuit（bin4、5、7）；合成阵 synv2_S1 / S2 / S2p / S3c / W5p、synv3_MX4_split。
+- **[3] legacy 形态的 HH 行**：分三处（A = bin5 槽宽 > 384，6ad6ff6 的第一处；F = bin4/5 槽宽 ≤ 384，融合排序；B = bin7/8/9，第二处）。旧件会越槽的行（nnz > est ∧ row_ovf = 0，或探测环满表 row_ovf = 1）0 行；F 处 nnz > 384 的 0 行；所有 bin 里 nnz > est ∧ row_ovf = 0 的 0 行。row_ovf = 1 的行只在 bkid 6 和 19。
+- **[4] 槽宽 ÷ 真实 nnz**（est < flop 的行）：A 最小 1.655、F 1.570（都是 hcircuit）、B 1.406（synv3_MX4_split）。
+- **[5] hcircuit**：bin5 的 A 处 21 行（槽宽 385–638，nnz 最大 377）、bin4 + bin5 的 F 处 5183 行、bin7 的 B 处 1400 行；九件热轮件之间三个 bin 的 Σ周期极差 0.010 / 0.014 / 0.012。
+- **[6] 触发件粗估**：`HH_SORTED=0` 下 expand 从 1.8 降到 1.2 / 1.0 时，n2hot off 臂真实 nnz 超过槽宽的 HH 行，vibrobox 128 / 3910（bin5–9：72 / 1337）；54 阵都没有 12 号桶。
+- **[7] BIN_HEAVY（12 号桶）**：只有 synv3_MX2_b7b9（1024 行，最大 est 17971，est < flop 的行 est ÷ nnz 最小 1.859）。
+
+### 限定
+
+- [6] 只把能随 expand 缩的行（est < flop）按 e / 1.8 缩，不计重新分桶，也不计翻 bin 重判；expand 1.0 时多数行下移一档，bin4 的行会掉出 HH。
+- `.rt` 的 est 列是分桶时的 `d_est` 快照（K:6102），即槽宽；nnz 列来自 `dC_rp`，是重试之后的真值。
