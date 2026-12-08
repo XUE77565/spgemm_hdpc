@@ -48,7 +48,7 @@ def main():
                     r = acc_medians(f)
                     if r and r[0] > 0:
                         ps[p] = r
-            use = ('p1', 'p2') if ('p1' in ps and 'p2' in ps) else (('p3', 'p4') if ('p3' in ps and 'p4' in ps) else None)
+            use = ('p3', 'p4') if ('p3' in ps and 'p4' in ps) else (('p1', 'p2') if ('p1' in ps and 'p2' in ps) else None)  # 重采件只用新对(答十四§二.4)
             if not use:
                 continue
             m1_, m2_ = ps[use[0]][0], ps[use[1]][0]
@@ -104,8 +104,11 @@ def main():
                    and data[(m, 'off')]['valid']):
                 continue
             base = data[(m, 'off')]['med']
-            pa = base - pred[m]['off'] + pred[m][A]
-            pb = base - pred[m]['off'] + pred[m][B]
+            pa = base - pred[m]['off'] / 1e3 + pred[m][A] / 1e3   # ΣT̂ µs→ms
+            pb = base - pred[m]['off'] / 1e3 + pred[m][B] / 1e3
+            if pa <= 0 or pb <= 0 or da['med'] <= 0 or db['med'] <= 0:
+                print(f'# 跳过 {m} {A}/{B}:pa={pa:.4f} pb={pb:.4f}(预测为负=ΣT̂(off) 超实测)', file=sys.stderr)
+                continue
             lp, lm = math.log(pa / pb), math.log(da['med'] / db['med'])
             xs.append((m, lp, lm, lp - lm))
         n_ok = len(xs)
@@ -117,8 +120,9 @@ def main():
             continue
         errs = [x[3] for x in xs]
         med_e = st.median(errs)
-        within = sum(abs(e) <= 0.10 for e in errs) / n_ok
-        pair_sum[(A, B)] = (n_ok, f'ln误差中位 {med_e:+.4f},九成线 {within:.1%},超0.10 {n_ok - sum(abs(e) <= 0.10 for e in xs)}')
+        within_n = sum(abs(e) <= 0.10 for e in errs)
+        within = within_n / n_ok
+        pair_sum[(A, B)] = (n_ok, f'ln误差中位 {med_e:+.4f},九成线 {within:.1%},超0.10 {n_ok - within_n}')
         for x in xs:
             rows.append(dict(mat=x[0], pair=f'{A}/{B}', valid_n=n_ok, ln_pred=round(x[1], 4),
                              ln_meas=round(x[2], 4), err=round(x[3], 4)))
