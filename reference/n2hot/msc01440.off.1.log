@@ -1,0 +1,70 @@
+BIN=spgemm_c23 SHA=fc0923aa13459cb2 COMMIT=timed-confirm428-530-g226da0b-dirty ENV=HH_BM2=0 T=2026-12-04T20:59:38+08:00
+[dbg     0.000 ms] main entry, initializing CUDA context...
+[dbg   310.335 ms] CUDA context ready
+[dbg   310.495 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/msc01440.mtx
+[dbg   327.140 ms] read done: 1440 x 1440, nnz=46270
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  5455.247 ms] [adapt] n=1440 maxrow=45 skew=1.4 → hash (-0.75 fp=1486745 mr=45 sk=1.4)
+[dbg  5455.268 ms] [hash] start (HASH_CAP=16384)
+[dbg  5455.793 ms] [hash-prof] h2d                0.040 ms
+[dbg  5455.806 ms] [hash] h2d
+[dbg  5482.670 ms] [hash] HASH_BI: B16 交织 46270 项(+0.7MB)
+[dbg  5482.945 ms] [hash-prof] count_flop         0.206 ms
+[dbg  5482.953 ms] [hash] avg_product=1086.2 (total_flop=1564102)
+[dbg  5483.004 ms] [hash-prof] mh_construct       0.031 ms
+[dbg  5483.010 ms] [hash] est_expand=1.80(total_flop=1564102)
+[dbg  5483.079 ms] [hash-prof] mh_merge           0.058 ms
+[dbg  5483.211 ms] [hash-prof] est_scan           0.115 ms
+[dbg  5483.705 ms] [hash] diter bin=0 行 / 1440
+[dbg  5483.716 ms] [hash] k7 bin=0 行 / 1440
+[dbg  5483.720 ms] [hash] bins: 3:512 4:928 
+[dbg  5483.732 ms] [hash-prof] binning            0.324 ms
+[dbg  5486.283 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.64) sz=0 → h69=1 h45=1 h55=1
+[dbg  5500.614 ms] [hash-prof] accumulate        14.068 ms
+[dbg  5500.645 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5500.784 ms] [hash-prof] cnnz_scan          0.111 ms
+[dbg  5500.790 ms] [hash] C_nnz=151248 (est=271124, 1.79x over-alloc)
+[dbg  5501.054 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5501.260 ms] [hash-prof] compact+sort       0.060 ms
+[dbg  5502.152 ms] [hash] rowtime(1440 行)→ /tmp/n2hot/msc01440.off.1.rt
+[dbg  5502.255 ms] [hash-prof] d2h                0.077 ms
+[dbg  5502.628 ms] [hash-prof] TOTAL(GPU)       15.090 ms
+[dbg  5502.642 ms] warmup done
+[dbg  5502.661 ms] T4f adaptive self_product: start
+[dbg  5502.670 ms] [adapt] n=1440 maxrow=45 skew=1.4 → hash (-0.75 fp=1486745 mr=45 sk=1.4)
+[dbg  5502.674 ms] [hash] start (HASH_CAP=16384)
+[dbg  5502.739 ms] [hash-prof] h2d                0.035 ms
+[dbg  5502.744 ms] [hash] h2d
+[dbg  5502.763 ms] [hash] HASH_BI: B16 交织 46270 项(+0.7MB)
+[dbg  5502.834 ms] [hash-prof] count_flop         0.043 ms
+[dbg  5502.839 ms] [hash] avg_product=1086.2 (total_flop=1564102)
+[dbg  5502.973 ms] [hash-prof] mh_construct       0.013 ms
+[dbg  5502.980 ms] [hash] est_expand=1.80(total_flop=1564102)
+[dbg  5503.005 ms] [hash-prof] mh_merge           0.015 ms
+[dbg  5503.135 ms] [hash-prof] est_scan           0.039 ms
+[dbg  5503.372 ms] [hash] diter bin=0 行 / 1440
+[dbg  5503.380 ms] [hash] k7 bin=0 行 / 1440
+[dbg  5503.383 ms] [hash] bins: 3:512 4:928 
+[dbg  5503.394 ms] [hash-prof] binning            0.131 ms
+[dbg  5503.409 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.64) sz=0 → h69=1 h45=1 h55=1
+[dbg  5503.743 ms] [hash-prof] accumulate         0.117 ms
+[dbg  5503.759 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5503.825 ms] [hash-prof] cnnz_scan          0.043 ms
+[dbg  5503.829 ms] [hash] C_nnz=151248 (est=271124, 1.79x over-alloc)
+[dbg  5503.934 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5504.079 ms] [hash-prof] compact+sort       0.028 ms
+[dbg  5505.015 ms] [hash] rowtime(1440 行)→ /tmp/n2hot/msc01440.off.1.rt
+[dbg  5505.118 ms] [hash-prof] d2h                0.076 ms
+[dbg  5505.467 ms] [hash-prof] TOTAL(GPU)        0.541 ms
+[dbg  5505.479 ms] T4f adaptive self_product: done (C_nnz=151248)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/msc01440.mtx...
+Input A: 1440 x 1440, nnz = 46270, sparsity = 97.77%
+===============WARMINGUP (1 rounds)===============[adapt] n=1440 maxrow=45 skew=1.4 → hash (-0.75 fp=1486745 mr=45 sk=1.4)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=1440 maxrow=45 skew=1.4 → hash (-0.75 fp=1486745 mr=45 sk=1.4)
+Result C: 1440 x 1440, nnz = 151248, sparsity = 92.71%
+Time: 2.821 ms
+
+=== All tests completed ===

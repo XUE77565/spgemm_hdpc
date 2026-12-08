@@ -1,0 +1,72 @@
+BIN=spgemm_c23 SHA=fc0923aa13459cb2 COMMIT=timed-confirm428-530-g226da0b-dirty ENV=HH_BM2=2 HH_BM2_FX=0 HH_BM2_FX2=0 T=2026-12-04T20:59:54+08:00
+[dbg     0.000 ms] main entry, initializing CUDA context...
+[dbg   315.029 ms] CUDA context ready
+[dbg   315.167 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/msc01440.mtx
+[dbg   333.154 ms] read done: 1440 x 1440, nnz=46270
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  6622.903 ms] [adapt] n=1440 maxrow=45 skew=1.4 → hash (-0.75 fp=1486745 mr=45 sk=1.4)
+[dbg  6622.921 ms] [hash] start (HASH_CAP=16384)
+[dbg  6623.451 ms] [hash-prof] h2d                0.041 ms
+[dbg  6623.460 ms] [hash] h2d
+[dbg  6656.134 ms] [hash] HASH_BI: B16 交织 46270 项(+0.7MB)
+[dbg  6656.388 ms] [hash-prof] count_flop         0.193 ms
+[dbg  6656.396 ms] [hash] avg_product=1086.2 (total_flop=1564102)
+[dbg  6656.446 ms] [hash-prof] mh_construct       0.032 ms
+[dbg  6656.451 ms] [hash] est_expand=1.80(total_flop=1564102)
+[dbg  6656.521 ms] [hash-prof] mh_merge           0.058 ms
+[dbg  6656.668 ms] [hash-prof] est_scan           0.131 ms
+[dbg  6657.218 ms] [hash] diter bin=0 行 / 1440
+[dbg  6657.228 ms] [hash] k7 bin=0 行 / 1440
+[dbg  6657.232 ms] [hash] bins: 3:512 4:928 
+[dbg  6657.244 ms] [hash-prof] binning            0.386 ms
+[dbg  6660.039 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.64) sz=0 → h69=1 h45=1 h55=1
+[bm2-stat] bin=4 mode=2 leg=0 rows=928 taken_rows=928 taken_flop=1120979 skip_rows=0 skip_flop=0 ovf_rows=0 elig_rows=928 elig_flop=1120979 smem_words=256
+[dbg  6675.884 ms] [hash-prof] accumulate        15.577 ms
+[dbg  6675.903 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  6676.049 ms] [hash-prof] cnnz_scan          0.116 ms
+[dbg  6676.055 ms] [hash] C_nnz=151248 (est=271124, 1.79x over-alloc)
+[dbg  6676.338 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  6676.550 ms] [hash-prof] compact+sort       0.066 ms
+[dbg  6677.559 ms] [hash] rowtime(1440 行)→ /tmp/n2hot/msc01440.nogate.1.rt
+[dbg  6677.677 ms] [hash-prof] d2h                0.088 ms
+[dbg  6678.064 ms] [hash-prof] TOTAL(GPU)       16.689 ms
+[dbg  6678.077 ms] warmup done
+[dbg  6678.095 ms] T4f adaptive self_product: start
+[dbg  6678.103 ms] [adapt] n=1440 maxrow=45 skew=1.4 → hash (-0.75 fp=1486745 mr=45 sk=1.4)
+[dbg  6678.108 ms] [hash] start (HASH_CAP=16384)
+[dbg  6678.176 ms] [hash-prof] h2d                0.036 ms
+[dbg  6678.180 ms] [hash] h2d
+[dbg  6678.199 ms] [hash] HASH_BI: B16 交织 46270 项(+0.7MB)
+[dbg  6678.270 ms] [hash-prof] count_flop         0.044 ms
+[dbg  6678.274 ms] [hash] avg_product=1086.2 (total_flop=1564102)
+[dbg  6678.403 ms] [hash-prof] mh_construct       0.012 ms
+[dbg  6678.409 ms] [hash] est_expand=1.80(total_flop=1564102)
+[dbg  6678.434 ms] [hash-prof] mh_merge           0.015 ms
+[dbg  6678.565 ms] [hash-prof] est_scan           0.039 ms
+[dbg  6678.816 ms] [hash] diter bin=0 行 / 1440
+[dbg  6678.823 ms] [hash] k7 bin=0 行 / 1440
+[dbg  6678.826 ms] [hash] bins: 3:512 4:928 
+[dbg  6678.837 ms] [hash-prof] binning            0.136 ms
+[dbg  6678.851 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.64) sz=0 → h69=1 h45=1 h55=1
+[bm2-stat] bin=4 mode=2 leg=0 rows=928 taken_rows=928 taken_flop=1120979 skip_rows=0 skip_flop=0 ovf_rows=0 elig_rows=928 elig_flop=1120979 smem_words=256
+[dbg  6679.184 ms] [hash-prof] accumulate         0.117 ms
+[dbg  6679.198 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  6679.268 ms] [hash-prof] cnnz_scan          0.048 ms
+[dbg  6679.273 ms] [hash] C_nnz=151248 (est=271124, 1.79x over-alloc)
+[dbg  6679.380 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  6679.523 ms] [hash-prof] compact+sort       0.028 ms
+[dbg  6680.537 ms] [hash] rowtime(1440 行)→ /tmp/n2hot/msc01440.nogate.1.rt
+[dbg  6680.649 ms] [hash-prof] d2h                0.086 ms
+[dbg  6681.007 ms] [hash-prof] TOTAL(GPU)        0.559 ms
+[dbg  6681.019 ms] T4f adaptive self_product: done (C_nnz=151248)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/msc01440.mtx...
+Input A: 1440 x 1440, nnz = 46270, sparsity = 97.77%
+===============WARMINGUP (1 rounds)===============[adapt] n=1440 maxrow=45 skew=1.4 → hash (-0.75 fp=1486745 mr=45 sk=1.4)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=1440 maxrow=45 skew=1.4 → hash (-0.75 fp=1486745 mr=45 sk=1.4)
+Result C: 1440 x 1440, nnz = 151248, sparsity = 92.71%
+Time: 2.927 ms
+
+=== All tests completed ===

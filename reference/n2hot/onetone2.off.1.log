@@ -1,0 +1,66 @@
+BIN=spgemm_c23 SHA=fc0923aa13459cb2 COMMIT=timed-confirm428-530-g226da0b-dirty ENV=HH_BM2=0 T=2026-12-04T21:00:48+08:00
+[dbg     0.001 ms] main entry, initializing CUDA context...
+[dbg   308.353 ms] CUDA context ready
+[dbg   308.516 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/onetone2.mtx
+[dbg   382.591 ms] read done: 36057 x 36057, nnz=227628
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  5252.681 ms] [adapt] n=36057 maxrow=33 skew=5.2 → hash (pregate -2.70 fp=1437017 mr=33 sk=5.2)
+[dbg  5252.689 ms] [hash] start (HASH_CAP=16384)
+[dbg  5253.242 ms] [hash-prof] h2d                0.117 ms
+[dbg  5253.249 ms] [hash] h2d
+[dbg  5277.366 ms] [hash] HASH_BI: B16 交织 227628 项(+3.5MB)
+[dbg  5277.597 ms] [hash-prof] count_flop         0.184 ms
+[dbg  5277.600 ms] [hash] avg_product=38.3 (total_flop=1381989)
+[dbg  5277.603 ms] [hash] 低均度 → est=精确 flop(免 MinHash)
+[dbg  5277.714 ms] [hash-prof] est_scan           0.092 ms
+[dbg  5278.221 ms] [hash] diter bin=0 行 / 36057
+[dbg  5278.228 ms] [hash] k7 bin=0 行 / 36057
+[dbg  5278.231 ms] [hash] bins: 0:14220 2:2030 3:1904 4:176 21:2758 22:4171 23:10798 
+[dbg  5278.240 ms] [hash-prof] binning            0.244 ms
+[dbg  5279.934 ms] [hash] RTABLE: b9=0(0.00) b45=0(0.01) sz=1 → h69=1 h45=1 h55=1
+[dbg  5291.089 ms] [hash-prof] accumulate        10.977 ms
+[dbg  5291.106 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5291.198 ms] [hash-prof] cnnz_scan          0.070 ms
+[dbg  5291.201 ms] [hash] C_nnz=1057347 (est=1381989, 1.31x over-alloc)
+[dbg  5291.392 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5291.600 ms] [hash-prof] compact+sort       0.108 ms
+[dbg  5301.897 ms] [hash] rowtime(36057 行)→ /tmp/n2hot/onetone2.off.1.rt
+[dbg  5302.479 ms] [hash-prof] d2h                0.558 ms
+[dbg  5302.883 ms] [hash-prof] TOTAL(GPU)       12.350 ms
+[dbg  5302.889 ms] warmup done
+[dbg  5302.903 ms] T4f adaptive self_product: start
+[dbg  5302.938 ms] [adapt] n=36057 maxrow=33 skew=5.2 → hash (pregate -2.70 fp=1437017 mr=33 sk=5.2)
+[dbg  5302.941 ms] [hash] start (HASH_CAP=16384)
+[dbg  5303.155 ms] [hash-prof] h2d                0.117 ms
+[dbg  5303.160 ms] [hash] h2d
+[dbg  5303.224 ms] [hash] HASH_BI: B16 交织 227628 项(+3.5MB)
+[dbg  5303.287 ms] [hash-prof] count_flop         0.041 ms
+[dbg  5303.290 ms] [hash] avg_product=38.3 (total_flop=1381989)
+[dbg  5303.292 ms] [hash] 低均度 → est=精确 flop(免 MinHash)
+[dbg  5303.332 ms] [hash-prof] est_scan           0.026 ms
+[dbg  5303.604 ms] [hash] diter bin=0 行 / 36057
+[dbg  5303.607 ms] [hash] k7 bin=0 行 / 36057
+[dbg  5303.609 ms] [hash] bins: 0:14220 2:2030 3:1904 4:176 21:2758 22:4171 23:10798 
+[dbg  5303.619 ms] [hash-prof] binning            0.083 ms
+[dbg  5303.631 ms] [hash] RTABLE: b9=0(0.00) b45=0(0.01) sz=1 → h69=1 h45=1 h55=1
+[dbg  5304.100 ms] [hash-prof] accumulate         0.206 ms
+[dbg  5304.113 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5304.164 ms] [hash-prof] cnnz_scan          0.033 ms
+[dbg  5304.166 ms] [hash] C_nnz=1057347 (est=1381989, 1.31x over-alloc)
+[dbg  5304.243 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5304.392 ms] [hash-prof] compact+sort       0.078 ms
+[dbg  5314.167 ms] [hash] rowtime(36057 行)→ /tmp/n2hot/onetone2.off.1.rt
+[dbg  5314.746 ms] [hash-prof] d2h                0.558 ms
+[dbg  5315.096 ms] [hash-prof] TOTAL(GPU)        1.143 ms
+[dbg  5315.101 ms] T4f adaptive self_product: done (C_nnz=1057347)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/onetone2.mtx...
+Input A: 36057 x 36057, nnz = 227628, sparsity = 99.98%
+===============WARMINGUP (1 rounds)===============[adapt] n=36057 maxrow=33 skew=5.2 → hash (pregate -2.70 fp=1437017 mr=33 sk=5.2)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=36057 maxrow=33 skew=5.2 → hash (pregate -2.70 fp=1437017 mr=33 sk=5.2)
+Result C: 36057 x 36057, nnz = 1057347, sparsity = 99.92%
+Time: 12.200 ms
+
+=== All tests completed ===

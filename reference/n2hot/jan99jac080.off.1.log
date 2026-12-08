@@ -1,0 +1,66 @@
+BIN=spgemm_c23 SHA=fc0923aa13459cb2 COMMIT=timed-confirm428-530-g226da0b-dirty ENV=HH_BM2=0 T=2026-12-04T20:54:41+08:00
+[dbg     0.000 ms] main entry, initializing CUDA context...
+[dbg   306.807 ms] CUDA context ready
+[dbg   306.939 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/jan99jac080.mtx
+[dbg   412.142 ms] read done: 27534 x 27534, nnz=171522
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  6678.705 ms] [adapt] n=27534 maxrow=68 skew=10.9 → hash (pregate -2.33 fp=1068490 mr=68 sk=10.9)
+[dbg  6678.724 ms] [hash] start (HASH_CAP=16384)
+[dbg  6679.387 ms] [hash-prof] h2d                0.101 ms
+[dbg  6679.400 ms] [hash] h2d
+[dbg  6711.457 ms] [hash] HASH_BI: B16 交织 171522 项(+2.6MB)
+[dbg  6711.794 ms] [hash-prof] count_flop         0.271 ms
+[dbg  6711.806 ms] [hash] avg_product=58.0 (total_flop=1596965)
+[dbg  6711.810 ms] [hash] 低均度 → est=精确 flop(免 MinHash)
+[dbg  6711.965 ms] [hash-prof] est_scan           0.126 ms
+[dbg  6712.459 ms] [hash] diter bin=0 行 / 27534
+[dbg  6712.467 ms] [hash] k7 bin=0 行 / 27534
+[dbg  6712.472 ms] [hash] bins: 0:2219 2:1187 3:3414 4:491 5:302 6:711 21:6056 22:7764 23:5390 
+[dbg  6712.484 ms] [hash-prof] binning            0.343 ms
+[dbg  6715.210 ms] [hash] RTABLE: b9=0(0.00) b45=1(0.10) sz=0 → h69=1 h45=1 h55=1
+[dbg  6730.871 ms] [hash-prof] accumulate        15.388 ms
+[dbg  6730.902 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  6731.030 ms] [hash-prof] cnnz_scan          0.100 ms
+[dbg  6731.036 ms] [hash] C_nnz=904155 (est=1596965, 1.77x over-alloc)
+[dbg  6731.592 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  6731.960 ms] [hash-prof] compact+sort       0.248 ms
+[dbg  6747.402 ms] [hash] rowtime(27534 行)→ /tmp/n2hot/jan99jac080.off.1.rt
+[dbg  6747.909 ms] [hash-prof] d2h                0.468 ms
+[dbg  6748.474 ms] [hash-prof] TOTAL(GPU)       17.045 ms
+[dbg  6748.485 ms] warmup done
+[dbg  6748.506 ms] T4f adaptive self_product: start
+[dbg  6748.537 ms] [adapt] n=27534 maxrow=68 skew=10.9 → hash (pregate -2.33 fp=1068490 mr=68 sk=10.9)
+[dbg  6748.542 ms] [hash] start (HASH_CAP=16384)
+[dbg  6748.776 ms] [hash-prof] h2d                0.095 ms
+[dbg  6748.787 ms] [hash] h2d
+[dbg  6748.897 ms] [hash] HASH_BI: B16 交织 171522 项(+2.6MB)
+[dbg  6748.988 ms] [hash-prof] count_flop         0.058 ms
+[dbg  6748.993 ms] [hash] avg_product=58.0 (total_flop=1596965)
+[dbg  6748.996 ms] [hash] 低均度 → est=精确 flop(免 MinHash)
+[dbg  6749.051 ms] [hash-prof] est_scan           0.036 ms
+[dbg  6749.559 ms] [hash] diter bin=0 行 / 27534
+[dbg  6749.567 ms] [hash] k7 bin=0 行 / 27534
+[dbg  6749.571 ms] [hash] bins: 0:2219 2:1187 3:3414 4:491 5:302 6:711 21:6056 22:7764 23:5390 
+[dbg  6749.584 ms] [hash-prof] binning            0.135 ms
+[dbg  6749.601 ms] [hash] RTABLE: b9=0(0.00) b45=1(0.10) sz=0 → h69=1 h45=1 h55=1
+[dbg  6750.075 ms] [hash-prof] accumulate         0.243 ms
+[dbg  6750.096 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  6750.166 ms] [hash-prof] cnnz_scan          0.046 ms
+[dbg  6750.171 ms] [hash] C_nnz=904155 (est=1596965, 1.77x over-alloc)
+[dbg  6750.275 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  6750.539 ms] [hash-prof] compact+sort       0.145 ms
+[dbg  6765.468 ms] [hash] rowtime(27534 行)→ /tmp/n2hot/jan99jac080.off.1.rt
+[dbg  6765.967 ms] [hash-prof] d2h                0.464 ms
+[dbg  6766.517 ms] [hash-prof] TOTAL(GPU)        1.223 ms
+[dbg  6766.527 ms] T4f adaptive self_product: done (C_nnz=904155)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/jan99jac080.mtx...
+Input A: 27534 x 27534, nnz = 171522, sparsity = 99.98%
+===============WARMINGUP (1 rounds)===============[adapt] n=27534 maxrow=68 skew=10.9 → hash (pregate -2.33 fp=1068490 mr=68 sk=10.9)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=27534 maxrow=68 skew=10.9 → hash (pregate -2.33 fp=1068490 mr=68 sk=10.9)
+Result C: 27534 x 27534, nnz = 904155, sparsity = 99.88%
+Time: 18.024 ms
+
+=== All tests completed ===

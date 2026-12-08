@@ -1,0 +1,72 @@
+BIN=spgemm_c23 SHA=fc0923aa13459cb2 COMMIT=timed-confirm428-530-g226da0b-dirty ENV=HH_BM2=2 HH_BM2_FX=0 HH_BM2_FX2=0 T=2026-12-04T21:00:40+08:00
+[dbg     0.001 ms] main entry, initializing CUDA context...
+[dbg   292.256 ms] CUDA context ready
+[dbg   292.406 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/nasa4704.mtx
+[dbg   303.807 ms] read done: 4704 x 4704, nnz=104756
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  5869.277 ms] [adapt] n=4704 maxrow=42 skew=1.9 → hash (-1.85 fp=2332870 mr=42 sk=1.9)
+[dbg  5869.296 ms] [hash] start (HASH_CAP=16384)
+[dbg  5869.849 ms] [hash-prof] h2d                0.068 ms
+[dbg  5869.858 ms] [hash] h2d
+[dbg  5904.416 ms] [hash] HASH_BI: B16 交织 104756 项(+1.6MB)
+[dbg  5904.822 ms] [hash-prof] count_flop         0.314 ms
+[dbg  5904.829 ms] [hash] avg_product=537.6 (total_flop=2528934)
+[dbg  5905.099 ms] [hash-prof] mh_construct       0.049 ms
+[dbg  5905.108 ms] [hash] est_expand=1.80(total_flop=2528934)
+[dbg  5905.183 ms] [hash-prof] mh_merge           0.063 ms
+[dbg  5905.418 ms] [hash-prof] est_scan           0.145 ms
+[dbg  5905.901 ms] [hash] diter bin=0 行 / 4704
+[dbg  5905.909 ms] [hash] k7 bin=0 行 / 4704
+[dbg  5905.914 ms] [hash] bins: 0:425 2:500 3:2363 4:1402 19:14 
+[dbg  5905.932 ms] [hash-prof] binning            0.376 ms
+[dbg  5908.720 ms] [hash] RTABLE: b9=0(0.00) b45=1(0.30) sz=0 → h69=1 h45=1 h55=1
+[bm2-stat] bin=4 mode=2 leg=0 rows=1402 taken_rows=1402 taken_flop=1035399 skip_rows=0 skip_flop=0 ovf_rows=0 elig_rows=1402 elig_flop=1035399 smem_words=256
+[dbg  5926.883 ms] [hash-prof] accumulate        17.835 ms
+[dbg  5926.912 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5927.117 ms] [hash-prof] cnnz_scan          0.156 ms
+[dbg  5927.124 ms] [hash] C_nnz=361492 (est=658545, 1.82x over-alloc)
+[dbg  5927.493 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5927.881 ms] [hash-prof] compact+sort       0.224 ms
+[dbg  5930.747 ms] [hash] rowtime(4704 行)→ /tmp/n2hot/nasa4704.nogate.1.rt
+[dbg  5930.987 ms] [hash-prof] d2h                0.203 ms
+[dbg  5931.402 ms] [hash-prof] TOTAL(GPU)       19.433 ms
+[dbg  5931.408 ms] warmup done
+[dbg  5931.423 ms] T4f adaptive self_product: start
+[dbg  5931.430 ms] [adapt] n=4704 maxrow=42 skew=1.9 → hash (-1.85 fp=2332870 mr=42 sk=1.9)
+[dbg  5931.433 ms] [hash] start (HASH_CAP=16384)
+[dbg  5931.522 ms] [hash-prof] h2d                0.062 ms
+[dbg  5931.526 ms] [hash] h2d
+[dbg  5931.641 ms] [hash] HASH_BI: B16 交织 104756 项(+1.6MB)
+[dbg  5931.786 ms] [hash-prof] count_flop         0.093 ms
+[dbg  5931.792 ms] [hash] avg_product=537.6 (total_flop=2528934)
+[dbg  5931.937 ms] [hash-prof] mh_construct       0.019 ms
+[dbg  5931.944 ms] [hash] est_expand=1.80(total_flop=2528934)
+[dbg  5931.979 ms] [hash-prof] mh_merge           0.021 ms
+[dbg  5932.156 ms] [hash-prof] est_scan           0.065 ms
+[dbg  5932.550 ms] [hash] diter bin=0 行 / 4704
+[dbg  5932.557 ms] [hash] k7 bin=0 行 / 4704
+[dbg  5932.561 ms] [hash] bins: 0:425 2:500 3:2363 4:1402 19:14 
+[dbg  5932.573 ms] [hash-prof] binning            0.171 ms
+[dbg  5932.589 ms] [hash] RTABLE: b9=0(0.00) b45=1(0.30) sz=0 → h69=1 h45=1 h55=1
+[bm2-stat] bin=4 mode=2 leg=0 rows=1402 taken_rows=1402 taken_flop=1035399 skip_rows=0 skip_flop=0 ovf_rows=0 elig_rows=1402 elig_flop=1035399 smem_words=256
+[dbg  5932.948 ms] [hash-prof] accumulate         0.190 ms
+[dbg  5932.964 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5933.054 ms] [hash-prof] cnnz_scan          0.058 ms
+[dbg  5933.060 ms] [hash] C_nnz=361492 (est=658545, 1.82x over-alloc)
+[dbg  5933.188 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5933.426 ms] [hash-prof] compact+sort       0.110 ms
+[dbg  5936.088 ms] [hash] rowtime(4704 行)→ /tmp/n2hot/nasa4704.nogate.1.rt
+[dbg  5936.337 ms] [hash-prof] d2h                0.213 ms
+[dbg  5936.791 ms] [hash-prof] TOTAL(GPU)        1.002 ms
+[dbg  5936.805 ms] T4f adaptive self_product: done (C_nnz=361492)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/nasa4704.mtx...
+Input A: 4704 x 4704, nnz = 104756, sparsity = 99.53%
+===============WARMINGUP (1 rounds)===============[adapt] n=4704 maxrow=42 skew=1.9 → hash (-1.85 fp=2332870 mr=42 sk=1.9)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=4704 maxrow=42 skew=1.9 → hash (-1.85 fp=2332870 mr=42 sk=1.9)
+Result C: 4704 x 4704, nnz = 361492, sparsity = 98.37%
+Time: 5.386 ms
+
+=== All tests completed ===

@@ -1,0 +1,76 @@
+BIN=spgemm_c23 SHA=fc0923aa13459cb2 COMMIT=timed-confirm428-530-g226da0b-dirty ENV=HH_BM2=2 HH_BM2_FX=0 HH_BM2_FX2=0 T=2026-12-04T20:52:53+08:00
+[dbg     0.000 ms] main entry, initializing CUDA context...
+[dbg   300.504 ms] CUDA context ready
+[dbg   300.638 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/graham1.mtx
+[dbg   537.492 ms] read done: 9035 x 9035, nnz=335504
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  6826.835 ms] [adapt] n=9035 maxrow=406 skew=10.9 → hash (pregate -3.74 fp=12458543 mr=406 sk=10.9)
+[dbg  6826.854 ms] [hash] start (HASH_CAP=16384)
+[dbg  6827.599 ms] [hash-prof] h2d                0.168 ms
+[dbg  6827.613 ms] [hash] h2d
+[dbg  6859.188 ms] [hash] HASH_BI: B16 交织 335504 项(+5.1MB)
+[dbg  6859.531 ms] [hash-prof] count_flop         0.275 ms
+[dbg  6859.541 ms] [hash] avg_product=1514.5 (total_flop=13683185)
+[dbg  6859.846 ms] [hash-prof] mh_construct       0.046 ms
+[dbg  6859.858 ms] [hash] est_expand=1.80(total_flop=13683185)
+[dbg  6859.969 ms] [hash-prof] mh_merge           0.100 ms
+[dbg  6860.229 ms] [hash-prof] est_scan           0.131 ms
+[dbg  6860.784 ms] [hash] diter bin=0 行 / 9035
+[dbg  6860.792 ms] [hash] k7 bin=0 行 / 9035
+[dbg  6860.797 ms] [hash] bins: 0:111 2:298 3:883 4:3938 5:2939 6:355 7:1 19:1 21:473 23:36 
+[dbg  6860.809 ms] [hash-prof] binning            0.398 ms
+[dbg  6863.474 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.81) sz=0 → h69=1 h45=1 h55=1
+[bm2-stat] bin=4 mode=2 leg=0 rows=3938 taken_rows=3938 taken_flop=5148515 skip_rows=0 skip_flop=0 ovf_rows=0 elig_rows=3938 elig_flop=5148515 smem_words=768
+[bm2-stat] bin=5 mode=2 leg=0 rows=2939 taken_rows=2939 taken_flop=7543433 skip_rows=0 skip_flop=0 ovf_rows=0 elig_rows=2939 elig_flop=7543433 smem_words=768
+[bm2-stat] bin=7 mode=2 leg=0 rows=1 taken_rows=1 taken_flop=13191 skip_rows=0 skip_flop=0 ovf_rows=0 elig_rows=1 elig_flop=13191 smem_words=512
+[dbg  6879.614 ms] [hash-prof] accumulate        15.879 ms
+[dbg  6879.633 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  6879.776 ms] [hash-prof] cnnz_scan          0.115 ms
+[dbg  6879.781 ms] [hash] C_nnz=1517944 (est=2791924, 1.84x over-alloc)
+[dbg  6880.083 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  6880.488 ms] [hash-prof] compact+sort       0.261 ms
+[dbg  6886.044 ms] [hash] rowtime(9035 行)→ /tmp/n2hot/graham1.nogate.1.rt
+[dbg  6886.844 ms] [hash-prof] d2h                0.756 ms
+[dbg  6887.462 ms] [hash-prof] TOTAL(GPU)       18.130 ms
+[dbg  6887.477 ms] warmup done
+[dbg  6887.498 ms] T4f adaptive self_product: start
+[dbg  6887.514 ms] [adapt] n=9035 maxrow=406 skew=10.9 → hash (pregate -3.74 fp=12458543 mr=406 sk=10.9)
+[dbg  6887.518 ms] [hash] start (HASH_CAP=16384)
+[dbg  6887.816 ms] [hash-prof] h2d                0.163 ms
+[dbg  6887.824 ms] [hash] h2d
+[dbg  6887.932 ms] [hash] HASH_BI: B16 交织 335504 项(+5.1MB)
+[dbg  6888.022 ms] [hash-prof] count_flop         0.058 ms
+[dbg  6888.027 ms] [hash] avg_product=1514.5 (total_flop=13683185)
+[dbg  6888.161 ms] [hash-prof] mh_construct       0.014 ms
+[dbg  6888.170 ms] [hash] est_expand=1.80(total_flop=13683185)
+[dbg  6888.239 ms] [hash-prof] mh_merge           0.059 ms
+[dbg  6888.386 ms] [hash-prof] est_scan           0.043 ms
+[dbg  6888.725 ms] [hash] diter bin=0 行 / 9035
+[dbg  6888.732 ms] [hash] k7 bin=0 行 / 9035
+[dbg  6888.736 ms] [hash] bins: 0:111 2:298 3:883 4:3938 5:2939 6:355 7:1 19:1 21:473 23:36 
+[dbg  6888.749 ms] [hash-prof] binning            0.138 ms
+[dbg  6888.764 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.81) sz=0 → h69=1 h45=1 h55=1
+[bm2-stat] bin=4 mode=2 leg=0 rows=3938 taken_rows=3938 taken_flop=5148515 skip_rows=0 skip_flop=0 ovf_rows=0 elig_rows=3938 elig_flop=5148515 smem_words=768
+[bm2-stat] bin=5 mode=2 leg=0 rows=2939 taken_rows=2939 taken_flop=7543433 skip_rows=0 skip_flop=0 ovf_rows=0 elig_rows=2939 elig_flop=7543433 smem_words=768
+[bm2-stat] bin=7 mode=2 leg=0 rows=1 taken_rows=1 taken_flop=13191 skip_rows=0 skip_flop=0 ovf_rows=0 elig_rows=1 elig_flop=13191 smem_words=512
+[dbg  6889.455 ms] [hash-prof] accumulate         0.466 ms
+[dbg  6889.469 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  6889.541 ms] [hash-prof] cnnz_scan          0.046 ms
+[dbg  6889.545 ms] [hash] C_nnz=1517944 (est=2791924, 1.84x over-alloc)
+[dbg  6889.651 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  6889.949 ms] [hash-prof] compact+sort       0.180 ms
+[dbg  6895.468 ms] [hash] rowtime(9035 行)→ /tmp/n2hot/graham1.nogate.1.rt
+[dbg  6896.261 ms] [hash-prof] d2h                0.762 ms
+[dbg  6896.823 ms] [hash-prof] TOTAL(GPU)        1.929 ms
+[dbg  6896.833 ms] T4f adaptive self_product: done (C_nnz=1517944)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/graham1.mtx...
+Input A: 9035 x 9035, nnz = 335504, sparsity = 99.59%
+===============WARMINGUP (1 rounds)===============[adapt] n=9035 maxrow=406 skew=10.9 → hash (pregate -3.74 fp=12458543 mr=406 sk=10.9)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=9035 maxrow=406 skew=10.9 → hash (pregate -3.74 fp=12458543 mr=406 sk=10.9)
+Result C: 9035 x 9035, nnz = 1517944, sparsity = 98.14%
+Time: 9.338 ms
+
+=== All tests completed ===

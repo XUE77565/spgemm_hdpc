@@ -1,0 +1,74 @@
+BIN=spgemm_c23 SHA=fc0923aa13459cb2 COMMIT=timed-confirm428-530-g226da0b-dirty ENV= T=2026-12-04T20:42:28+08:00
+[dbg     0.000 ms] main entry, initializing CUDA context...
+[dbg   303.121 ms] CUDA context ready
+[dbg   303.263 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/cavity10.mtx
+[dbg   358.061 ms] read done: 2597 x 2597, nnz=76367
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  5991.349 ms] [adapt] n=2597 maxrow=62 skew=2.1 → hash (-1.47 fp=2245637 mr=62 sk=2.1)
+[dbg  5991.367 ms] [hash] start (HASH_CAP=16384)
+[dbg  5991.911 ms] [hash-prof] h2d                0.053 ms
+[dbg  5991.923 ms] [hash] h2d
+[dbg  6024.558 ms] [hash] HASH_BI: B16 交织 76367 项(+1.2MB)
+[dbg  6024.911 ms] [hash-prof] count_flop         0.284 ms
+[dbg  6024.923 ms] [hash] avg_product=1097.3 (total_flop=2849767)
+[dbg  6025.218 ms] [hash-prof] mh_construct       0.043 ms
+[dbg  6025.228 ms] [hash] est_expand=1.80(total_flop=2849767)
+[dbg  6025.295 ms] [hash-prof] mh_merge           0.057 ms
+[dbg  6025.550 ms] [hash-prof] est_scan           0.139 ms
+[dbg  6026.110 ms] [hash] diter bin=0 行 / 2597
+[dbg  6026.121 ms] [hash] k7 bin=0 行 / 2597
+[dbg  6026.124 ms] [hash] bins: 2:44 3:512 4:1767 5:274 
+[dbg  6026.137 ms] [hash-prof] binning            0.407 ms
+[dbg  6028.805 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.79) sz=0 → h69=1 h45=1 h55=1
+[bm2-stat] bin=4 mode=2 leg=0 rows=1767 taken_rows=1733 taken_flop=1881298 skip_rows=34 skip_flop=78032 ovf_rows=0 elig_rows=1733 elig_flop=1881298 smem_words=256
+[bm2-stat] bin=5 mode=2 leg=0 rows=274 taken_rows=274 taken_flop=623564 skip_rows=0 skip_flop=0 ovf_rows=0 elig_rows=274 elig_flop=623564 smem_words=256
+[dbg  6047.873 ms] [hash-prof] accumulate        18.809 ms
+[dbg  6047.890 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  6048.056 ms] [hash-prof] cnnz_scan          0.135 ms
+[dbg  6048.061 ms] [hash] C_nnz=333396 (est=614654, 1.84x over-alloc)
+[dbg  6048.351 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  6048.576 ms] [hash-prof] compact+sort       0.081 ms
+[dbg  6050.344 ms] [hash] rowtime(2597 行)→ /tmp/n2hot/cavity10.def.1.rt
+[dbg  6050.556 ms] [hash-prof] d2h                0.180 ms
+[dbg  6051.034 ms] [hash-prof] TOTAL(GPU)       20.187 ms
+[dbg  6051.047 ms] warmup done
+[dbg  6051.066 ms] T4f adaptive self_product: start
+[dbg  6051.075 ms] [adapt] n=2597 maxrow=62 skew=2.1 → hash (-1.47 fp=2245637 mr=62 sk=2.1)
+[dbg  6051.079 ms] [hash] start (HASH_CAP=16384)
+[dbg  6051.160 ms] [hash-prof] h2d                0.050 ms
+[dbg  6051.165 ms] [hash] h2d
+[dbg  6051.284 ms] [hash] HASH_BI: B16 交织 76367 项(+1.2MB)
+[dbg  6051.370 ms] [hash-prof] count_flop         0.056 ms
+[dbg  6051.375 ms] [hash] avg_product=1097.3 (total_flop=2849767)
+[dbg  6051.491 ms] [hash-prof] mh_construct       0.014 ms
+[dbg  6051.497 ms] [hash] est_expand=1.80(total_flop=2849767)
+[dbg  6051.525 ms] [hash-prof] mh_merge           0.017 ms
+[dbg  6051.670 ms] [hash-prof] est_scan           0.040 ms
+[dbg  6051.943 ms] [hash] diter bin=0 行 / 2597
+[dbg  6051.949 ms] [hash] k7 bin=0 行 / 2597
+[dbg  6051.952 ms] [hash] bins: 2:44 3:512 4:1767 5:274 
+[dbg  6051.965 ms] [hash-prof] binning            0.138 ms
+[dbg  6051.980 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.79) sz=0 → h69=1 h45=1 h55=1
+[bm2-stat] bin=4 mode=2 leg=0 rows=1767 taken_rows=1733 taken_flop=1881298 skip_rows=34 skip_flop=78032 ovf_rows=0 elig_rows=1733 elig_flop=1881298 smem_words=256
+[bm2-stat] bin=5 mode=2 leg=0 rows=274 taken_rows=274 taken_flop=623564 skip_rows=0 skip_flop=0 ovf_rows=0 elig_rows=274 elig_flop=623564 smem_words=256
+[dbg  6052.417 ms] [hash-prof] accumulate         0.218 ms
+[dbg  6052.432 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  6052.498 ms] [hash-prof] cnnz_scan          0.044 ms
+[dbg  6052.503 ms] [hash] C_nnz=333396 (est=614654, 1.84x over-alloc)
+[dbg  6052.607 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  6052.783 ms] [hash-prof] compact+sort       0.044 ms
+[dbg  6054.507 ms] [hash] rowtime(2597 行)→ /tmp/n2hot/cavity10.def.1.rt
+[dbg  6054.720 ms] [hash-prof] d2h                0.178 ms
+[dbg  6055.167 ms] [hash-prof] TOTAL(GPU)        0.798 ms
+[dbg  6055.176 ms] T4f adaptive self_product: done (C_nnz=333396)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/cavity10.mtx...
+Input A: 2597 x 2597, nnz = 76367, sparsity = 98.87%
+===============WARMINGUP (1 rounds)===============[adapt] n=2597 maxrow=62 skew=2.1 → hash (-1.47 fp=2245637 mr=62 sk=2.1)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=2597 maxrow=62 skew=2.1 → hash (-1.47 fp=2245637 mr=62 sk=2.1)
+Result C: 2597 x 2597, nnz = 333396, sparsity = 95.06%
+Time: 4.113 ms
+
+=== All tests completed ===

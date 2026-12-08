@@ -1,0 +1,72 @@
+BIN=spgemm_c23 SHA=fc0923aa13459cb2 COMMIT=timed-confirm428-530-g226da0b-dirty ENV=HH_BM2=2 HH_BM2_FX=0 HH_BM2_FX2=0 T=2026-12-04T20:52:29+08:00
+[dbg     0.000 ms] main entry, initializing CUDA context...
+[dbg   303.728 ms] CUDA context ready
+[dbg   303.883 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/garon1.mtx
+[dbg   359.059 ms] read done: 3175 x 3175, nnz=88927
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  5516.293 ms] [adapt] n=3175 maxrow=45 skew=1.6 → hash (-1.66 fp=2490712 mr=45 sk=1.6)
+[dbg  5516.316 ms] [hash] start (HASH_CAP=16384)
+[dbg  5516.717 ms] [hash-prof] h2d                0.086 ms
+[dbg  5516.727 ms] [hash] h2d
+[dbg  5542.815 ms] [hash] HASH_BI: B16 交织 88927 项(+1.4MB)
+[dbg  5543.157 ms] [hash-prof] count_flop         0.275 ms
+[dbg  5543.166 ms] [hash] avg_product=900.2 (total_flop=2858235)
+[dbg  5543.442 ms] [hash-prof] mh_construct       0.038 ms
+[dbg  5543.452 ms] [hash] est_expand=1.80(total_flop=2858235)
+[dbg  5543.512 ms] [hash-prof] mh_merge           0.050 ms
+[dbg  5543.740 ms] [hash-prof] est_scan           0.118 ms
+[dbg  5544.267 ms] [hash] diter bin=0 行 / 3175
+[dbg  5544.279 ms] [hash] k7 bin=0 行 / 3175
+[dbg  5544.283 ms] [hash] bins: 0:3 2:24 3:1174 4:1974 
+[dbg  5544.294 ms] [hash-prof] binning            0.359 ms
+[dbg  5546.650 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.62) sz=0 → h69=1 h45=1 h55=1
+[bm2-stat] bin=4 mode=2 leg=0 rows=1974 taken_rows=1974 taken_flop=2097534 skip_rows=0 skip_flop=0 ovf_rows=0 elig_rows=1974 elig_flop=2097534 smem_words=256
+[dbg  5560.979 ms] [hash-prof] accumulate        14.071 ms
+[dbg  5560.997 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5561.142 ms] [hash-prof] cnnz_scan          0.116 ms
+[dbg  5561.148 ms] [hash] C_nnz=325469 (est=585771, 1.80x over-alloc)
+[dbg  5561.416 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5561.744 ms] [hash-prof] compact+sort       0.117 ms
+[dbg  5563.723 ms] [hash] rowtime(3175 行)→ /tmp/n2hot/garon1.nogate.1.rt
+[dbg  5563.911 ms] [hash-prof] d2h                0.158 ms
+[dbg  5564.339 ms] [hash-prof] TOTAL(GPU)       15.389 ms
+[dbg  5564.348 ms] warmup done
+[dbg  5564.367 ms] T4f adaptive self_product: start
+[dbg  5564.377 ms] [adapt] n=3175 maxrow=45 skew=1.6 → hash (-1.66 fp=2490712 mr=45 sk=1.6)
+[dbg  5564.381 ms] [hash] start (HASH_CAP=16384)
+[dbg  5564.469 ms] [hash-prof] h2d                0.055 ms
+[dbg  5564.474 ms] [hash] h2d
+[dbg  5564.589 ms] [hash] HASH_BI: B16 交织 88927 项(+1.4MB)
+[dbg  5564.674 ms] [hash-prof] count_flop         0.054 ms
+[dbg  5564.679 ms] [hash] avg_product=900.2 (total_flop=2858235)
+[dbg  5564.799 ms] [hash-prof] mh_construct       0.012 ms
+[dbg  5564.808 ms] [hash] est_expand=1.80(total_flop=2858235)
+[dbg  5564.833 ms] [hash-prof] mh_merge           0.014 ms
+[dbg  5564.959 ms] [hash-prof] est_scan           0.038 ms
+[dbg  5565.212 ms] [hash] diter bin=0 行 / 3175
+[dbg  5565.218 ms] [hash] k7 bin=0 行 / 3175
+[dbg  5565.222 ms] [hash] bins: 0:3 2:24 3:1174 4:1974 
+[dbg  5565.233 ms] [hash-prof] binning            0.123 ms
+[dbg  5565.248 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.62) sz=0 → h69=1 h45=1 h55=1
+[bm2-stat] bin=4 mode=2 leg=0 rows=1974 taken_rows=1974 taken_flop=2097534 skip_rows=0 skip_flop=0 ovf_rows=0 elig_rows=1974 elig_flop=2097534 smem_words=256
+[dbg  5565.620 ms] [hash-prof] accumulate         0.163 ms
+[dbg  5565.634 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5565.699 ms] [hash-prof] cnnz_scan          0.042 ms
+[dbg  5565.703 ms] [hash] C_nnz=325469 (est=585771, 1.80x over-alloc)
+[dbg  5565.815 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5565.989 ms] [hash-prof] compact+sort       0.057 ms
+[dbg  5567.965 ms] [hash] rowtime(3175 行)→ /tmp/n2hot/garon1.nogate.1.rt
+[dbg  5568.143 ms] [hash-prof] d2h                0.150 ms
+[dbg  5568.558 ms] [hash-prof] TOTAL(GPU)        0.709 ms
+[dbg  5568.567 ms] T4f adaptive self_product: done (C_nnz=325469)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/garon1.mtx...
+Input A: 3175 x 3175, nnz = 88927, sparsity = 99.12%
+===============WARMINGUP (1 rounds)===============[adapt] n=3175 maxrow=45 skew=1.6 → hash (-1.66 fp=2490712 mr=45 sk=1.6)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=3175 maxrow=45 skew=1.6 → hash (-1.66 fp=2490712 mr=45 sk=1.6)
+Result C: 3175 x 3175, nnz = 325469, sparsity = 96.77%
+Time: 4.204 ms
+
+=== All tests completed ===

@@ -1,0 +1,76 @@
+BIN=spgemm_c23 SHA=fc0923aa13459cb2 COMMIT=timed-confirm428-530-g226da0b-dirty ENV= T=2026-12-04T21:01:39+08:00
+[dbg     0.001 ms] main entry, initializing CUDA context...
+[dbg   309.785 ms] CUDA context ready
+[dbg   309.937 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/vibrobox.mtx
+[dbg   378.488 ms] read done: 12328 x 12328, nnz=342828
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[dbg  5090.594 ms] [adapt] n=12328 maxrow=121 skew=4.4 → hash (pregate -3.65 fp=9533666 mr=121 sk=4.4)
+[dbg  5090.607 ms] [hash] start (HASH_CAP=16384)
+[dbg  5091.236 ms] [hash-prof] h2d                0.166 ms
+[dbg  5091.241 ms] [hash] h2d
+[dbg  5120.806 ms] [hash] HASH_BI: B16 交织 342828 项(+5.2MB)
+[dbg  5121.101 ms] [hash-prof] count_flop         0.233 ms
+[dbg  5121.106 ms] [hash] avg_product=1032.2 (total_flop=12724852)
+[dbg  5121.337 ms] [hash-prof] mh_construct       0.044 ms
+[dbg  5121.346 ms] [hash] est_expand=1.80(total_flop=12724852)
+[dbg  5121.421 ms] [hash-prof] mh_merge           0.063 ms
+[dbg  5121.643 ms] [hash-prof] est_scan           0.110 ms
+[dbg  5122.100 ms] [hash] diter bin=0 行 / 12328
+[dbg  5122.104 ms] [hash] k7 bin=0 行 / 12328
+[dbg  5122.107 ms] [hash] bins: 0:356 2:552 3:1975 4:5116 5:2840 6:1292 7:197 
+[dbg  5122.118 ms] [hash-prof] binning            0.321 ms
+[dbg  5124.217 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.65) sz=1 → h69=1 h45=1 h55=1
+[bm2-stat] bin=4 mode=2 leg=0 rows=5116 taken_rows=5116 taken_flop=3583327 skip_rows=0 skip_flop=0 ovf_rows=0 elig_rows=5116 elig_flop=3583327 smem_words=1024
+[bm2-stat] bin=5 mode=2 leg=0 rows=2840 taken_rows=2840 taken_flop=3675281 skip_rows=0 skip_flop=0 ovf_rows=0 elig_rows=2840 elig_flop=3675281 smem_words=1024
+[bm2-stat] bin=7 mode=2 leg=0 rows=197 taken_rows=96 taken_flop=404922 skip_rows=101 skip_flop=703362 ovf_rows=0 elig_rows=96 elig_flop=404922 smem_words=1024
+[dbg  5139.006 ms] [hash-prof] accumulate        14.550 ms
+[dbg  5139.021 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5139.157 ms] [hash-prof] cnnz_scan          0.108 ms
+[dbg  5139.160 ms] [hash] C_nnz=2471588 (est=4455854, 1.80x over-alloc)
+[dbg  5139.408 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5139.778 ms] [hash-prof] compact+sort       0.231 ms
+[dbg  5144.102 ms] [hash] rowtime(12328 行)→ /tmp/n2hot/vibrobox.def.1.rt
+[dbg  5146.025 ms] [hash-prof] d2h                1.889 ms
+[dbg  5146.641 ms] [hash-prof] TOTAL(GPU)       17.715 ms
+[dbg  5146.655 ms] warmup done
+[dbg  5146.678 ms] T4f adaptive self_product: start
+[dbg  5146.701 ms] [adapt] n=12328 maxrow=121 skew=4.4 → hash (pregate -3.65 fp=9533666 mr=121 sk=4.4)
+[dbg  5146.705 ms] [hash] start (HASH_CAP=16384)
+[dbg  5147.013 ms] [hash-prof] h2d                0.167 ms
+[dbg  5147.017 ms] [hash] h2d
+[dbg  5147.103 ms] [hash] HASH_BI: B16 交织 342828 项(+5.2MB)
+[dbg  5147.187 ms] [hash-prof] count_flop         0.056 ms
+[dbg  5147.194 ms] [hash] avg_product=1032.2 (total_flop=12724852)
+[dbg  5147.308 ms] [hash-prof] mh_construct       0.015 ms
+[dbg  5147.314 ms] [hash] est_expand=1.80(total_flop=12724852)
+[dbg  5147.358 ms] [hash-prof] mh_merge           0.035 ms
+[dbg  5147.485 ms] [hash-prof] est_scan           0.038 ms
+[dbg  5147.822 ms] [hash] diter bin=0 行 / 12328
+[dbg  5147.829 ms] [hash] k7 bin=0 行 / 12328
+[dbg  5147.832 ms] [hash] bins: 0:356 2:552 3:1975 4:5116 5:2840 6:1292 7:197 
+[dbg  5147.844 ms] [hash-prof] binning            0.135 ms
+[dbg  5147.857 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.65) sz=1 → h69=1 h45=1 h55=1
+[bm2-stat] bin=4 mode=2 leg=0 rows=5116 taken_rows=5116 taken_flop=3583327 skip_rows=0 skip_flop=0 ovf_rows=0 elig_rows=5116 elig_flop=3583327 smem_words=1024
+[bm2-stat] bin=5 mode=2 leg=0 rows=2840 taken_rows=2840 taken_flop=3675281 skip_rows=0 skip_flop=0 ovf_rows=0 elig_rows=2840 elig_flop=3675281 smem_words=1024
+[bm2-stat] bin=7 mode=2 leg=0 rows=197 taken_rows=96 taken_flop=404922 skip_rows=101 skip_flop=703362 ovf_rows=0 elig_rows=96 elig_flop=404922 smem_words=1024
+[dbg  5148.477 ms] [hash-prof] accumulate         0.433 ms
+[dbg  5148.499 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5148.560 ms] [hash-prof] cnnz_scan          0.040 ms
+[dbg  5148.564 ms] [hash] C_nnz=2471588 (est=4455854, 1.80x over-alloc)
+[dbg  5148.668 ms] [hash] compact in_place=0 (min_margin=0)
+[dbg  5148.954 ms] [hash-prof] compact+sort       0.195 ms
+[dbg  5152.930 ms] [hash] rowtime(12328 行)→ /tmp/n2hot/vibrobox.def.1.rt
+[dbg  5154.268 ms] [hash-prof] d2h                1.316 ms
+[dbg  5154.670 ms] [hash-prof] TOTAL(GPU)        2.430 ms
+[dbg  5154.676 ms] T4f adaptive self_product: done (C_nnz=2471588)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/vibrobox.mtx...
+Input A: 12328 x 12328, nnz = 342828, sparsity = 99.77%
+===============WARMINGUP (1 rounds)===============[adapt] n=12328 maxrow=121 skew=4.4 → hash (pregate -3.65 fp=9533666 mr=121 sk=4.4)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=12328 maxrow=121 skew=4.4 → hash (pregate -3.65 fp=9533666 mr=121 sk=4.4)
+Result C: 12328 x 12328, nnz = 2471588, sparsity = 98.37%
+Time: 8.000 ms
+
+=== All tests completed ===
