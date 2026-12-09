@@ -5722,7 +5722,7 @@ static void hash_product(
         d_tflop = decltype(d_tflop)(dev_alloc(sizeof(long long)));
         d_avg_gate = decltype(d_avg_gate)(dev_alloc(sizeof(int)));
         prof("count_flop", [&]{
-            count_flop_span_kernel<<<(A_rows * 32 + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(
+            count_flop_span_kernel<<<((unsigned long long)A_rows * 32 + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(
                 dA_rp, dA_ci, A_rows, dB_rp, dB_ci, d_flop, d_span_lo, d_span_len, d_maxbl);
             CHECK_CUDA(cudaMemset(d_tflop, 0, sizeof(long long)));
             flop_reduce_kernel<<<(A_rows + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(d_flop, A_rows, d_tflop);
@@ -5737,10 +5737,10 @@ static void hash_product(
             count_flop_tiny_kernel<<<(A_rows + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(
                 dA_rp, dA_ci, A_rows, dB_rp, dB_ci, d_flop, d_span_lo, d_span_len, d_maxbl);
         else if (!att)
-            count_flop_span_kernel<<<(A_rows * 32 + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(
+            count_flop_span_kernel<<<((unsigned long long)A_rows * 32 + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(
                 dA_rp, dA_ci, A_rows, dB_rp, dB_ci, d_flop, d_span_lo, d_span_len, d_maxbl);
         else {   // att:count 外层=dB_rp(CSC)与 row_span 外层=dA_rp 语义不同,保留双核
-            count_intermediates_par_kernel<<<(A_rows * 32 + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(dB_rp, dB_ci, A_rows, d_flop);
+            count_intermediates_par_kernel<<<((unsigned long long)A_rows * 32 + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(dB_rp, dB_ci, A_rows, d_flop);
             row_span_kernel<<<(A_rows + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(dA_rp, dA_ci, A_rows, dB_rp, dB_ci, d_span_lo, d_span_len, d_maxbl);
         }
         CHECK_CUDA(cudaGetLastError());
@@ -7145,6 +7145,26 @@ static void hash_product(
                         d_ovf_rows, d_ovf_cnt, d_row_ovf);
                     heavy_seg_kernel<<<(n + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(
                         rows_ptr, n, d_off, d_row_nnz, d_seg_beg, d_seg_end);
+                    if (total_est > (long long)INT_MAX) {   // H8b(审码 2026-12-08 二.1):SortPairs 的 num_items 形参是 int,ll 隐式截断 → 判废回退 merge
+                        fprintf(stderr, "[hash] BIN_HEAVY total_est=%lld > INT_MAX:cub 分段排序 int 截断 → 判废回退 merge\n", total_est);
+                        *C_buffer_out = nullptr; *C_rows = A_rows; *C_cols = A_cols; *C_nnz = -1;
+                        if (!s_r2_arena_active) { dev_free(rtc); dev_free(rtv); dev_free(rk); dev_free(rv); }
+                        dev_free(rk2); dev_free(rv2); dev_free(rct);
+                        dev_free(d_rht); dev_free(d_rtab);
+                        if (!s_r2_arena_active) { dev_free(d_rslot); dev_free(d_roff); }
+                        dev_free(d_rsb); dev_free(d_rse);
+                        dev_free(dA); dev_free(d_off); dev_free(d_row_nnz);
+                        dev_free(d_overflow); dev_free(d_tmp_key); dev_free(d_tmp_val);
+                        dev_free(d_bkid); dev_free(d_cnt); dev_free(d_offb); dev_free(d_pos); dev_free(d_sort); dev_free(d_est); dev_free(d_span_lo); dev_free(d_span_len); dev_free(d_maxbl); for (int vb_ = 0; vb_ <= HASH_LADDER_MAX_BIN; vb_++) dev_free(d_gv_bins[vb_]); dev_free(d_gv_off);
+                        dev_free(d_csc_cp); dev_free(d_csc_ri); dev_free(d_csc_val); dev_free(dB16);
+                        dev_free(d_heavy_ht); dev_free(d_heavy_tab_off); dev_free(d_tab_col); dev_free(d_tab_val);
+                        dev_free(d_seg_beg); dev_free(d_seg_end); dev_free(d_scr_key); dev_free(d_scr_val); dev_free(d_cub_tmp);
+                        dev_free(d_ovf_rows); dev_free(d_ovf_cnt); dev_free(d_row_ovf);
+                        dev_free(d_flop);
+                        dev_free(d_fus_unsort); dev_free(d_fus_list); dev_free(d_fus_cnt);
+                        dev_free(d_gfall); dev_free(d_ce); dev_free(d_all);
+                        return;
+                    }
                     size_t cub_bytes = 0;
                     CHECK_CUDA(cub::DeviceSegmentedRadixSort::SortPairs(
                         nullptr, cub_bytes, d_tmp_key, d_scr_key, d_tmp_val, d_scr_val,
@@ -7515,6 +7535,26 @@ static void hash_product(
                         dbg("[hash] docs/54 retry 免排序: %d 行(r_slots=%lld)→csort\n", h_ovf, r_slots);
                     } else {
                         // 大 retry 集:回退 cub 分段排序(单次批量排序 > 逐行 csort)
+                        if (r_slots > (long long)INT_MAX) {   // H8b(审码 2026-12-08 二.1):SortPairs num_items=int,ll 截断 → 判废回退 merge
+                            fprintf(stderr, "[hash] r_slots=%lld > INT_MAX:retry cub 排序 int 截断 → 判废回退 merge\n", r_slots);
+                            *C_buffer_out = nullptr; *C_rows = A_rows; *C_cols = A_cols; *C_nnz = -1;
+                            if (!s_r2_arena_active) { dev_free(rtc); dev_free(rtv); dev_free(rk); dev_free(rv); }
+                            dev_free(rk2); dev_free(rv2); dev_free(rct);
+                            dev_free(d_rht); dev_free(d_rtab);
+                            if (!s_r2_arena_active) { dev_free(d_rslot); dev_free(d_roff); }
+                            dev_free(d_rsb); dev_free(d_rse);
+                            dev_free(dA); dev_free(d_off); dev_free(d_row_nnz);
+                            dev_free(d_overflow); dev_free(d_tmp_key); dev_free(d_tmp_val);
+                            dev_free(d_bkid); dev_free(d_cnt); dev_free(d_offb); dev_free(d_pos); dev_free(d_sort); dev_free(d_est); dev_free(d_span_lo); dev_free(d_span_len); dev_free(d_maxbl); for (int vb_ = 0; vb_ <= HASH_LADDER_MAX_BIN; vb_++) dev_free(d_gv_bins[vb_]); dev_free(d_gv_off);
+                            dev_free(d_csc_cp); dev_free(d_csc_ri); dev_free(d_csc_val); dev_free(dB16);
+                            dev_free(d_heavy_ht); dev_free(d_heavy_tab_off); dev_free(d_tab_col); dev_free(d_tab_val);
+                            dev_free(d_seg_beg); dev_free(d_seg_end); dev_free(d_scr_key); dev_free(d_scr_val); dev_free(d_cub_tmp);
+                            dev_free(d_ovf_rows); dev_free(d_ovf_cnt); dev_free(d_row_ovf);
+                            dev_free(d_flop);
+                            dev_free(d_fus_unsort); dev_free(d_fus_list); dev_free(d_fus_cnt);
+                            dev_free(d_gfall); dev_free(d_ce); dev_free(d_all);
+                            return;
+                        }
                         rk2 = decltype(rk2)(dev_alloc((size_t)r_slots * sizeof(unsigned long long)));
                         rv2 = decltype(rv2)(dev_alloc((size_t)r_slots * sizeof(double)));
                         d_rsb = decltype(d_rsb)(dev_alloc(h_ovf * sizeof(int)));
@@ -7606,6 +7646,15 @@ static void hash_product(
     int *dC_rp; dC_rp = decltype(dC_rp)(dev_alloc((A_rows + 1) * sizeof(int)));
     int C_nnz_result;
     prof("cnnz_scan", [&]{
+        // H8b(审码 2026-12-08 二.1):int 扫描 Σrow_nnz>2^31 时回绕【可为正】,原负值检查漏过;
+        // 先 ll 精确求和(0LL 起步,同 5705/5733 既有安全式),超界置负走下方判废链
+        long long cnnz_total = thrust::reduce(thrust::device_ptr<int>(d_row_nnz),
+                                              thrust::device_ptr<int>(d_row_nnz + A_rows), 0LL);
+        if (cnnz_total > (long long)INT_MAX) {
+            fprintf(stderr, "[hash] C_nnz int32 溢出(Σrow_nnz=%lld > 2^31-1,正回绕)→ 判废回退 merge\n", cnnz_total);
+            C_nnz_result = -1;
+            return;
+        }
         CHECK_CUDA(cudaMemset(dC_rp, 0, sizeof(int)));
         if (A_rows <= MAX_BLOCK_THREADS) {
             int b = 1; while (b < A_rows) b <<= 1;                       // 小阵:单 block scan(1 launch)
