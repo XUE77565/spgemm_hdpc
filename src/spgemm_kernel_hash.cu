@@ -7384,6 +7384,7 @@ static void hash_product(
                     std::vector<int> rows_s, rows_g;   // v40 按行分流结果,提升到两层可见:鲸鱼子集重建
                     long long mf = 0;                  // 必须复用 rows_g 本体(study/17 雷:二次重筛条件
                     long long mf_g = 0;                // R1c:全局路最大 flop → S 段数
+                    bool dense_origin_ovf = false;     // H4(审码 2026-12-08 二.1):异源溢出标记(dense 路径,flop 无效)→ sortfree 守卫退化为 A_cols 判
                                                        // ≠ 分流补集 → h_ovf_g > rg.size() → 拷未初始化尾段
                                                        // = 垃圾行号 → retry_prep flop[]/row_ovf[] 越界读写)
                     if (g_retry_smem && h_ovf > 0) {
@@ -7412,7 +7413,7 @@ static void hash_product(
                             // hf≈0 = 异源溢出标记(dense 组合路径,flop 无效)→ 留老路吃默认大表;
                             // 正常 hash 行:2×flop ≤ HASH_CAP 且 flop ≥ 2^10 才上 SMEM 车
                             if (hf[t] >= (1 << 10) && 2LL * hf[t] <= HASH_CAP) { rows_s.push_back(hr[t]); mf = std::max(mf, (long long)hf[t]); }
-                            else { rows_g.push_back(hr[t]); mf_g = std::max(mf_g, (long long)hf[t]); }   // R1c:鲸鱼段数定 S
+                            else { rows_g.push_back(hr[t]); mf_g = std::max(mf_g, (long long)hf[t]); if (hf[t] < (1 << 10)) dense_origin_ovf = true; }   // R1c:鲸鱼段数定 S;H4:hf<2^10 含异源标记(flop 无效;合法小 flop 行保守归此,只损资格不损正确)
                         }
                         int h_ovf_s = (int)rows_s.size(); h_ovf_g = (int)rows_g.size();
                         if (h_ovf_s) {
@@ -7437,7 +7438,15 @@ static void hash_product(
                                 h_ovf_s, h_ovf, rht, smem_r / 1024.0, h_ovf_g);
                         }
                     }
-                    bool retry_sortfree = h_ovf < RETRY_SORTFREE_MAX;
+                    // H4(审码 2026-12-08 二.1):免排序善后 launch_csort<CSORT_TPB_B,CSORT_IPT_B> 每行
+                    // 容量 = 256×64 = 16384,重试行 row_nnz 超 CAP 只排写前 CAP 项 = 输出位损坏。
+                    // 行 nnz ≤ min(flop, A_cols):车行 flop ≤ HASH_CAP/2 = 8192 天然安全;鲸鱼行按
+                    // max(mf, mf_g) 判;异源标记(flop 无效)或 RETRY_SMEM=0 无读数 → 只剩 A_cols 上界。
+                    long long nnz_bound = (long long)A_cols;
+                    if (g_retry_smem && !dense_origin_ovf)
+                        nnz_bound = std::min(nnz_bound, std::max(mf, mf_g));
+                    bool retry_sortfree = h_ovf < RETRY_SORTFREE_MAX
+                        && nnz_bound <= (long long)CSORT_TPB_B * CSORT_IPT_B;
                     if (h_ovf_g) {
                         const int *glb_rows = d_ovf_rows; int glb_n = h_ovf;
                         long long *rht_g = d_rht, *rtab_g = d_rtab;
