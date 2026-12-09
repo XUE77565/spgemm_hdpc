@@ -4311,8 +4311,8 @@ static void launch_csort_counting(int n, const int *rows_ptr, const long long *d
 // barrier 全 SM 干等;<1024,8192> 同 SMEM 1块/SM=1024线程=50%占用,STG 16→8 减寄存器)
 static void launch_cs8192(int n, const int *rows_ptr, const long long *d_off, const int *d_row_nnz,
                           const int *dC_rp, const unsigned long long *k, const double *v,
-                          int *dC_ci, double *dC_val) {
-    launch_csort_counting<512, 8192>(n, rows_ptr, d_off, d_row_nnz, dC_rp, k, v, dC_ci, dC_val);
+                          int *dC_ci, double *dC_val, const int *skip) {
+    launch_csort_counting<512, 8192>(n, rows_ptr, d_off, d_row_nnz, dC_rp, k, v, dC_ci, dC_val, skip);   // H6:skip 穿传
 }
 
 // 刀16b:bin8 按真 d 劈双 CAP(d_row_nnz 排序时已知)——d≤4096 走 <512,4096>(60KB→3块/SM=75%占用,
@@ -4328,10 +4328,10 @@ static __global__ void cs_part_kernel(const int *rows, int n, const int *d_row_n
 // env CS16B(默认关):=1 开 bin8 双 CAP 劈分
 static void launch_cs8192_part(int n, const int *rows_ptr, const long long *d_off, const int *d_row_nnz,
                                const int *dC_rp, const unsigned long long *k, const double *v,
-                               int *dC_ci, double *dC_val, int *scratch2, int thr) {
+                               int *dC_ci, double *dC_val, int *scratch2, int thr, const int *skip) {
     static int g_cs16b = -1;
     if (g_cs16b < 0) { const char *e = getenv("CS16B"); g_cs16b = (e && *e && atoi(e) == 0) ? 0 : 1; }   // 刀16 翻默认 ON
-    if (!g_cs16b || n < 8192) { launch_cs8192(n, rows_ptr, d_off, d_row_nnz, dC_rp, k, v, dC_ci, dC_val); return; }   // 规模门:小 bin8 人口免劈分(host 同步固定开销>F2 +3.6% 相位代价源)
+    if (!g_cs16b || n < 8192) { launch_cs8192(n, rows_ptr, d_off, d_row_nnz, dC_rp, k, v, dC_ci, dC_val, skip); return; }   // 规模门:小 bin8 人口免劈分(host 同步固定开销>F2 +3.6% 相位代价源)
     int *cnt_lo = scratch2, *cnt_hi = scratch2 + 1;
     int *list_lo = scratch2 + 2, *list_hi = scratch2 + 2 + n;
     CHECK_CUDA(cudaMemsetAsync(scratch2, 0, 2 * sizeof(int)));
@@ -4341,10 +4341,10 @@ static void launch_cs8192_part(int n, const int *rows_ptr, const long long *d_of
     CHECK_CUDA(cudaDeviceSynchronize());
     static int g_cs16c = -1;
     if (g_cs16c < 0) { const char *e2 = getenv("CS16C"); g_cs16c = (e2 && *e2 && atoi(e2) == 0) ? 0 : 1; }   // 刀16 翻默认 ON
-    if (h2[0] > 0) { if (g_cs16c) launch_csort_counting<512, 4096, 2048>(h2[0], list_lo, d_off, d_row_nnz, dC_rp, k, v, dC_ci, dC_val);   // NB=2048
-                     else         launch_csort_counting<512, 4096>(h2[0], list_lo, d_off, d_row_nnz, dC_rp, k, v, dC_ci, dC_val); }
-    if (h2[1] > 0) { if (g_cs16c) launch_csort_counting<512, 8192, 4096>(h2[1], list_hi, d_off, d_row_nnz, dC_rp, k, v, dC_ci, dC_val);   // NB=4096
-                     else         launch_cs8192(h2[1], list_hi, d_off, d_row_nnz, dC_rp, k, v, dC_ci, dC_val); }
+    if (h2[0] > 0) { if (g_cs16c) launch_csort_counting<512, 4096, 2048>(h2[0], list_lo, d_off, d_row_nnz, dC_rp, k, v, dC_ci, dC_val, skip);   // NB=2048
+                     else         launch_csort_counting<512, 4096>(h2[0], list_lo, d_off, d_row_nnz, dC_rp, k, v, dC_ci, dC_val, skip); }
+    if (h2[1] > 0) { if (g_cs16c) launch_csort_counting<512, 8192, 4096>(h2[1], list_hi, d_off, d_row_nnz, dC_rp, k, v, dC_ci, dC_val, skip);   // NB=4096
+                     else         launch_cs8192(h2[1], list_hi, d_off, d_row_nnz, dC_rp, k, v, dC_ci, dC_val, skip); }
 }
 
 // v31-①'(docs/76 §10 靶纸,SEGRTS=1):bin≥7 大行 csort O(n²/block) 排序税换 cub 分段基数排序。
@@ -8296,7 +8296,7 @@ static void hash_product(
                 if (g_k14cs2 && bi == 8) {
                     // 刀16b:真 d 劈双 CAP(实验 env CS16B;scratch=2 计数器+2×n 行表)
                     int *cs_scr = decltype(cs_scr)(dev_alloc((size_t)(2 + 2 * n) * sizeof(int)));
-                    launch_cs8192_part(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, cs_scr, 4096);
+                    launch_cs8192_part(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, cs_scr, 4096, d_row_ovf);   // H6:skip 穿传
                     dev_free(cs_scr);
                     CHECK_CUDA(cudaGetLastError());
                 } else if (g_k14cs2 && bi == 9) {
@@ -8312,7 +8312,7 @@ static void hash_product(
                         CHECK_CUDA(cudaDeviceSynchronize());
                         static int g_c9 = -1; if (g_c9 < 0) { const char *e3 = getenv("CS16C"); g_c9 = (e3 && *e3 && atoi(e3) == 0) ? 0 : 1; }   // 刀16 翻默认 ON
                         if (h9[0] > 0) { if (g_c9) launch_csort_counting<512, 8192, 4096>(h9[0], s9 + 2, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, d_row_ovf);   // 刀16c:NB=4096
-                                         else      launch_cs8192(h9[0], s9 + 2, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val); }
+                                         else      launch_cs8192(h9[0], s9 + 2, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, d_row_ovf); }   // H6:skip 穿传
                         if (h9[1] > 0) {   // P0:d>8192 行走 CAP 16384 老路径(排序覆盖,免截断)
                             if (A_cols < csort_fused_max_cols(CSORT_TPB_B, CSORT_IPT_B) && !getenv("NOCSF"))
                                 launch_csort_fused<CSORT_TPB_B, CSORT_IPT_B>(h9[1], s9 + 2 + n, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, 31 - __builtin_clz(A_cols) + 1, d_row_ovf);
@@ -8339,7 +8339,7 @@ static void hash_product(
                     // 根因:radix 排 CAP 槽含 ~66% padding → 3.2× 浪费 ≈ 系统排序差距 3.4×;counting O(nnz+CAP) 无此税
                     static int g_k14cs = -1;
                     if (g_k14cs < 0) { const char *e = getenv("K14CS"); g_k14cs = (e && *e && atoi(e) == 0) ? 0 : 1; }
-                    if (g_k14cs && bi == 8) launch_cs8192(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val);
+                    if (g_k14cs && bi == 8) launch_cs8192(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, d_row_ovf);   // H6:skip 穿传
                     else                   launch_csort<CSORT_TPB_B, CSORT_IPT_B>(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, d_row_ovf);
                 }
                 CHECK_CUDA(cudaGetLastError());
