@@ -5980,6 +5980,9 @@ static void hash_product(
     const long long *d_retry_off = nullptr;
     const unsigned long long *d_retry_key = nullptr; const double *d_retry_val = nullptr;
     bool d_retry_needs_sort = false;   // docs/54:retry 乱序输出需 csort(compact 段路由)
+    long long *d_gfall = nullptr;      // H7(审码 2026-12-08 二.1):原块作用域,用后失联从不释放;提升后尾部/错误链统一回收
+    int *d_ce = nullptr;               // H7:同上(flat 条目覆盖门计数器)
+    int *d_all = nullptr;              // H7:同上(dense 有序直拷 identity 行表)
     long long *d_rht = nullptr, *d_rtab = nullptr, *d_roff = nullptr;
     int *d_rslot = nullptr, *d_rsb = nullptr, *d_rse = nullptr;
     int *rtc = nullptr; double *rtv = nullptr;
@@ -6157,7 +6160,7 @@ static void hash_product(
         // 消 hash_accum_c61 内 per-bin 流同步(428 小阵带实测税 16-25%:bcspwr05 0.75 实锤)。
         // h_cnt 未回宿主 → 行集由内核从 d_sort+bin_off 自取;人口空 bin 自然 no-op。
         {
-            long long *d_gfall = decltype(d_gfall)(dev_alloc(2 * N_BINS * sizeof(long long)));
+            d_gfall = decltype(d_gfall)(dev_alloc(2 * N_BINS * sizeof(long long)));   // H7:作用域提升(声明在函数头)
             CHECK_CUDA(cudaMemsetAsync(d_gfall, 0, 2 * N_BINS * sizeof(long long)));
             if (bm2_when == 2)               // 单发射门普查 + HH_BM2_LAZY=2:门普查 + 行表划分合一(普查结果逐位相同)
                 hh_census_part_kernel<<<(A_rows + 255) / 256, 256>>>(
@@ -7590,6 +7593,8 @@ static void hash_product(
         dev_free(d_seg_beg); dev_free(d_seg_end); dev_free(d_scr_key); dev_free(d_scr_val); dev_free(d_cub_tmp);
         dev_free(d_ovf_rows); dev_free(d_ovf_cnt); dev_free(d_row_ovf);
         dev_free(d_flop);
+        dev_free(d_fus_unsort); dev_free(d_fus_list); dev_free(d_fus_cnt);   // H7:混合行契约三件从不释放
+        dev_free(d_gfall); dev_free(d_ce); dev_free(d_all);                  // H7:提升指针(未分配时 null 安全)
         return;
     }
 
@@ -7620,7 +7625,7 @@ static void hash_product(
                 C_nnz_result, total_est);
         *C_buffer_out = nullptr; *C_rows = A_rows; *C_cols = A_cols; *C_nnz = -1;
         if (!s_r2_arena_active) { dev_free(rtc); dev_free(rtv); dev_free(rk); dev_free(rv); }
-        dev_free(rk2); dev_free(rv2); dev_free(d_rht); dev_free(d_rtab);
+        dev_free(rk2); dev_free(rv2); dev_free(rct); dev_free(d_rht); dev_free(d_rtab);   // H7:补 rct(审码:链②独漏)
         if (!s_r2_arena_active) { dev_free(d_rslot); dev_free(d_roff); }
         dev_free(d_rsb); dev_free(d_rse);
         dev_free(dA); dev_free(d_off); dev_free(d_row_nnz);
@@ -7632,6 +7637,8 @@ static void hash_product(
         dev_free(d_seg_beg); dev_free(d_seg_end); dev_free(d_scr_key); dev_free(d_scr_val); dev_free(d_cub_tmp);
         dev_free(d_ovf_rows); dev_free(d_ovf_cnt); dev_free(d_row_ovf);
         dev_free(d_flop);
+        dev_free(d_fus_unsort); dev_free(d_fus_list); dev_free(d_fus_cnt);   // H7:混合行契约三件从不释放
+        dev_free(d_gfall); dev_free(d_ce); dev_free(d_all);                  // H7:提升指针(未分配时 null 安全)
         return;
     }
 
@@ -7661,6 +7668,8 @@ static void hash_product(
         dev_free(d_seg_beg); dev_free(d_seg_end); dev_free(d_scr_key); dev_free(d_scr_val); dev_free(d_cub_tmp);
         dev_free(d_ovf_rows); dev_free(d_ovf_cnt); dev_free(d_row_ovf);
         dev_free(d_flop);
+        dev_free(d_fus_unsort); dev_free(d_fus_list); dev_free(d_fus_cnt);   // H7:混合行契约三件从不释放
+        dev_free(d_gfall); dev_free(d_ce); dev_free(d_all);                  // H7:提升指针(未分配时 null 安全)
         return;
     }
     }  /* end !g_cnf wrap */
@@ -8097,7 +8106,7 @@ static void hash_product(
         }
         if (flat_on) {   // 条目覆盖门(wb-edu 教训:行比例≠条目比例,浪费随条目数涨):
                         // 拷贝桶条目占比 ≥50% 才放行,否则全量条目线程空转二分
-            int *d_ce = (int*)dev_alloc(sizeof(int));
+            d_ce = (int*)dev_alloc(sizeof(int));   // H7:作用域提升(声明在函数头)
             CHECK_CUDA(cudaMemset(d_ce, 0, sizeof(int)));
             k_count_copy_entries<<<(A_rows + 255) / 256, 256>>>(d_bkid, d_row_nnz, A_rows, d_ce, g_flatb_v);
             int h_ce = 0;
@@ -8119,7 +8128,7 @@ static void hash_product(
                 // 方案5:矩阵级 dense 行已在 dense_direct 直写终态 → copy 整段跳过
                 if (dense_nr > 0) break;
                 // dense 输出全局有序:identity 行表 + 一趟 warp-batched copy
-                int *d_all = decltype(d_all)(dev_alloc((size_t)A_rows * sizeof(int)));
+                d_all = decltype(d_all)(dev_alloc((size_t)A_rows * sizeof(int)));   // H7:作用域提升(声明在函数头)
                 thrust::sequence(thrust::device_ptr<int>(d_all), thrust::device_ptr<int>(d_all + A_rows));
                 launch_copy_warp(A_rows,
                     d_all, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, d_row_ovf);
@@ -8398,6 +8407,8 @@ static void hash_product(
     dev_free(d_bkid); dev_free(d_sort); dev_free(d_est); dev_free(d_flop);
     dev_free(d_span_lo); dev_free(d_span_len); dev_free(d_maxbl); for (int vb_ = 0; vb_ <= HASH_LADDER_MAX_BIN; vb_++) dev_free(d_gv_bins[vb_]); dev_free(d_gv_off);
     dev_free(d_cnt); dev_free(d_offb); dev_free(d_pos);
+    dev_free(d_fus_unsort); dev_free(d_fus_list); dev_free(d_fus_cnt);   // H7(审码 2026-12-08 二.1):六缓冲任何路径都不释放,每次调用漏 8B×行数+424B(road_usa 一进程 ~1.15GB)
+    dev_free(d_gfall); dev_free(d_ce); dev_free(d_all);                  // H7:gfall/ce/all 作用域提升至函数头
     dev_free(d_smap); dev_free(d_smap_off);   // Phase B v2 全局 cursor 区
     { cudaError_t pe = cudaGetLastError(); if (pe != cudaSuccess) fprintf(stderr, "[probe] frees 后: %s\n", cudaGetErrorString(pe)); }                    // Fix#6(审查)
 }
