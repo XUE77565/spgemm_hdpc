@@ -123,7 +123,11 @@ def main():
         flag = '✓' if loo_med <= 0.15 else ('△' if loo_med <= 0.30 else '✗')
         results.append(dict(bin=b, kern=kern, n_mats=len(mats), form=form,
                             v1_loo=round(v1, 4), v4_loo=round(loo_med, 4),
-                            pick_lin=pickA, pick_log=pickB))
+                            pick_lin=pickA, pick_log=pickB,
+                            # 系数落盘(路由器消费):lin=[1,flop,cw,est];log=ln 空间 b0..b3 + smearing 均值校正
+                            c0=round(float(coef[0]), 4), c1=round(float(coef[1]), 6),
+                            c2=round(float(coef[2]), 6), c3=round(float(coef[3]), 6),
+                            smearing=(round(float(np.mean(np.exp(lny - XB @ coef))), 4) if form == 'log' else 1.0)))
         print(f'bin{b} {kern:4s} {len(mats):>4}   {v1:>7.3f}{"" :<1}{loo_med:>7.3f} {flag}  '
               f'A={pickA:>2} B={pickB:>2}   {form}: {desc}')
     with open('compare/batch437/n7_fit4.csv', 'w', newline='') as f:

@@ -45,10 +45,23 @@ def legacy_bins(rows):
 
 def main():
     root = sys.argv[1] if len(sys.argv)>1 else '.'
-    # 读 N7 系数
+    # 读 N7 系数(v4:逐格形态 lin/log;log 格用 ln 空间幂律 + smearing 均值校正)
     coefs = {}
-    for r in csv.DictReader(open(f'{root}/compare/batch437/n7_fit.csv')):
-        coefs[(int(r['bin']), r['kern'])] = [float(r['c0']), float(r['c_flop']), float(r['c_cw']), float(r['c_est'])]
+    for r in csv.DictReader(open(f'{root}/compare/batch437/n7_fit4.csv')):
+        coefs[(int(r['bin']), r['kern'])] = dict(
+            form=r['form'],
+            c=[float(r['c0']), float(r['c1']), float(r['c2']), float(r['c3'])],
+            smear=float(r['smearing']))
+
+    def predict(cell, rb):
+        cc = coefs.get(cell)
+        if not cc: return None
+        if cc['form'] == 'lin':
+            c = cc['c']
+            return [c[0] + c[1]*r[2] + c[2]*((r[4]+31)//32) + c[3]*r[3] for r in rb]
+        b = cc['c']
+        return [math.exp(b[0] + b[1]*math.log1p(r[2]) + b[2]*math.log((r[4]+31)//32)
+                         + b[3]*math.log1p(r[3])) * cc['smear'] for r in rb]
 
     rt = f'{root}/reference/r1'
     dense = set(open(f'{rt}/dense13.txt').read().split())
@@ -67,12 +80,10 @@ def main():
         for b in BH:
             rb = [r for r in O if r[0] == b]
             if not rb: continue
-            # N7 预测周期
-            ch = coefs.get((b, 'hash'))
-            cm = coefs.get((b, 'bm2'))
-            if not ch or not cm: continue
-            pred_h = [ch[0] + ch[1]*r[2] + ch[2]*((r[4]+31)//32) + ch[3]*r[3] for r in rb]
-            pred_m = [cm[0] + cm[1]*r[2] + cm[2]*((r[4]+31)//32) + cm[3]*r[3] for r in rb]
+            # N7 v4 预测周期(逐格形态)
+            pred_h = predict((b, 'hash'), rb)
+            pred_m = predict((b, 'bm2'), rb)
+            if not pred_h or not pred_m: continue
             # 现役门的分法
             gate_bm2 = [i for i, r in enumerate(rb) if fits_src(r[4], b) and b not in leg and r[2]*100 <= FX[b]*HTS[b]]
             gate_hash = [i for i in range(len(rb)) if i not in gate_bm2]
@@ -95,9 +106,10 @@ def main():
             T_best, best = min([(T_all_hash, 'H'), (T_all_bm2_leg, 'M'), (T_gate, 'G')], key=lambda x: x[0])
             gate_choice = 'G' if T_gate <= min(T_all_hash, T_all_bm2_leg) else ('M' if T_all_bm2_leg < T_all_hash else 'H')
             t_choice = best
-            if t_choice != gate_choice:
+            # 报表修正:现役系统每 bin 恒执行门劈开(G);真变化 = T̂ 最优 ≠ 门劈开
+            if T_best < T_gate * 0.999:
+                changed_bins.append(f'b{b}:G→{t_choice}({T_gate:.0f}→{T_best:.0f})')
                 disagree += 1
-                changed_bins.append(f'b{b}:{gate_choice}→{t_choice}({T_gate:.0f}→{T_best:.0f})')
             else:
                 agree += 1
             total_gate += T_gate
@@ -108,7 +120,7 @@ def main():
         mat_result['changed'] = ';'.join(changed_bins) if changed_bins else ''
         results.append(mat_result)
 
-    with open(f'{root}/compare/batch437/t_router.csv', 'w', newline='') as f:
+    with open(f'{root}/compare/batch437/t_router_v4.csv', 'w', newline='') as f:
         w = csv.DictWriter(f, fieldnames=list(results[0].keys()))
         w.writeheader(); w.writerows(results)
     print(f'T̂ 路由器:{len(results)} 阵,{agree} bin 一致,{disagree} bin 分歧')
