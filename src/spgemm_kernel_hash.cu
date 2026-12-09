@@ -7094,14 +7094,17 @@ static void hash_product(
                 // heavy(est>HASH_CAP):全局内存 hash 表 + cub 分段排序(不回退 merge)
                 d_heavy_ht     = decltype(d_heavy_ht)(dev_alloc(n * sizeof(long long)));   // ll:scan 同型(混型 scan 产出坏偏移的坑)
                 d_heavy_tab_off= decltype(d_heavy_tab_off)(dev_alloc((n + 1) * sizeof(long long)));
-                heavy_prep_kernel<<<(n + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(rows_ptr, n, d_est, d_heavy_ht, d_overflow);
+                heavy_prep_kernel<<<(n + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT, 0, cur_s>>>(rows_ptr, n, d_est, d_heavy_ht, d_overflow);   // K:5147(审码三.1):默认流→cur_s
                 // exclusive scan:[k] = Σ_{i<k} ht[i] —— 恰为行 k 的表偏移(inclusive 才需要 +1 偏移,别搞混)
+                CHECK_CUDA(cudaStreamSynchronize(cur_s));   // K:5147:等 heavy_prep 完(thrust scan 在默认流,需先同步 cur_s)
                 thrust::exclusive_scan(thrust::device_ptr<long long>(d_heavy_ht),
                                        thrust::device_ptr<long long>(d_heavy_ht + n),
                                        thrust::device_ptr<long long>(d_heavy_tab_off));
                 long long total_slots, last_ht;
-                CHECK_CUDA(cudaMemcpy(&total_slots, d_heavy_tab_off + (n - 1), sizeof(long long), cudaMemcpyDeviceToHost));
-                CHECK_CUDA(cudaMemcpy(&last_ht, d_heavy_ht + (n - 1), sizeof(long long), cudaMemcpyDeviceToHost));
+                // K:5147:同步 memcpy(默认流=阻塞所有流)→ 改 async on 默认流 + 单次同步(thrust 结果在默认流)
+                CHECK_CUDA(cudaMemcpyAsync(&total_slots, d_heavy_tab_off + (n - 1), sizeof(long long), cudaMemcpyDeviceToHost));
+                CHECK_CUDA(cudaMemcpyAsync(&last_ht, d_heavy_ht + (n - 1), sizeof(long long), cudaMemcpyDeviceToHost));
+                CHECK_CUDA(cudaStreamSynchronize(0));
                 total_slots += last_ht;
                 long long ght_cap = HEAVY_ARENA_MAX;                  // SAFETY:表区 arena 上限(字节)
                 if (const char *e = getenv("GHT_MAX_BYTES")) ght_cap = atoll(e);
