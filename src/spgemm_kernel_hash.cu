@@ -73,13 +73,13 @@ static __global__ void count_intermediates_par_kernel(
     int i = warp;
     if (i >= A_rows) return;
     int rs = A_row_ptr[i], re = A_row_ptr[i + 1];
-    int s = 0;
+    long long s = 0;   // H8a(审码 2026-12-08 二.1):单行乘积可超 2^31,int 累加 = 有符号溢出 UB;64 位累加,存侧夹紧
     for (int p = rs + lane; p < re; p += 32) {
         int k = A_col_idx[p];
         s += A_row_ptr[k + 1] - A_row_ptr[k];
     }
     for (int off = 16; off > 0; off >>= 1) s += __shfl_down_sync(0xFFFFFFFF, s, off);
-    if (lane == 0) ub[i] = s;
+    if (lane == 0) ub[i] = (int)min(s, (long long)INT_MAX);   // H8a:消费侧门限全 ≤ 百万级,夹紧保语义
 }
 
 // 融合版(docs/27 §4.6):warp-per-row 一趟出 flop + span_lo/len + max_b_len(省 1 launch + 一趟 A×B 遍历)
@@ -94,7 +94,8 @@ static __global__ void count_flop_span_kernel(
     int i = warp;
     if (i >= A_rows) return;
     int rs = A_row_ptr[i], re = A_row_ptr[i + 1];
-    int s = 0, lo = INT_MAX, hi = -1, mb = 0;
+    long long s = 0;   // H8a(审码 2026-12-08 二.1):单行乘积可超 2^31,int 累加 = 有符号溢出 UB;64 位累加,存侧夹紧
+    int lo = INT_MAX, hi = -1, mb = 0;
     for (int p = rs + lane; p < re; p += 32) {
         int k = A_col_idx[p];
         int b0 = B_row_ptr[k], b1 = B_row_ptr[k + 1];
@@ -111,7 +112,7 @@ static __global__ void count_flop_span_kernel(
         mb = max(mb, __shfl_down_sync(0xFFFFFFFF, mb, off));
     }
     if (lane == 0) {
-        ub[i] = s;
+        ub[i] = (int)min(s, (long long)INT_MAX);   // H8a:消费侧门限全 ≤ 百万级,夹紧保语义
         span_lo[i] = (lo == INT_MAX) ? 0 : lo;
         span_len[i] = (hi < lo) ? 0 : (hi - lo + 1);
         if (max_b_len) max_b_len[i] = mb;
@@ -128,14 +129,15 @@ static __global__ void count_flop_tiny_kernel(
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= A_rows) return;
     int rs = A_row_ptr[i], re = A_row_ptr[i + 1];
-    int s = 0, lo = INT_MAX, hi = -1, mb = 0;
+    long long s = 0;   // H8a(审码 2026-12-08 二.1):单行乘积可超 2^31,int 累加 = 有符号溢出 UB;64 位累加,存侧夹紧
+    int lo = INT_MAX, hi = -1, mb = 0;
     for (int p = rs; p < re; p++) {
         int k = A_col_idx[p];
         int b0 = B_row_ptr[k], b1 = B_row_ptr[k + 1];
         s += b1 - b0; mb = max(mb, b1 - b0);
         if (b0 < b1) { int c0 = B_col_idx[b0], c1 = B_col_idx[b1 - 1]; lo = min(lo, c0); hi = max(hi, c1); }
     }
-    ub[i] = s;
+    ub[i] = (int)min(s, (long long)INT_MAX);   // H8a:消费侧门限全 ≤ 百万级,夹紧保语义
     span_lo[i] = (lo == INT_MAX) ? 0 : lo;
     span_len[i] = (hi < lo) ? 0 : (hi - lo + 1);
     if (max_b_len) max_b_len[i] = mb;
@@ -174,7 +176,8 @@ static __global__ void count_flop_range_kernel(
     int i = r0 + warp;
     if (i >= r1) return;
     int rs = A_row_ptr[i], re = A_row_ptr[i + 1];
-    int s = 0, mb = 0;
+    long long s = 0;   // H8a(审码 2026-12-08 二.1):单行乘积可超 2^31,int 累加 = 有符号溢出 UB;64 位累加,存侧夹紧
+    int mb = 0;
     for (int p = rs + lane; p < re; p += 32) {
         int k = A_col_idx[p];
         int b0 = B_row_ptr[k], b1 = B_row_ptr[k + 1];
@@ -186,7 +189,7 @@ static __global__ void count_flop_range_kernel(
         mb = max(mb, __shfl_down_sync(0xFFFFFFFF, mb, off));
     }
     if (lane == 0) {
-        ub[i] = s;
+        ub[i] = (int)min(s, (long long)INT_MAX);   // H8a:消费侧门限全 ≤ 百万级,夹紧保语义
         if (max_b_len) max_b_len[i] = mb;
     }
 }
@@ -200,13 +203,14 @@ static __global__ void count_flop_range_tiny_kernel(
     int i = r0 + (blockIdx.x * blockDim.x + threadIdx.x);
     if (i >= r1) return;
     int rs = A_row_ptr[i], re = A_row_ptr[i + 1];
-    int s = 0, mb = 0;
+    long long s = 0;   // H8a(审码 2026-12-08 二.1):单行乘积可超 2^31,int 累加 = 有符号溢出 UB;64 位累加,存侧夹紧
+    int mb = 0;
     for (int p = rs; p < re; p++) {
         int k = A_col_idx[p];
         int b0 = B_row_ptr[k], b1 = B_row_ptr[k + 1];
         s += b1 - b0; mb = max(mb, b1 - b0);
     }
-    ub[i] = s;
+    ub[i] = (int)min(s, (long long)INT_MAX);   // H8a:消费侧门限全 ≤ 百万级,夹紧保语义
     if (max_b_len) max_b_len[i] = mb;
 }
 
@@ -334,8 +338,8 @@ static __global__ void mh_construct_kernel(
 
     extern __shared__ int smem_raw[];
     unsigned int *smem = (unsigned int*)smem_raw;          // [num_rows * MH_M] uint32 scratch(atomicMin 用)
-    int total_items = num_rows * MH_M;
-    for (int i = threadIdx.x; i < total_items; i += blockDim.x) smem[i] = MH_EMPTY;   // init 空(非 0)
+    size_t total_items = (size_t)num_rows * MH_M;          // H8a(审码 2026-12-08 二.1):原 int 乘,行数 > 2^31/MH_M 时先溢出再写
+    for (size_t i = threadIdx.x; i < total_items; i += blockDim.x) smem[i] = MH_EMPTY;   // init 空(非 0)
     int *row_offsets = smem_raw + total_items;
     for (int i = threadIdx.x; i <= num_rows; i += blockDim.x)
         row_offsets[i] = (row_start + i < B_rows) ? B_row_ptr[row_start + i] : elem_end;
@@ -347,7 +351,7 @@ static __global__ void mh_construct_kernel(
         unsigned int col = (unsigned int)B_col_ind[e];
         while (e >= row_offsets[current_row + 1]) {
             current_row++;
-            current_scratch = smem + current_row * MH_M;
+            current_scratch = smem + (size_t)current_row * MH_M;   // H8a:同型 int 乘
         }
         unsigned int h = murmur_hash3(col);
         int idx = h & (MH_M - 1);                  // 低 log2(MH_M) 位 → partition
@@ -355,8 +359,8 @@ static __global__ void mh_construct_kernel(
     }
     __syncthreads();
 
-    unsigned int *global_ptr = global_mh + row_start * MH_M;
-    for (int i = threadIdx.x; i < num_rows * MH_M; i += blockDim.x) global_ptr[i] = smem[i];
+    unsigned int *global_ptr = global_mh + (size_t)row_start * MH_M;   // H8a:行数 > 2^31/MH_M(=1677 万,MH_M=128)时越界写缓冲之前
+    for (size_t i = threadIdx.x; i < total_items; i += blockDim.x) global_ptr[i] = smem[i];
 }
 
 // Phase 2:对 A 每行逐 partition min 合并(单 warp,vectorized uint4 merge)
