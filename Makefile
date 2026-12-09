@@ -9,7 +9,7 @@ LIBS = -lcusparse -lcublas
 TARGET = spgemm_test
 SRCS = src/main.cu src/matrix_utils.cu src/spgemm_kernel_cusparse.cu src/spgemm_kernel_manual.cu src/spgemm_kernel_formulations.cu src/spgemm_kernel_hash.cu src/spgemm_adaptive.cu src/spgemm_merge.cu src/spgemm_kernel_struct.cu src/mempool.cu
 OBJS = $(SRCS:.cu=.o) src/spgemm_kernel_hash_c61.o
-HEADERS = $(wildcard include/*.h)   # 任何头文件改动都触发重编
+HEADERS = $(wildcard include/*.h include/*.cuh src/*.cuh src/*.h)   # H9(审码 2026-12-08 二.1):原漏 src/*.cuh——只改 structural_params.cuh/hh_bm2.cuh 等不重编,旧 .o 直链 = 实验自骗
 
 all: $(TARGET) check-disjoint
 
