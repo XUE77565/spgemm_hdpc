@@ -256,3 +256,50 @@ def gen_mixed():
         out.append((tag, nnz))
         print(f'{tag}: n={n} nnz={nnz}')
     return out
+
+
+# ═══ v3.1 三轴铺开(答十五§六;独立函数,不改原 cells()) ═══
+def cells_v31():
+    """v3.1:est 三档(p=1/4,1/2,3/4)+ span 三档(1/8,1/2,0.98)+ 最大 a_len 档。
+    与原 cells() 并存;主格 R 族扩为 est×dup×span×a_len_min/max;规模格 S2/T 不动。"""
+    C = []
+    for b in (4, 5, 7, 8, 9):
+        lo, hi = EST_EDGES[b]
+        est_list = [int(round(lo * (hi / lo) ** pp)) for pp in (0.25, 0.5, 0.75)]
+        for ei, est_t in enumerate(est_list):
+            P = int(est_t / 1.8)
+            for dup in (1.5, 4, 16, 64):
+                flop = int(est_t * dup)
+                for sr, tag_s in ((0.125, 'q'), (0.5, 'h'), (0.98, 'e')):
+                    w = int(BMW[b] * 32 * sr)
+                    # 最小有效 a_len
+                    valid = [al for al in ALEN if 4 <= flop // al <= P]
+                    if not valid:
+                        continue
+                    for al_tag, al in (('min', valid[0]), ('max', valid[-1])):
+                        L = flop // al
+                        if 4 <= L <= P:
+                            C.append((f"V_b{b}e{ei}{tag_s}a{al}_{al}", al, L, w, dict(pool=P)))
+    return C
+
+
+def main_v31():
+    OUT.mkdir(parents=True, exist_ok=True)
+    tbl = []
+    cs = cells_v31()
+    print(f'v3.1 三轴格:{len(cs)} 格')
+    for i, (tag, Lp, L, w, kw) in enumerate(cs, 1):
+        path = OUT / f"synv3_{tag}.mtx"
+        if not (path.exists() and path.stat().st_size > 0):
+            for seed in (0, 1):
+                A, feat = build(Lp, L, w, seed=SEED + 10000 + i * 10 + seed, **kw)
+                if A.nnz > 25_000_000:
+                    print(f'[{i}] {tag} seed{seed} nnz={A.nnz} 超限,跳'); continue
+                suff = '' if seed == 0 else f'.s{seed}'
+                n, nnz = save_mtx(A, str(path).replace('.mtx', f'{suff}.mtx'))
+        tbl.append((tag, Lp, L, w, kw.get('pool', 0), 8192, '', True, True))
+    with open(OUT / 'cells_v31.csv', 'w') as f:
+        f.write('tag,a_len,L,span,pool,naggr,hv_extra,hv_pool,pure_b\n')
+        for r in tbl:
+            f.write(','.join(map(str, r)) + '\n')
+    print(f'{len(tbl)} 格 × 2 种子 → {OUT}(cells_v31.csv)')
