@@ -4121,10 +4121,11 @@ template<int TPB, int IPT>
 __global__ void csort_fused_kernel(
     const int *rows, const long long *d_off, const int *d_row_nnz, const int *dC_rp,
     const unsigned long long *tmp_key, const double *tmp_val,
-    int *dC_ci, double *dC_val, int valid_bits)
+    int *dC_ci, double *dC_val, int valid_bits, const int *skip)
 {
     constexpr int CAP = TPB * IPT;
     int r = rows[blockIdx.x];
+    if (skip && skip[r]) return;      // H6(审码 2026-12-08 二.1):重试行数据在重试区,row_nnz=重试值可超槽宽,主区核免越界读(同 hash_compact_sort_kernel)
     long long s = d_off[r];
     int n_el = d_row_nnz[r];
     int out = dC_rp[r];
@@ -4169,14 +4170,14 @@ __global__ void csort_fused_kernel(
 template<int TPB, int IPT>
 static void launch_csort_fused(int n, const int *rows_ptr, const long long *d_off, const int *d_row_nnz,
                                const int *dC_rp, const unsigned long long *k, const double *v,
-                               int *dC_ci, double *d_val, int valid_bits) {
+                               int *dC_ci, double *d_val, int valid_bits, const int *skip) {
     using BRS = cub::BlockRadixSort<unsigned, TPB, IPT>;
     constexpr int CAP = TPB * IPT;
     size_t smem = std::max(sizeof(typename BRS::TempStorage), (size_t)CAP * sizeof(double));
     if (smem > SMEM_DEFAULT_MAX - SMEM_STATIC_HEADROOM)
         CHECK_CUDA(cudaFuncSetAttribute((const void*)csort_fused_kernel<TPB, IPT>,
                                         cudaFuncAttributeMaxDynamicSharedMemorySize, (int)smem));
-    csort_fused_kernel<TPB, IPT><<<n, TPB, smem>>>(rows_ptr, d_off, d_row_nnz, dC_rp, k, v, dC_ci, d_val, valid_bits);
+    csort_fused_kernel<TPB, IPT><<<n, TPB, smem>>>(rows_ptr, d_off, d_row_nnz, dC_rp, k, v, dC_ci, d_val, valid_bits, skip);
     CHECK_CUDA(cudaGetLastError());
 }
 
@@ -4184,7 +4185,7 @@ static void launch_csort_fused(int n, const int *rows_ptr, const long long *d_of
 // 靶:F2 compact+sort 2.48ms 主载体 = bin6 47.9K 行 per-row cub radix(3-4 pass 扫 col 位)→
 // counting 1 pass + 直方图 + 桶内 O(b²)。算法 = spec 81 extract2 守门验证同款(含两条尸检修正:
 // SMEM 区段字节核算 / 前缀连续所有权)。SMEM = sc 8K + sv 16K + hist 12K = 36KB(<48K 免 opt-in)。
-// I/O 契约同 csort_fused:溢出行只排前 CAP 写废(retry 善后覆写);键 distinct(hash 去重后)→ rank 唯一。
+// I/O 契约:溢出行由 skip(d_row_ovf)早退(H6,审码 2026-12-08 二.1);键 distinct(hash 去重后)→ rank 唯一。
 // 差异:无需 valid_bits/A_cols 约束(无融合键位打包)。
 #define CSC_TPB 256
 #define CSC_CAP 2048
@@ -4192,10 +4193,11 @@ template<int TPB, int CAP, int NB = 1024>   // 刀16c:NB=桶数上限(旧 1024;P
 __global__ void csort_counting_kernel(
     const int *rows, const long long *d_off, const int *d_row_nnz, const int *dC_rp,
     const unsigned long long *tmp_key, const double *tmp_val,
-    int *dC_ci, double *dC_val)
+    int *dC_ci, double *dC_val, const int *skip)
 {
     constexpr int STG = CAP / TPB;         // 寄存器 staging 槽/线程(m ≤ CAP = STG×TPB 恒覆盖)
     int r = rows[blockIdx.x];
+    if (skip && skip[r]) return;      // H6(审码 2026-12-08 二.1):重试行数据在重试区,row_nnz=重试值可超槽宽,主区核免越界读(同 hash_compact_sort_kernel)
     long long s = d_off[r];
     int n_el = d_row_nnz[r];
     int out = dC_rp[r];
@@ -4292,12 +4294,12 @@ __global__ void csort_counting_kernel(
 template<int TPB, int CAP, int NB = 1024>
 static void launch_csort_counting(int n, const int *rows_ptr, const long long *d_off, const int *d_row_nnz,
                                   const int *dC_rp, const unsigned long long *k, const double *v,
-                                  int *dC_ci, double *dC_val) {
+                                  int *dC_ci, double *dC_val, const int *skip) {
     size_t smem = (size_t)CAP * (sizeof(int) + sizeof(double)) + 3 * (size_t)NB * sizeof(int);
     if (smem > SMEM_DEFAULT_MAX - SMEM_STATIC_HEADROOM)
         CHECK_CUDA(cudaFuncSetAttribute((const void*)csort_counting_kernel<TPB, CAP, NB>,
                                         cudaFuncAttributeMaxDynamicSharedMemorySize, (int)smem));
-    csort_counting_kernel<TPB, CAP, NB><<<n, TPB, smem>>>(rows_ptr, d_off, d_row_nnz, dC_rp, k, v, dC_ci, dC_val);
+    csort_counting_kernel<TPB, CAP, NB><<<n, TPB, smem>>>(rows_ptr, d_off, d_row_nnz, dC_rp, k, v, dC_ci, dC_val, skip);
     CHECK_CUDA(cudaGetLastError());
 }
 
@@ -8157,7 +8159,7 @@ static void hash_product(
                     if (bi == 4)
                         launch_csort<128, 4>(h_fus_cnt, d_fus_list, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, d_row_ovf);
                     else
-                        launch_csort_counting<CSC_TPB, CSC_CAP>(h_fus_cnt, d_fus_list, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val);
+                        launch_csort_counting<CSC_TPB, CSC_CAP>(h_fus_cnt, d_fus_list, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, d_row_ovf);
                 }
                 CHECK_CUDA(cudaGetLastError());
             } else if (bi == 4 && h45_pilot_on() && !(hh_sorted_host() && (h_hh_used[bi] || h_hh_flip[bi] == 2))) {
@@ -8169,7 +8171,7 @@ static void hash_product(
             } else if (bi == 5 && h45_pilot_on() && !(hh_sorted_host() && (h_hh_used[bi] || h_hh_flip[bi] == 2))) {
                 // 刀G:bin5 行走 hash_heavy(无序写)→ 两级计数排序善后(spec84 同款;
                 // d~200 → CAP 2048 counting O(nnz+CAP) 免 radix padding 税,crankseg bin6/7 已转正同型)
-                launch_csort_counting<CSC_TPB, CSC_CAP>(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val);
+                launch_csort_counting<CSC_TPB, CSC_CAP>(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, d_row_ovf);
                 CHECK_CUDA(cudaGetLastError());
             } else if (bi <= ilog2c(CSORT_HT / WARP_SIZE)) {
                 // 小行(ht≤CSORT_HT):accumulate 已 count-sort,这里只 compact_copy(tmp→CSR)
@@ -8183,8 +8185,8 @@ static void hash_product(
             } else if (bi <= ilog2c(TABLE_DOUBLING_THR / WARP_SIZE)) {
                 // v37 csort 细梯(study/06 §7):CSORT_LADDER=v2 → bin6 <128,16>(CAP 2048 紧贴表容,
                 // 旧 <512,8> 冗余 2× 挤 occupancy)/ bin7 <256,16>(同 CAP 4096,IPT×2 线程减半)。
-                // CAP ≥ row_nnz ≤ ht 不变式保持;溢出行 row_nnz=flop 重试值可超 CAP → 只排前 CAP 项
-                // 写废,末段 retry 善后整行覆写(同旧语义,csort_fused 本就不带 skip)。
+                // CAP ≥ row_nnz ≤ ht 不变式保持;溢出行(重试值>槽宽)由 skip=d_row_ovf 早退
+                // (H6,审码 2026-12-08 二.1:原两核不带 skip,照 row_nnz 读越槽界,残留键可致负桶下标)。
                 const bool cs_v2 = g_cs_v2;
                 static int g_cs_cnt = -1;   // CSORT_CNT(队列②,已转正默认开):bin6 csort→两级计数排序;
                                             // A级电池×5=F2 −9.6/msc −1.0/c-64 +2.3(噪声带)/crankseg +0.1 + 值级有序 4/4;
@@ -8195,19 +8197,19 @@ static void hash_product(
                                      : csort_fused_max_cols(CSORT_TPB_A, CSORT_IPT_A);   // 融合键:pos 位 → 列位宽约束
                 if (g_cs_cnt && bi == 6) {
                     // counting 变体无融合键位约束,免 valid_bits/A_cols 门
-                    launch_csort_counting<CSC_TPB, CSC_CAP>(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val);
+                    launch_csort_counting<CSC_TPB, CSC_CAP>(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, d_row_ovf);
                 } else if (g_cs_cnt && bi == 7 && !(hh_sorted_host() && h_hh_used[bi])) {
                     // spec84:bin7 扩展——radix <512,8> REG:79 = 1 块/SM(25% warps) vs counting 3 块(75%),
                     // 占用+指令双优;SMEM 60KB(helper 条件 opt-in);crankseg bin7 人口主判
-                    launch_csort_counting<512, 4096>(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val);
+                    launch_csort_counting<512, 4096>(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, d_row_ovf);
                 } else if (bi == 7 && hh_sorted_host() && h_hh_used[bi]) {
                     // §六十四:HH_SORTED 下 bin7/8 hash_heavy 输出已行内有序 → 免排序载体直拷
                     // (nsys 定谳:有序输入撞 counting<512,4096> 0.59→3.78ms 病理;TSOPF/c-64/pre2 回退元凶)
                     launch_copy_warp(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, d_row_ovf);
                 } else if (A_cols < mx && !getenv("NOCSF")) {
-                    if (cs_v2 && bi == 6)  launch_csort_fused<CSORT_TPB_C, CSORT_IPT_C>(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, 31 - __builtin_clz(A_cols) + 1);
-                    else if (cs_v2)        launch_csort_fused<CSORT_TPB_D, CSORT_IPT_D>(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, 31 - __builtin_clz(A_cols) + 1);
-                    else                   launch_csort_fused<CSORT_TPB_A, CSORT_IPT_A>(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, 31 - __builtin_clz(A_cols) + 1);
+                    if (cs_v2 && bi == 6)  launch_csort_fused<CSORT_TPB_C, CSORT_IPT_C>(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, 31 - __builtin_clz(A_cols) + 1, d_row_ovf);
+                    else if (cs_v2)        launch_csort_fused<CSORT_TPB_D, CSORT_IPT_D>(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, 31 - __builtin_clz(A_cols) + 1, d_row_ovf);
+                    else                   launch_csort_fused<CSORT_TPB_A, CSORT_IPT_A>(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, 31 - __builtin_clz(A_cols) + 1, d_row_ovf);
                 } else {
                     if (cs_v2 && bi == 6)  launch_csort<CSORT_TPB_C, CSORT_IPT_C>(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, d_row_ovf);
                     else if (cs_v2)        launch_csort<CSORT_TPB_D, CSORT_IPT_D>(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, d_row_ovf);
@@ -8247,11 +8249,11 @@ static void hash_product(
                         CHECK_CUDA(cudaMemcpyAsync(h9, s9, 2 * sizeof(int), cudaMemcpyDeviceToHost));
                         CHECK_CUDA(cudaDeviceSynchronize());
                         static int g_c9 = -1; if (g_c9 < 0) { const char *e3 = getenv("CS16C"); g_c9 = (e3 && *e3 && atoi(e3) == 0) ? 0 : 1; }   // 刀16 翻默认 ON
-                        if (h9[0] > 0) { if (g_c9) launch_csort_counting<512, 8192, 4096>(h9[0], s9 + 2, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val);   // 刀16c:NB=4096
+                        if (h9[0] > 0) { if (g_c9) launch_csort_counting<512, 8192, 4096>(h9[0], s9 + 2, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, d_row_ovf);   // 刀16c:NB=4096
                                          else      launch_cs8192(h9[0], s9 + 2, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val); }
                         if (h9[1] > 0) {   // P0:d>8192 行走 CAP 16384 老路径(排序覆盖,免截断)
                             if (A_cols < csort_fused_max_cols(CSORT_TPB_B, CSORT_IPT_B) && !getenv("NOCSF"))
-                                launch_csort_fused<CSORT_TPB_B, CSORT_IPT_B>(h9[1], s9 + 2 + n, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, 31 - __builtin_clz(A_cols) + 1);
+                                launch_csort_fused<CSORT_TPB_B, CSORT_IPT_B>(h9[1], s9 + 2 + n, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, 31 - __builtin_clz(A_cols) + 1, d_row_ovf);
                             else
                                 launch_csort<CSORT_TPB_B, CSORT_IPT_B>(h9[1], s9 + 2 + n, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, d_row_ovf);
                         }
@@ -8266,7 +8268,7 @@ static void hash_product(
                 } else if (A_cols < csort_fused_max_cols(CSORT_TPB_B, CSORT_IPT_B) && !getenv("NOCSF")) {   // pos 14 位(CAP=16384)
                     // v2 不动 bin8-9:<512,32> 实测 157 regs×512T = 80384 > 65536 块限额 launch 不可
                     // (ptxas 定罪);旧 <256,64> 229×256=58624 贴线可跑,且 bin8-9 行稀无证据
-                    launch_csort_fused<CSORT_TPB_B, CSORT_IPT_B>(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, 31 - __builtin_clz(A_cols) + 1);
+                    launch_csort_fused<CSORT_TPB_B, CSORT_IPT_B>(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, 31 - __builtin_clz(A_cols) + 1, d_row_ovf);
                 } else {
                     // 刀14b:bin8 的 <256,64> 寄存器爆(IPT=64 → 192+ regs → 1块/SM=12.5%占用)
                     // → <512,16>(CAP 同 8192,regs/thread 48+overhead → 2块/SM) ;
