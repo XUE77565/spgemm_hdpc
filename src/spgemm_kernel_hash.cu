@@ -4666,7 +4666,7 @@ __global__ __launch_bounds__((1 << LOG_NTHR), (2048 >> LOG_NTHR)) void hash_heav
                 }
             }
         } else {
-            constexpr int FN = 384;   // 融合区 4.6KB(k≤cap≤384 恒成立,est 低估走 retry)
+            constexpr int FN = 384;   // 融合区 4.6KB(k≤cap≤384 为期望;H5:est 低估时 k 可达 HT_P,收集查界+熔断)
             unsigned *fkey = (unsigned *)(smem_hh + (((HT_P + 1) & ~1) + 2 * HT_P));
             double  *fval = (double *)(fkey + FN);
             __shared__ int fcnt;
@@ -4674,10 +4674,18 @@ __global__ __launch_bounds__((1 << LOG_NTHR), (2048 >> LOG_NTHR)) void hash_heav
             __syncthreads();                          // 栅栏 F1
             for (int s = tid; s < HT_P; s += blockDim.x) {
                 const int c = sh_col[s];
-                if (c != -1) { const int idx = atomicAdd(&fcnt, 1); fkey[idx] = (unsigned)c; fval[idx] = sh_val[s]; }
+                if (c != -1) {
+                    const int idx = atomicAdd(&fcnt, 1);
+                    if (idx < FN) { fkey[idx] = (unsigned)c; fval[idx] = sh_val[s]; }   // H5(审码 2026-12-08 二.1):distinct 可达 HT_P > FN,收集写越 SMEM 界禁;拒收项由下方熔断兜底
+                }
             }
             __syncthreads();                          // 栅栏 F2
-            const int kf = fcnt;
+            const int kf_raw = fcnt;
+            const int kf = min(kf_raw, FN);           // H5:截到收集区实容量(排名环读 fkey[x<kf] 保界)
+            if (kf_raw > FN) {                        // H5:distinct > FN ≥ capf ⇒ est 低估 ⇒ 熔断登记(与 r≥capf 同语义)
+                atomicExch(overflow_flag, 1);
+                if (!atomicExch(&row_ovf[i], 1)) { const int p2 = atomicAdd(ovf_cnt, 1); ovf_rows[p2] = i; }
+            }
             if (tid == 0) row_nnz[i] = kf;            // 溢出行会被 retry 覆盖(同 bitmap 分支语义)
             for (int x = tid; x < kf; x += blockDim.x) {
                 const unsigned my = fkey[x];
