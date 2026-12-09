@@ -2853,7 +2853,7 @@ static __global__ void heavy_prep_kernel(
     if (e > GLOBAL_HT_MAX_SLOTS) {            // 超过单表上限:真溢出,走原回退语义
         row_ht[t] = 0;
         atomicExch(overflow_flag, 1);
-        if (t == 0 || (t & 255) == 0)        return;
+        return;    // H3(审码 2026-12-08 二.1):原条件 return(删调试打印残留)致 t%256!=0 的线程继续执行,覆写 row_ht=0 的溢出标记
     }
     long long h = 2 * HASH_CAP;               // 最小 32768
     while (h < 2LL * e) h <<= 1;              // 2× 余量:est 低估(MinHash 误差)时不炸
