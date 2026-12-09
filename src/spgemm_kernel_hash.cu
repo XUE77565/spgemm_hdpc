@@ -4966,12 +4966,133 @@ static __global__ void hh_gate_census1_kernel(const int *d_sort, const int *bin_
 }
 
 #define BM2_NOUT 8   // 每 bin 的计数槽:0 行数 1 Σflop 2 合格行数 3 合格Σflop 4 合格行 SMEM 需求上界(int 字)
+// ══ T̂ 路由器转正(HH_TROUTER,默认 0=现役 FX 门逐位旧行为;R1 实测=序报㉑)══════════
+// 决策链:行特征 → N7 v4 预测周期 → T̂ 三方案(全哈希/全两遍式/门劈开)→ argmin(并列从 G,保守)。
+// 常数全部实测零调参:NSM=114 设备属性;f=1.77GHz 与 T0=1.8µs 出自 grid≤8 发射最小二乘;
+// κ=0.5 出自 107 发射定+100 独立发射验证;B 表 SMEM 推导(hash 14/6/3/2/1,two-pass 16/8/4/2/2)。
+// N7 系数冻结自 compare/batch437/n7_fit4.csv(commit d02e236;LOO 全格 ≤0.171,形态票全票)。
+// HH_TRT_STAT=1:逐 bin 打印裁决(HH_TROUTER=1 时可用,验证/对拍用)。
+struct N7Cell { int form; double c0, c1, c2, c3, smear; };   // form 0=lin[1,flop,cw,est] 1=log×smear
+__device__ static const N7Cell kN7[5][2] = {   // [bin-4 映射][0=hash,1=bm2];bin6 无两遍式人口不在表
+    /* bin4 */ { {0, 15999.2699, 24.521627, 7.436917,    0.0,      1.0},    {0, 0.0,       34.578695, 37.974243, 0.0,      1.0} },
+    /* bin5 */ { {0,  9744.739,   9.271985,  1.811143,   40.685726, 1.0},   {0, 0.0,       18.090003, 16.920375, 15.138581, 1.0} },
+    /* bin7 */ { {0, 12687.1797,  3.891742,  2.085734,   15.957818, 1.0},   {1, 4.4986,    0.649001,  0.084136,  0.081148,  1.0368} },
+    /* bin8 */ { {0, 30128.5718,  2.76751,   5.173874,   3.68549,  1.0},   {0, 0.0,        5.917817,  2.140534,  3.496037, 1.0} },
+    /* bin9 */ { {0,     0.0,     1.473003,  0.558471,   8.501651, 1.0},   {1, 0.6479,    0.712173, -0.068513,  0.481968, 1.0144} },
+};
+__device__ static const double kN7B[5][2] = { {14, 16}, {6, 8}, {3, 4}, {2, 2}, {1, 2} };   // B:每 SM 块数
+#define TROUT_NSM 114.0
+#define TROUT_F0  1.77     // GHz
+#define TROUT_T0  1.8      // µs
+#define TROUT_KAP 0.5      // 尾项系数
+
+__device__ static double trouter_that(double n, double sc, double mx, double B) {
+    if (n <= TROUT_NSM * B) return TROUT_T0 + mx / TROUT_F0 / 1e3;
+    return TROUT_T0 + fmax(sc / (TROUT_NSM * B) + TROUT_KAP * mx, mx) / TROUT_F0 / 1e3;
+}
+__device__ static double trouter_pred(const N7Cell &c, long long fl, int cw, int es) {
+    if (c.form == 0) return c.c0 + c.c1 * (double)fl + c.c2 * (double)cw + c.c3 * (double)es;
+    return exp(c.c0 + c.c1 * log1p((double)fl) + c.c2 * log((double)cw) + c.c3 * log1p((double)es)) * c.smear;
+}
+
+// 逐 bin 裁决核:grid=N_BINS(每 block 一 bin,仅 4..9 且 bins_mask 内参与);纯设备链,零新增同步。
+// 输出 rt[bi]∈{0=H 全哈希, 1=M 免门全两遍式(合格行), 2=G 维持门劈开};rtT[bi*4+k]=T̂H/M/G(µs)+行数。
+// 门基线 G 与现役判式逐位同源(hh_bm2_fits + FX/CX + legacy 翻转规则),保证 G 选项 = 现役行为。
+static __global__ void hh_router_decide_kernel(
+    const int *d_sort, const int *bin_off, const int *d_span_len, const int *d_flop,
+    const long long *d_off, const int *d_est,
+    int bins_mask, int vmode, int fx, int fx2, int cx, int smx,
+    int *rt, double *rtT)
+{
+    const int bi = blockIdx.x;
+    if (bi >= N_BINS) return;
+    if (threadIdx.x == 0) { rt[bi] = 2; rtT[bi * 4 + 3] = 0.0; }
+    if (bi < 4 || bi > 9 || !((bins_mask >> bi) & 1)) return;
+    const int bidx = (bi == 5) ? 1 : (bi == 7) ? 2 : (bi == 8) ? 3 : (bi == 9) ? 4 : 0;
+    const int ht = bm2_ht_for_bin(bi);
+    const int fxb = (bi >= 7) ? fx2 : fx;
+    const int lo = bin_off[bi], hi = bin_off[bi + 1];
+    // 线程局部累加:11 个求和量 + 6 个最大量
+    // sum: sh_a sh_e sh_i sh_g sm_e sm_g n_a n_e n_i n_gm fl_wide fl_all(12)
+    // max : mh_a mh_e mh_i mh_g mm_e mm_g(6)
+    double v_sum[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    double v_max[6] = {0, 0, 0, 0, 0, 0};
+    for (int p = lo + threadIdx.x; p < hi; p += blockDim.x) {
+        const int i = d_sort[p];
+        const int sl = d_span_len[i];
+        const int cw = (int)(((unsigned)sl + 31u) >> 5);
+        const int cap = (int)(d_off[i + 1] - d_off[i]);
+        const long long fl = d_flop[i];
+        const int es = d_est[i];
+        const double ph = trouter_pred(kN7[bidx][0], fl, cw, es);
+        const double pm = trouter_pred(kN7[bidx][1], fl, cw, es);
+        v_sum[0] += ph;                       // sh_a
+        v_sum[9] += 1;                        // n_a
+        v_sum[11] += (double)fl;              // fl_all
+        if (ph > v_max[0]) v_max[0] = ph;     // mh_a
+        if ((unsigned)sl > (unsigned)(bm2_bmw_for_bin(bi) * 32)) v_sum[10] += (double)fl;   // fl_wide(legacy 规则同源)
+        const bool fits = sl > 0 && hh_bm2_fits(cw, cap, bm2_budget_words(bi, smx), vmode);
+        const bool gt = fits && (fxb <= 0 || fl * 100LL <= (long long)fxb * ht)
+                      && (cx <= 0 || (long long)cw * 100LL <= (long long)cx * ht);
+        if (fits) {
+            v_sum[6] += 1; v_sum[1] += ph; v_sum[4] += pm;      // n_e sh_e sm_e
+            if (ph > v_max[1]) v_max[1] = ph;
+            if (pm > v_max[4]) v_max[4] = pm;
+        } else {
+            v_sum[7] += 1; v_sum[2] += ph;                      // n_i sh_i
+            if (ph > v_max[2]) v_max[2] = ph;
+        }
+        if (gt) { v_sum[8] += 1; v_sum[5] += pm; if (pm > v_max[5]) v_max[5] = pm; }   // n_gm sm_g mm_g
+        else    { v_sum[3] += ph; if (ph > v_max[3]) v_max[3] = ph; }                 // sh_g mh_g
+    }
+    __shared__ double red[18][256];
+    for (int s = 0; s < 18; s++) {
+        red[s][threadIdx.x] = (s < 12) ? v_sum[s] : v_max[s - 12];
+        __syncthreads();
+        for (int half = blockDim.x / 2; half > 0; half >>= 1) {
+            if (threadIdx.x < half)
+                red[s][threadIdx.x] = (s >= 12)
+                    ? fmax(red[s][threadIdx.x], red[s][threadIdx.x + half])
+                    : red[s][threadIdx.x] + red[s][threadIdx.x + half];
+            __syncthreads();
+        }
+    }
+    if (threadIdx.x == 0) {
+        // 槽位表:v_sum 0=sh_a 1=sh_e 2=sh_i 3=sh_g 4=sm_e 5=sm_g 6=n_e 7=n_i 8=n_gm 9=n_a 10=fl_wide 11=fl_all
+        const double sh_a = red[0][0], sh_e = red[1][0], sh_i = red[2][0], sh_g = red[3][0];
+        const double sm_e = red[4][0], sm_g = red[5][0];
+        const double n_all_ = red[9][0], n_e_ = red[6][0], n_i_ = red[7][0], n_gm_ = red[8][0];
+        const double mh_a = red[12][0], mh_e = red[13][0], mh_i = red[14][0];
+        const double mh_g = red[15][0], mm_e = red[16][0], mm_g = red[17][0];
+        const double fl_wide = red[10][0], fl_all = red[11][0];
+        rtT[bi * 4 + 3] = n_all_;
+        if (n_all_ <= 0) return;   // 空 bin:维持 G
+        const bool leg = fl_wide > (double)(64LL << 20) || fl_wide * 100.0 > fl_all * 5.0;
+        const double TH = trouter_that(n_all_, sh_a, mh_a, kN7B[bidx][0]);
+        const double TM = leg ? 1e30
+            : trouter_that(n_e_, sm_e, mm_e, kN7B[bidx][1])
+              + (n_i_ > 0 ? trouter_that(n_i_, sh_i, mh_i, kN7B[bidx][0]) : 0.0);
+        const double n_gh_ = n_all_ - n_gm_;
+        double TG = TH;
+        if (n_gm_ > 0 && n_gh_ > 0)
+            TG = trouter_that(n_gh_, sh_g, mh_g, kN7B[bidx][0]) + trouter_that(n_gm_, sm_g, mm_g, kN7B[bidx][1]);
+        else if (n_gm_ > 0)
+            TG = trouter_that(n_gm_, sm_g, mm_g, kN7B[bidx][1]);
+        rtT[bi * 4] = TH; rtT[bi * 4 + 1] = TM; rtT[bi * 4 + 2] = TG;
+        int d = 2;
+        if (TM < 1e29 && TM < TH * 0.999 && TM < TG * 0.999) d = 1;      // M:免门全两遍式
+        else if (TH < TM * 0.999 && TH < TG * 0.999) d = 0;              // H:全哈希
+        rt[bi] = d;                                                       // 其余:G 维持门劈开
+    }
+}
+
 // 行表划分核:一次发射覆盖 bin4..9(它们在 d_sort 里连续)。线程 t ↔ 位置 bin_off[4]+t。
 // 每个 HH bin 段内:合格行从段首往后填、其余行从段尾往前填(各一个原子游标;warp 内同 bin 时一次预留、
 // 按 lane 序落位,所以两段内部都近似保持原行序,相邻块仍读相邻的 B 行)。
 static __global__ void hh_bm2_part_kernel(const int *d_sort, const int *bin_off,
                                           const int *d_span_len, const int *d_flop, const long long *d_off,
                                           int bins_mask, int vmode, int fx, int fx2, int cx, int smx, int fxm,
+                                          const int *rt_dec,   // T̂ 路由器裁决(HH_TROUTER=1 时非 null):0=H 全哈希 1=M 免门 2=G 门劈开
                                           int *d_sort2, int *cur /* [2*N_BINS],已清零 */, long long *out /* [BM2_NOUT*N_BINS],已清零 */)
 {
     const int t = blockIdx.x * blockDim.x + threadIdx.x;
@@ -4982,13 +5103,14 @@ static __global__ void hh_bm2_part_kernel(const int *d_sort, const int *bin_off,
     if (p < bin_off[10]) {
         bi = 4;
         while (bi < 9 && p >= bin_off[bi + 1]) bi++;
-        if ((bins_mask >> bi) & 1) {
+        const int rt_ = (rt_dec && bi >= 0) ? rt_dec[bi] : -1;   // T̂:0=H 退人口;1=M 免门;2/-1=门
+        if (((bins_mask >> bi) & 1) && rt_ != 0) {
             i = d_sort[p];
             const int sl = d_span_len[i];
             const int cw = (int)(((unsigned)sl + 31u) >> 5);
             const int cap = (int)(d_off[i + 1] - d_off[i]);
             const int ht = bm2_ht_for_bin(bi);
-            const int fxb = ((fxm >> bi) & 1) ? 0 : ((bi >= 7) ? fx2 : fx);   // R1:免门掩码位 = 不设门
+            const int fxb = (rt_ == 1 || (fxm >> bi) & 1) ? 0 : ((bi >= 7) ? fx2 : fx);   // T̂ M=免门;R1 免门掩码位同设
             fl = (long long)d_flop[i];
             if (sl > 0 && hh_bm2_fits(cw, cap, bm2_budget_words(bi, smx), vmode)
                 && (fxb <= 0 || fl * 100LL <= (long long)fxb * ht)
@@ -5056,6 +5178,7 @@ static __global__ void hh_bm2_part_kernel(const int *d_sort, const int *bin_off,
 static __global__ void hh_census_part_kernel(const int *d_sort, const int *bin_off,
                                              const int *d_span_len, const int *d_flop, const long long *d_off,
                                              int bins_mask, int vmode, int fx, int fx2, int cx, int smx, int fxm,
+                                             const int *rt_dec,   // T̂ 路由器裁决(同 hh_bm2_part_kernel)
                                              int *d_sort2, int *cur /* [2*N_BINS],已清零 */, long long *out /* [BM2_NOUT*N_BINS],已清零 */,
                                              long long *gf /* [2*N_BINS],已清零 */)
 {
@@ -5071,12 +5194,13 @@ static __global__ void hh_census_part_kernel(const int *d_sort, const int *bin_o
         const int sl = d_span_len[i];
         fl = (long long)d_flop[i];
         if ((unsigned)sl > (unsigned)(bm2_bmw_for_bin(bi) * 32)) g = fl;
-        inm = (bins_mask >> bi) & 1;
+        const int rt_ = (rt_dec) ? rt_dec[bi] : -1;   // T̂:0=H 退人口(普查 g 照算);1=M 免门;2/-1=门
+        inm = ((bins_mask >> bi) & 1) && rt_ != 0;
         if (inm) {
             const int cw = (int)(((unsigned)sl + 31u) >> 5);
             const int cap = (int)(d_off[i + 1] - d_off[i]);
             const int ht = bm2_ht_for_bin(bi);
-            const int fxb = ((fxm >> bi) & 1) ? 0 : ((bi >= 7) ? fx2 : fx);   // R1:免门掩码位 = 不设门
+            const int fxb = (rt_ == 1 || (fxm >> bi) & 1) ? 0 : ((bi >= 7) ? fx2 : fx);   // T̂ M=免门;R1 免门掩码位同设
             if (sl > 0 && hh_bm2_fits(cw, cap, bm2_budget_words(bi, smx), vmode)
                 && (fxb <= 0 || fl * 100LL <= (long long)fxb * ht)
                 && (cx <= 0 || (long long)cw * 100LL <= (long long)cx * ht)) {
@@ -6140,6 +6264,29 @@ static void hash_product(
         //       不多发射、不多同步,相对原样的逐 bin 普查还少 5 次发射。
         bm2_rows2_host = nullptr;
         const bool bm2_want = bm2_cfg().mode && !att && (bm2_cfg().nnzmax <= 0 || A_nnz <= bm2_cfg().nnzmax);
+        // ── T̂ 路由器转正(HH_TROUTER=1):设备端逐 bin 裁决,零新增同步 ──
+        static int g_trouter = -1;
+        static int g_trt_stat = -1;
+        static int *s_rt_buf = nullptr;      // [N_BINS] 裁决(0=H/1=M/2=G)
+        static double *s_rtT_buf = nullptr;  // [N_BINS*4] T̂H/M/G + 行数(HH_TRT_STAT 打印/对拍)
+        static int *s_rt_dec = nullptr;      // 划分核实参(null=现役行为)
+        if (g_trouter < 0) {
+            const char *e = getenv("HH_TROUTER"); g_trouter = (e && *e && atoi(e)) ? 1 : 0;
+            const char *e2 = getenv("HH_TRT_STAT"); g_trt_stat = (e2 && *e && atoi(e2)) ? 1 : 0;
+        }
+        s_rt_dec = nullptr;
+        if (g_trouter && bm2_want) {
+            if (!s_rt_buf) {
+                CHECK_CUDA(cudaMalloc((void **)&s_rt_buf, N_BINS * sizeof(int)));
+                CHECK_CUDA(cudaMalloc((void **)&s_rtT_buf, (size_t)N_BINS * 4 * sizeof(double)));
+            }
+            const Bm2Cfg &bc_r = bm2_cfg();
+            hh_router_decide_kernel<<<N_BINS, 256>>>(
+                d_sort, d_offb, d_span_len, d_flop, d_off, d_est,
+                bc_r.bins & 0x3f0, bc_r.mode, bc_r.fx, bc_r.fx2, bc_r.cx, bc_r.smx,
+                s_rt_buf, s_rtT_buf);
+            s_rt_dec = s_rt_buf;
+        }
         const int bm2_when = !bm2_want ? -1 : (bm2_cfg().lazy == 2 ? (hh_census_cfg().mode ? 2 : 1) : bm2_cfg().lazy);
         static int *s_bm2_sort2 = nullptr; static size_t s_bm2_sort2_cap = 0;
         static char *s_bm2_ctr = nullptr;
@@ -6158,7 +6305,7 @@ static void hash_product(
     BM2_PREP(); \
     hh_bm2_part_kernel<<<((GRID_) + 255) / 256, 256>>>( \
         d_sort, d_offb, d_span_len, d_flop, d_off, \
-        (MASK_), bc_.mode, bc_.fx, bc_.fx2, bc_.cx, bc_.smx, bc_.fxm, s_bm2_sort2, (int *)(s_bm2_ctr + BM2_CNT_BYTES), (long long *)s_bm2_ctr); \
+        (MASK_), bc_.mode, bc_.fx, bc_.fx2, bc_.cx, bc_.smx, bc_.fxm, s_rt_dec, s_bm2_sort2, (int *)(s_bm2_ctr + BM2_CNT_BYTES), (long long *)s_bm2_ctr); \
     if (SYNC_) { CHECK_CUDA(cudaMemcpy(bm2c_host, s_bm2_ctr, BM2_CNT_BYTES, cudaMemcpyDeviceToHost)); } \
     else       { CHECK_CUDA(cudaMemcpyAsync(bm2c_host, s_bm2_ctr, BM2_CNT_BYTES, cudaMemcpyDeviceToHost)); } \
     bm2_rows2_host = s_bm2_sort2; } while (0)
@@ -6172,7 +6319,7 @@ static void hash_product(
             if (bm2_when == 2)               // 单发射门普查 + HH_BM2_LAZY=2:门普查 + 行表划分合一(普查结果逐位相同)
                 hh_census_part_kernel<<<(A_rows + 255) / 256, 256>>>(
                     d_sort, d_offb, d_span_len, d_flop, d_off,
-                    bm2_cfg().bins & 0x3f0, bm2_cfg().mode, bm2_cfg().fx, bm2_cfg().fx2, bm2_cfg().cx, bm2_cfg().smx, bm2_cfg().fxm,
+                    bm2_cfg().bins & 0x3f0, bm2_cfg().mode, bm2_cfg().fx, bm2_cfg().fx2, bm2_cfg().cx, bm2_cfg().smx, bm2_cfg().fxm, s_rt_dec,
                     s_bm2_sort2, (int *)(s_bm2_ctr + BM2_CNT_BYTES), (long long *)s_bm2_ctr, d_gfall);
             else if (hh_census_cfg().mode)   // 默认:单发射 + warp 归约(结果与原样逐位相同);HH_CENSUS=0 走下面的原样逐 bin 发射
                 hh_gate_census1_kernel<<<(A_rows + 255) / 256, 256>>>(d_sort, d_offb, d_span_len, d_flop, d_gfall);
@@ -6198,6 +6345,14 @@ static void hash_product(
         if (hh_census_cfg().stat)   // HH_CENSUS_STAT=1:门普查结果落 stderr(两种普查模式逐行比对用;默认不打)
             for (int b = 4; b <= 9; b++)
                 fprintf(stderr, "[census-stat] bin=%d rows=%d gated=%lld total=%lld\n", b, h_cnt[b], hh_gfall_host[b * 2], hh_gfall_host[b * 2 + 1]);
+        if (s_rt_dec && g_trt_stat) {   // HH_TRT_STAT=1:路由裁决对拍行(dec:0=H 全哈希 1=M 免门 2=G 门劈开)
+            int h_rt[N_BINS]; double h_rtT[N_BINS * 4];
+            CHECK_CUDA(cudaMemcpy(h_rt, s_rt_buf, N_BINS * sizeof(int), cudaMemcpyDeviceToHost));
+            CHECK_CUDA(cudaMemcpy(h_rtT, s_rtT_buf, (size_t)N_BINS * 4 * sizeof(double), cudaMemcpyDeviceToHost));
+            for (int b = 4; b <= 9; b++)
+                fprintf(stderr, "[trouter] bin=%d n=%.0f T_H=%.1f T_M=%.1f T_G=%.1f dec=%d\n",
+                        b, h_rtT[b * 4 + 3], h_rtT[b * 4], h_rtT[b * 4 + 1], h_rtT[b * 4 + 2], h_rt[b]);
+        }
         if (bm2_when == 1) {   // 想法二 v3.1:按需划分(h_cnt / h_off / 门普查结果此刻已在宿主)
             int bm2_mask = 0;
             for (int b = 4; b <= 9; b++) {
