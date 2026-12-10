@@ -4998,26 +4998,33 @@ __device__ static double trouter_pred(const N7Cell &c, long long fl, int cw, int
 // 逐 bin 裁决核:grid=N_BINS(每 block 一 bin,仅 4..9 且 bins_mask 内参与);纯设备链,零新增同步。
 // 输出 rt[bi]∈{0=H 全哈希, 1=M 免门全两遍式(合格行), 2=G 维持门劈开};rtT[bi*4+k]=T̂H/M/G(µs)+行数。
 // 门基线 G 与现役判式逐位同源(hh_bm2_fits + FX/CX + legacy 翻转规则),保证 G 选项 = 现役行为。
+#define TROUT_NSUB 16   // 每 bin 子块数:欠并行修正(1%→~20% 占用;CO 360K 行 158µs → 预期 <20µs)
+// 逐 bin 裁决核(v2 并行版):grid=(N_BINS, TROUT_NSUB)。
+// 每 (bin,sub) 块处理 bin 行段的一个连续切片,partials 写 g_part[bin][sub][18];
+// __threadfence 后计数,末到的块归约全部分片并裁决(经典 last-arrival;计数器自复位)。
+// 槽位:v_sum 0=sh_a 1=sh_e 2=sh_i 3=sh_g 4=sm_e 5=sm_g 6=n_e 7=n_i 8=n_gm 9=n_a 10=fl_wide 11=fl_all
+//       v_max 12=mh_a 13=mh_e 14=mh_i 15=mh_g 16=mm_e 17=mm_g
 static __global__ void hh_router_decide_kernel(
     const int *d_sort, const int *bin_off, const int *d_span_len, const int *d_flop,
     const long long *d_off, const int *d_est,
     int bins_mask, int vmode, int fx, int fx2, int cx, int smx,
-    int *rt, double *rtT)
+    int *rt, double *rtT, double *g_part /* [N_BINS][TROUT_NSUB][18] */, int *g_cnt /* [N_BINS] */)
 {
     const int bi = blockIdx.x;
+    const int sub = blockIdx.y;
     if (bi >= N_BINS) return;
-    if (threadIdx.x == 0) { rt[bi] = 2; rtT[bi * 4 + 3] = 0.0; }
+    if (sub == 0 && threadIdx.x == 0) { rt[bi] = 2; rtT[bi * 4 + 3] = 0.0; }
     if (bi < 4 || bi > 9 || !((bins_mask >> bi) & 1)) return;
     const int bidx = (bi == 5) ? 1 : (bi == 7) ? 2 : (bi == 8) ? 3 : (bi == 9) ? 4 : 0;
     const int ht = bm2_ht_for_bin(bi);
     const int fxb = (bi >= 7) ? fx2 : fx;
     const int lo = bin_off[bi], hi = bin_off[bi + 1];
-    // 线程局部累加:11 个求和量 + 6 个最大量
-    // sum: sh_a sh_e sh_i sh_g sm_e sm_g n_a n_e n_i n_gm fl_wide fl_all(12)
-    // max : mh_a mh_e mh_i mh_g mm_e mm_g(6)
+    const int chunk = ((hi - lo) + TROUT_NSUB - 1) / TROUT_NSUB;
+    const int my_lo = lo + sub * chunk;
+    const int my_hi = min(my_lo + chunk, hi);
     double v_sum[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     double v_max[6] = {0, 0, 0, 0, 0, 0};
-    for (int p = lo + threadIdx.x; p < hi; p += blockDim.x) {
+    for (int p = my_lo + threadIdx.x; p < my_hi; p += blockDim.x) {
         const int i = d_sort[p];
         const int sl = d_span_len[i];
         const int cw = (int)(((unsigned)sl + 31u) >> 5);
@@ -5026,45 +5033,58 @@ static __global__ void hh_router_decide_kernel(
         const int es = d_est[i];
         const double ph = trouter_pred(kN7[bidx][0], fl, cw, es);
         const double pm = trouter_pred(kN7[bidx][1], fl, cw, es);
-        v_sum[0] += ph;                       // sh_a
-        v_sum[9] += 1;                        // n_a
-        v_sum[11] += (double)fl;              // fl_all
-        if (ph > v_max[0]) v_max[0] = ph;     // mh_a
-        if ((unsigned)sl > (unsigned)(bm2_bmw_for_bin(bi) * 32)) v_sum[10] += (double)fl;   // fl_wide(legacy 规则同源)
+        v_sum[0] += ph; v_sum[9] += 1; v_sum[11] += (double)fl;
+        if (ph > v_max[0]) v_max[0] = ph;
+        if ((unsigned)sl > (unsigned)(bm2_bmw_for_bin(bi) * 32)) v_sum[10] += (double)fl;
         const bool fits = sl > 0 && hh_bm2_fits(cw, cap, bm2_budget_words(bi, smx), vmode);
         const bool gt = fits && (fxb <= 0 || fl * 100LL <= (long long)fxb * ht)
                       && (cx <= 0 || (long long)cw * 100LL <= (long long)cx * ht);
         if (fits) {
-            v_sum[6] += 1; v_sum[1] += ph; v_sum[4] += pm;      // n_e sh_e sm_e
+            v_sum[6] += 1; v_sum[1] += ph; v_sum[4] += pm;
             if (ph > v_max[1]) v_max[1] = ph;
             if (pm > v_max[4]) v_max[4] = pm;
         } else {
-            v_sum[7] += 1; v_sum[2] += ph;                      // n_i sh_i
+            v_sum[7] += 1; v_sum[2] += ph;
             if (ph > v_max[2]) v_max[2] = ph;
         }
-        if (gt) { v_sum[8] += 1; v_sum[5] += pm; if (pm > v_max[5]) v_max[5] = pm; }   // n_gm sm_g mm_g
-        else    { v_sum[3] += ph; if (ph > v_max[3]) v_max[3] = ph; }                 // sh_g mh_g
+        if (gt) { v_sum[8] += 1; v_sum[5] += pm; if (pm > v_max[5]) v_max[5] = pm; }
+        else    { v_sum[3] += ph; if (ph > v_max[3]) v_max[3] = ph; }
     }
+    // 块内归约(18 槽:0-11 sum / 12-17 max)→ 线程 0 写分片 → fence → 计数 → 末块跨片归约裁决
     __shared__ double red[18][256];
-    for (int s = 0; s < 18; s++) {
-        red[s][threadIdx.x] = (s < 12) ? v_sum[s] : v_max[s - 12];
+    for (int s2 = 0; s2 < 18; s2++) {
+        const double v = (s2 < 12) ? v_sum[s2] : v_max[s2 - 12];
+        red[s2][threadIdx.x] = v;
         __syncthreads();
         for (int half = blockDim.x / 2; half > 0; half >>= 1) {
             if (threadIdx.x < half)
-                red[s][threadIdx.x] = (s >= 12)
-                    ? fmax(red[s][threadIdx.x], red[s][threadIdx.x + half])
-                    : red[s][threadIdx.x] + red[s][threadIdx.x + half];
+                red[s2][threadIdx.x] = (s2 >= 12)
+                    ? fmax(red[s2][threadIdx.x], red[s2][threadIdx.x + half])
+                    : red[s2][threadIdx.x] + red[s2][threadIdx.x + half];
             __syncthreads();
         }
     }
     if (threadIdx.x == 0) {
-        // 槽位表:v_sum 0=sh_a 1=sh_e 2=sh_i 3=sh_g 4=sm_e 5=sm_g 6=n_e 7=n_i 8=n_gm 9=n_a 10=fl_wide 11=fl_all
-        const double sh_a = red[0][0], sh_e = red[1][0], sh_i = red[2][0], sh_g = red[3][0];
-        const double sm_e = red[4][0], sm_g = red[5][0];
-        const double n_all_ = red[9][0], n_e_ = red[6][0], n_i_ = red[7][0], n_gm_ = red[8][0];
-        const double mh_a = red[12][0], mh_e = red[13][0], mh_i = red[14][0];
-        const double mh_g = red[15][0], mm_e = red[16][0], mm_g = red[17][0];
-        const double fl_wide = red[10][0], fl_all = red[11][0];
+        double *part = g_part + ((size_t)bi * TROUT_NSUB + sub) * 18;
+        for (int k = 0; k < 18; k++) part[k] = red[k][0];
+        __threadfence();
+        if (atomicAdd(&g_cnt[bi], 1) != TROUT_NSUB - 1) return;   // 非末块:功成身退
+        g_cnt[bi] = 0;   // 自复位
+        double red2[18];
+        for (int k = 0; k < 18; k++) {
+            double acc = (k >= 12) ? 0.0 : 0.0;
+            for (int sb = 0; sb < TROUT_NSUB; sb++) {
+                const double x = g_part[((size_t)bi * TROUT_NSUB + sb) * 18 + k];
+                acc = (k >= 12) ? fmax(acc, x) : acc + x;
+            }
+            red2[k] = acc;
+        }
+        const double sh_a = red2[0], sh_e = red2[1], sh_i = red2[2], sh_g = red2[3];
+        const double sm_e = red2[4], sm_g = red2[5];
+        const double n_all_ = red2[9], n_e_ = red2[6], n_i_ = red2[7], n_gm_ = red2[8];
+        const double mh_a = red2[12], mh_e = red2[13], mh_i = red2[14];
+        const double mh_g = red2[15], mm_e = red2[16], mm_g = red2[17];
+        const double fl_wide = red2[10], fl_all = red2[11];
         rtT[bi * 4 + 3] = n_all_;
         if (n_all_ <= 0) return;   // 空 bin:维持 G
         const bool leg = fl_wide > (double)(64LL << 20) || fl_wide * 100.0 > fl_all * 5.0;
@@ -5080,9 +5100,9 @@ static __global__ void hh_router_decide_kernel(
             TG = trouter_that(n_gm_, sm_g, mm_g, kN7B[bidx][1]);
         rtT[bi * 4] = TH; rtT[bi * 4 + 1] = TM; rtT[bi * 4 + 2] = TG;
         int d = 2;
-        if (TM < 1e29 && TM < TH * 0.999 && TM < TG * 0.999) d = 1;      // M:免门全两遍式
-        else if (TH < TM * 0.999 && TH < TG * 0.999) d = 0;              // H:全哈希
-        rt[bi] = d;                                                       // 其余:G 维持门劈开
+        if (TM < 1e29 && TM < TH * 0.999 && TM < TG * 0.999) d = 1;
+        else if (TH < TM * 0.999 && TH < TG * 0.999) d = 0;
+        rt[bi] = d;
     }
 }
 
@@ -6269,6 +6289,8 @@ static void hash_product(
         static int g_trt_stat = -1;
         static int *s_rt_buf = nullptr;      // [N_BINS] 裁决(0=H/1=M/2=G)
         static double *s_rtT_buf = nullptr;  // [N_BINS*4] T̂H/M/G + 行数(HH_TRT_STAT 打印/对拍)
+        static double *s_rt_part = nullptr;  // [N_BINS][TROUT_NSUB][18] 子块 partials
+        static int *s_rt_cnt = nullptr;      // [N_BINS] 子块到达计数(核内自复位)
         static int *s_rt_dec = nullptr;      // 划分核实参(null=现役行为)
         if (g_trouter < 0) {
             const char *e = getenv("HH_TROUTER"); g_trouter = (e && *e && atoi(e)) ? 1 : 0;
@@ -6279,12 +6301,16 @@ static void hash_product(
             if (!s_rt_buf) {
                 CHECK_CUDA(cudaMalloc((void **)&s_rt_buf, N_BINS * sizeof(int)));
                 CHECK_CUDA(cudaMalloc((void **)&s_rtT_buf, (size_t)N_BINS * 4 * sizeof(double)));
+                CHECK_CUDA(cudaMalloc((void **)&s_rt_part, (size_t)N_BINS * TROUT_NSUB * 18 * sizeof(double)));
+                CHECK_CUDA(cudaMalloc((void **)&s_rt_cnt, N_BINS * sizeof(int)));
+                CHECK_CUDA(cudaMemset(s_rt_cnt, 0, N_BINS * sizeof(int)));   // 核内自复位,进程一次清零即可
             }
             const Bm2Cfg &bc_r = bm2_cfg();
-            hh_router_decide_kernel<<<N_BINS, 256>>>(
+            dim3 rt_g(N_BINS, TROUT_NSUB);   // v2:每 bin 16 子块(欠并行修正)
+            hh_router_decide_kernel<<<rt_g, 256>>>(
                 d_sort, d_offb, d_span_len, d_flop, d_off, d_est,
                 bc_r.bins & 0x3f0, bc_r.mode, bc_r.fx, bc_r.fx2, bc_r.cx, bc_r.smx,
-                s_rt_buf, s_rtT_buf);
+                s_rt_buf, s_rtT_buf, s_rt_part, s_rt_cnt);
             s_rt_dec = s_rt_buf;
         }
         const int bm2_when = !bm2_want ? -1 : (bm2_cfg().lazy == 2 ? (hh_census_cfg().mode ? 2 : 1) : bm2_cfg().lazy);
