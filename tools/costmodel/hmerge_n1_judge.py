@@ -82,7 +82,7 @@ for arm in ('c23', 'cand'):
         for m in our_fail:
             if ocn.get(m, 0) > 0: pen.append(math.log(worst_ours / ocn[m]))
         for m in ocn_fail:
-            if m in runs.get(m, {}) and runs[m].get(arm, 0) > 0: pen.append(math.log(runs[m][arm] / worst_ocn))
+            if m in runs and runs[m].get(arm, 0) > 0: pen.append(math.log(runs[m][arm] / worst_ocn))
         gm_pen = math.exp(float(np.mean(pen))) if pen else float('nan')
         print(f'③ 分数 {arm}÷ocean(456 口径):共同有效 {len(vals)} 阵 GM = {gm_valid:.4f};'
               f'失败惩罚 GM = {gm_pen:.4f};我方fail={len(our_fail)} oceanfail={len(ocn_fail)}')
