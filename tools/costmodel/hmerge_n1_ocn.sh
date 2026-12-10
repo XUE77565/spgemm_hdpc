@@ -13,7 +13,7 @@ for f in ~/spgemm-challenge/data/test_428/*.mtx; do
     timeout 600 $R/ocean/convert "$f" "$csr" >> $o 2>&1 || { echo "CONVERT_FAIL" >> $o; continue; }
   fi
   rm -f $R/ocean/stats.json
-  timeout 1500 env CUDA_VISIBLE_DEVICES=1 $R/ocean/spgemm "$csr" $R/ocean/config/bench_detail.json >> $o 2>&1
+  ( cd $R/ocean && timeout 1500 env CUDA_VISIBLE_DEVICES=1 ./spgemm "$csr" config/bench_detail.json ) >> $o 2>&1
   if [ -s $R/ocean/stats.json ]; then
     T=$(python3 -c "import json;print(json.load(open('$R/ocean/stats.json'))['total_time'])" 2>/dev/null)
     [ -n "$T" ] && echo "OCEAN_TIME=$T" >> $o || echo "STATS_PARSE_FAIL" >> $o
