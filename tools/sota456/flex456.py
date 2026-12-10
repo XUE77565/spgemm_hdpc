@@ -10,7 +10,7 @@ if os.path.exists(OUT):
     for r in csv.DictReader(open(OUT)):
         if r["status"]=="ok": done[r["mat"]]=r
 f=open(OUT,"a",newline=""); w=csv.writer(f)
-if not done: w.writerow(["mat","status","time_tile_ms","nnzC","backend","note"])
+if not done: w.writerow(["mat","status","time_tile_ms","nnzC","backend","phases(csr2tile;sym;num;malloc)"])
 res_csv=SRC+"/../result/results_tile.csv" if os.path.exists(SRC+"/../result/results_tile.csv") else FLEX+"/result/results_tile.csv"
 env=dict(os.environ, CUDA_VISIBLE_DEVICES="1")
 def run_one(path,backend):
@@ -28,7 +28,18 @@ def run_one(path,backend):
             fh.seek(off); new=fh.read().strip().splitlines()
         if not new: return None,"NOCSV"
         cols=new[-1].split(",")
-        return (float(cols[7]),int(cols[5]),backend),""
+        # 分相明细(step_runtime.csv 尾行):c2[7]=csr2tile c2[8]=sym c2[9]=num c2[10]=malloc
+        ph=""
+        try:
+            step=os.path.join(os.path.dirname(res_csv),"step_runtime.csv")
+            if os.path.exists(step):
+                with open(step) as f2:
+                    f2.seek(max(0,os.path.getsize(step)-400)); tail=f2.read().strip().splitlines()
+                if tail:
+                    c2=tail[-1].split(",")
+                    if len(c2)>=11: ph=f"{c2[7]};{c2[8]};{c2[9]};{c2[10]}"
+        except Exception: pass
+        return (float(cols[7]),int(cols[5]),ph),""
     except Exception as e: return None,f"PARSE:{e}"
 for p in mats:
     m=os.path.basename(p)[:-4]
@@ -39,6 +50,6 @@ for p in mats:
         r2,err2=run_one(p,"cpu"); backend="cpu"
         if r2: r=r2
         else: err=err+";cpu:"+err2
-    if r: w.writerow([m,"ok",f"{r[0]:.3f}",r[1],backend,""]); f.flush()
+    if r: w.writerow([m,"ok",f"{r[0]:.3f}",r[1],backend,r[2]]); f.flush()
     else: w.writerow([m,"FAIL",backend,err[:80]]); f.flush()
 print("FLEX456_DONE",flush=True)
