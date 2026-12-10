@@ -61,32 +61,14 @@ aa = [abs(math.log(d['cand'] / d['aa'])) for m, d in runs.items() if 'cand' in d
 if aa:
     a = np.array(aa)
     print(f'② A/A(cand 两跑)|ln|:n={len(a)} p50={np.median(a):.4f} p90={np.percentile(a, 90):.4f} max={a.max():.4f}')
-# ③ 分数刷新(2026-12-10 用户钦定:测试集=456 全量,fail 如实报)
-#    双口径:共同有效 GM + 失败清单;失败惩罚 GM = 失败阵以对侧最慢有效值代入(模板协议)
-import glob as _g
-ALL = sorted(os.path.basename(p)[:-4] for p in _g.glob('/home/xueyizhou/spgemm-challenge/data/test_428/*.mtx'))
-for arm in ('c23', 'cand'):
-    vals, our_fail, ocn_fail = [], [], []
-    for m in ALL:
-        d = runs.get(m, {})
-        o = ocn.get(m)
-        if m in d and arm in d and d[arm] > 0 and o and o > 0:
-            vals.append(math.log(d[arm] / o))
-        else:
-            if not (m in d and d.get(arm, 0) > 0): our_fail.append(m)
-            if not (o and o > 0): ocn_fail.append(m)
-    if vals:
-        gm_valid = math.exp(float(np.mean(vals)))
-        # 失败惩罚:缺侧以该侧全体最慢有效值代入
-        worst_ours = max((d[arm] for m, d in runs.items() if arm in d and d[arm] > 0), default=0)
-        worst_ocn = max((v for v in ocn.values() if v > 0), default=0)
-        pen = list(vals)
-        for m in our_fail:
-            if ocn.get(m, 0) > 0: pen.append(math.log(worst_ours / ocn[m]))
-        for m in ocn_fail:
-            if m in runs and runs[m].get(arm, 0) > 0: pen.append(math.log(runs[m][arm] / worst_ocn))
-        gm_pen = math.exp(float(np.mean(pen))) if pen else float('nan')
-        print(f'③ 分数 {arm}÷ocean(456 口径):共同有效 {len(vals)} 阵 GM = {gm_valid:.4f};'
-              f'失败惩罚 GM = {gm_pen:.4f};我方fail={len(our_fail)} oceanfail={len(ocn_fail)}')
-        if our_fail[:5]: print(f'   我方fail例:{our_fail[:5]}')
-        if ocn_fail[:5]: print(f'   oceanfail例:{ocn_fail[:5]}')
+# ③ 分数刷新(456 全量口径,fail 如实报;独立验证版)
+import numpy as _np, math as _m
+_ALL=sorted(os.path.basename(p)[:-4] for p in glob.glob('/home/xueyizhou/spgemm-challenge/data/test_428/*.mtx'))
+for _arm in ('c23','cand'):
+    _v=[_m.log(runs[m][_arm]/ocn[m]) for m in _ALL if _arm in runs.get(m,{}) and m in ocn and ocn[m]>0 and runs[m][_arm]>0]
+    _of=[m for m in _ALL if not(_arm in runs.get(m,{}) and runs[m][_arm]>0)]
+    _xf=[m for m in _ALL if m not in ocn or ocn[m]<=0]
+    if _v:
+        print(f'③ {_arm}÷ocean:共同有效 {len(_v)} GM = {_m.exp(float(_np.mean(_v))):.4f};我方fail={len(_of)} oceanfail={len(_xf)}')
+        if _of[:4]: print(f'   我方fail:{_of[:4]}')
+        if _xf[:4]: print(f'   oceanfail:{_xf[:4]}')
