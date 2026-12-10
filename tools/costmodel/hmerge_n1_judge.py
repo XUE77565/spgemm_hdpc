@@ -59,9 +59,32 @@ aa = [abs(math.log(d['cand'] / d['aa'])) for m, d in runs.items() if 'cand' in d
 if aa:
     a = np.array(aa)
     print(f'② A/A(cand 两跑)|ln|:n={len(a)} p50={np.median(a):.4f} p90={np.percentile(a, 90):.4f} max={a.max():.4f}')
-# ③ 分数刷新
+# ③ 分数刷新(2026-12-10 用户钦定:测试集=456 全量,fail 如实报)
+#    双口径:共同有效 GM + 失败清单;失败惩罚 GM = 失败阵以对侧最慢有效值代入(模板协议)
+import glob as _g
+ALL = sorted(os.path.basename(p)[:-4] for p in _g.glob('/home/xueyizhou/spgemm-challenge/data/test_428/*.mtx'))
 for arm in ('c23', 'cand'):
-    sc = [math.log(d[arm] / ocn[m]) for m, d in runs.items() if arm in d and m in ocn and ocn[m] > 0 and d[arm] > 0]
-    if sc:
-        print(f'③ 分数 {arm}÷ocean:{len(sc)} 阵,GM = {math.exp(float(np.mean(sc))):.4f}')
-print(f'(ocean 完成件:{len(ocn)})')
+    vals, our_fail, ocn_fail = [], [], []
+    for m in ALL:
+        d = runs.get(m, {})
+        o = ocn.get(m)
+        if m in d and arm in d and d[arm] > 0 and o and o > 0:
+            vals.append(math.log(d[arm] / o))
+        else:
+            if not (m in d and d.get(arm, 0) > 0): our_fail.append(m)
+            if not (o and o > 0): ocn_fail.append(m)
+    if vals:
+        gm_valid = math.exp(float(np.mean(vals)))
+        # 失败惩罚:缺侧以该侧全体最慢有效值代入
+        worst_ours = max((d[arm] for m, d in runs.items() if arm in d and d[arm] > 0), default=0)
+        worst_ocn = max((v for v in ocn.values() if v > 0), default=0)
+        pen = list(vals)
+        for m in our_fail:
+            if ocn.get(m, 0) > 0: pen.append(math.log(worst_ours / ocn[m]))
+        for m in ocn_fail:
+            if m in runs.get(m, {}) and runs[m].get(arm, 0) > 0: pen.append(math.log(runs[m][arm] / worst_ocn))
+        gm_pen = math.exp(float(np.mean(pen))) if pen else float('nan')
+        print(f'③ 分数 {arm}÷ocean(456 口径):共同有效 {len(vals)} 阵 GM = {gm_valid:.4f};'
+              f'失败惩罚 GM = {gm_pen:.4f};我方fail={len(our_fail)} oceanfail={len(ocn_fail)}')
+        if our_fail[:5]: print(f'   我方fail例:{our_fail[:5]}')
+        if ocn_fail[:5]: print(f'   oceanfail例:{ocn_fail[:5]}')
