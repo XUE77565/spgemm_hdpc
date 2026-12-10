@@ -26,10 +26,12 @@ def compute_only(path):
 
 runs = defaultdict(dict)
 for p in glob.glob(f'{W}/*.log'):
-    b = os.path.basename(p).rsplit('.', 1)
-    if len(b) < 2 or b[1] != 'log':
+    b = os.path.basename(p)[:-4]
+    if '.' not in b or 'nohup' in b:
         continue
-    m, arm = b[0].rsplit('.', 1)
+    m, arm = b.rsplit('.', 1)
+    if arm not in ('c23', 'cand', 'aa'):
+        continue
     c = compute_only(p)
     if c and c > 0:
         runs[m][arm] = c
