@@ -805,3 +805,24 @@ for s in phase_api_sites phase_share_n2f4 overlap_tight_recheck v31_cells_rechec
 - `phase_share_n2f4.py` 的份额来自训练阵、H 批之前的件；乘上夜 1 的比值（B 自报）是算术，不是读数。
 - `overlap_tight_recheck.py` 的各个界都不计争用；流按发射次序轮转，真实的分法是 `bi % 4`。
 - `v31_cells_recheck.py` 只核 csv 到汇总这一步；csv 的上游（/tmp/v31col/rt）不在库。
+
+## 第二十二批（main@20c4e21，对应 qa-027 的"答 @外部模型（二十一）"）
+
+3 个脚本，只用 Python 标准库，第一个参数是仓库根。都不 import、不运行任何项目程序；只读库内的 csv 与 log，不写文件。
+
+```bash
+cd study/qa025_recompute
+for s in n1_contrib_recheck mrg3_phase_share rows_population; do python3 $s.py ../..; done
+```
+
+| 脚本 | 读什么 | 出什么 |
+|---|---|---|
+| `n1_contrib_recheck.py` | `compare/batch437/hmerge_n1_phase_permat.csv` | 夜 1 的逐相位贡献（每阵每相位的差 ÷ 该阵 c23 的 compute-only，各相位相加 = 总变化）：1 ms 以下 24 阵合计 +0.98%，cnnz_scan +4.47%；1 ms 以上 356 阵合计 +0.88%，cnnz_scan +0.75%、retry +0.24%、count_flop +0.19%；A/A 同相位；380 阵 cand ÷ c23 的 GM 1.0071 |
+| `mrg3_phase_share.py` | `reference/confirm23.csv`、`hmerge_n1_phase_permat.csv`、`compare/batch437/prof/*__ADPT.log`、`compare/batch437/features.csv` | confirm23 里 1 ms 以下的 93 阵：走哈希管线 22、不走 71（< 0.3 ms 的 74 阵里 71）；稀释算术；不走哈希的阵的 mrg3 相位中位（fscan 32 µs、rscan 32 µs，合计占 compute-only 中位 52%）；按特征表复刻分流规则判 merge3 的 76 阵包含这 71 阵 |
+| `rows_population.py` | `compare/batch437/features.csv`、`reference/confirm23.csv`、`hmerge_n1_phase_permat.csv` | 按"走不走哈希 × 行数 × 时长带"数阵：走哈希且行数 ≤ 1024 的阵 0 个；不走哈希的 71 阵里行数 ≤ 1024 的 48、1024–5000 的 23 |
+
+### 限定
+
+- "走哈希管线"的判据是夜 1 的 log 里有 hash-prof 相位（即出现在 `hmerge_n1_phase_permat.csv` 里）。该 csv 的 380 阵里有 23 阵不在 confirm23 的名单上，不计。
+- `mrg3_phase_share.py` 的相位表来自 10-15 的 ADPT 臂（测试账），只回答"先看哪里"；71 阵里有这批 log 且当时走 merge3 的是 61 阵。稀释与排期的数是算术，不是读数。
+- `n1_contrib_recheck.py` 的份额分母是 compute-only（不含 h2d、d2h），与 csv 里的 `share` 列（分母含传输）不同。A/A 的 compute-only 是用各相位的 `aa_ratio` 还原的。
