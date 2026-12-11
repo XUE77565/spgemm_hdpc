@@ -43,8 +43,7 @@ def run_one(path,backend):
     except Exception as e: return None,f"PARSE:{e}"
 for p in mats:
     m=os.path.basename(p)[:-4]
-    if m in done:
-        w.writerow([done[m]["mat"],done[m]["status"],done[m]["time_tile_ms"],done[m]["nnzC"],done[m]["backend"],done[m].get("note","")]); f.flush(); continue
+    if m in done: continue
     r,err=run_one(p,"gpu"); backend="gpu"
     if r is None and ("CUDA-ERR" in err or "TIMEOUT" in err):
         r2,err2=run_one(p,"cpu"); backend="cpu"
