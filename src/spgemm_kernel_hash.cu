@@ -2887,6 +2887,14 @@ static __global__ void hash_global_kernel(
     int i = bucket_rows[idx];
     int tid = threadIdx.x;
     int ht_size = (int)row_ht[idx];
+    // H2 补齐(答二十 §七):est 超帽行 heavy_prep 写 row_ht=0 并已登记;此处必须再挡一道——
+    // 不挡则 mask=-1 全宽探测,CAS 落到【别的行】的表段空槽=把外来列插进那行(数据腐坏)。
+    // 一 block 一行,整块同返,无 __syncthreads 分歧。
+    if (ht_size <= 0) {
+        if (!atomicExch(&row_ovf[i], 1)) { int p = atomicAdd(ovf_cnt, 1); ovf_rows[p] = i; }
+        if (tid == 0) row_nnz[i] = 0;
+        return;
+    }
     int mask = ht_size - 1;
     int *sh_col = tab_col + tab_off[idx];      // 本行的全局表段
     double *sh_val = tab_val + tab_off[idx];
@@ -2931,7 +2939,14 @@ static __global__ void hash_global_kernel(
         int c = sh_col[s];
         if (c >= 0) {
             int pos = atomicAdd(&cnt, 1);
-            if (pos >= cap) { atomicExch(overflow_flag, 1); continue; }
+            if (pos >= cap) {
+                // H2 补齐(答二十 §七):原只立旗——同乘积另有登记行时 run_retry 清旗后本行被
+                // 截断到 est=静默丢列。照探测耗尽支(K:2906-2908)登记,重试按 min(flop,ncols)
+                // 定表(≥真 distinct)重算,两条路都安全。
+                atomicExch(overflow_flag, 1);
+                if (!atomicExch(&row_ovf[i], 1)) { int p = atomicAdd(ovf_cnt, 1); ovf_rows[p] = i; }
+                continue;
+            }
             tmp_key[base + pos] = ((unsigned long long)i << 32) | (unsigned int)c;
             tmp_val[base + pos] = sh_val[s];
         }
@@ -5631,7 +5646,14 @@ void hash_accum_c61(HashAccumCtx &c, int bi) {
                             // 发射宏与下面的 HH_LAUNCH2 同形(字面量模板实参、opt-in 紧跟发射);运行时的 B16 有无 /
                             // 值区模式 / Pass1 来源经 if/else 落到模板实参。块宽 = 该 bin 的 hash_heavy 块宽。
 #define BM2_GO(LNT_, B16_, B16P_, VM_, P1_) do { \
-    CHECK_CUDA(cudaFuncSetAttribute(hash_bm2_kernel<(LNT_), (B16_), (VM_), (P1_)>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)bm2_sm)); \
+    static int s_bm2_attr = -1;   /* ⑤ 补刀(答二十§一):每展开点进程内一次、设到全 bin 预算上限—— \
+                                      bin8/9 共用 <10,…> 实例,同值免"前一发还在队列"竞态;attribute 是上限非分配 */ \
+    if (s_bm2_attr < 0) { \
+        int mx_ = 0; \
+        for (int b_ = 4; b_ <= 9; b_++) { int w_ = (int)(bm2_budget_words(b_, bc.smx) + 256); if (w_ > mx_) mx_ = w_; } \
+        CHECK_CUDA(cudaFuncSetAttribute(hash_bm2_kernel<(LNT_), (B16_), (VM_), (P1_)>, cudaFuncAttributeMaxDynamicSharedMemorySize, mx_ * (int)sizeof(int))); \
+        s_bm2_attr = mx_; \
+    } \
     hash_bm2_kernel<(LNT_), (B16_), (VM_), (P1_)><<<bm2_n, (1 << (LNT_)), bm2_sm, cur_s>>>( \
         dA_rp, dA_ci, dA_val, dB_rp, dB_ci, dB_val, B16P_, c.rows2, d_off, \
         d_tmp_key, d_tmp_val, d_row_nnz, d_overflow, d_ovf_rows, d_ovf_cnt, d_row_ovf, \
@@ -5656,9 +5678,17 @@ void hash_accum_c61(HashAccumCtx &c, int bi) {
                     }
                     if (hh_elig) {
 #define HH_LAUNCH2(LNT_, P_, BM_, OCH_, LO_, HI_, ROT_, LEG_, FUS_) do { \
-    const size_t hhsm = (size_t)(((P_) + 1) & ~1) * sizeof(int) + (size_t)(P_) * sizeof(double) + ((LEG_) ? ((FUS_) ? (size_t)384 * 12 : 0) : (size_t)(BM_) * sizeof(unsigned)); \
-    CHECK_CUDA(cudaFuncSetAttribute(hash_heavy_kernel<(LNT_), (P_), 1, (OCH_), (BM_), (FUS_)>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)hhsm)); \
-    CHECK_CUDA(cudaFuncSetAttribute(hash_heavy_kernel<(LNT_), (P_), 0, (OCH_), (BM_), (FUS_)>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)hhsm)); \
+    const size_t hhsz_ = (size_t)(((P_) + 1) & ~1) * sizeof(int) + (size_t)(P_) * sizeof(double); \
+    const size_t hhbm_ = hhsz_ + (size_t)(BM_) * sizeof(unsigned); \
+    const size_t hhlg_ = hhsz_ + ((FUS_) ? (size_t)384 * 12 : 0); \
+    const size_t hhsm = (LEG_) ? hhlg_ : hhbm_; \
+    static int s_hh_attr = -1;   /* ⑤ 补刀(答二十§一):每展开点进程内一次、设到位图/legacy 两形态大者(hh_leg 是运行时) */ \
+    if (s_hh_attr < 0) { \
+        const size_t hh_max_ = hhbm_ > hhlg_ ? hhbm_ : hhlg_; \
+        CHECK_CUDA(cudaFuncSetAttribute(hash_heavy_kernel<(LNT_), (P_), 1, (OCH_), (BM_), (FUS_)>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)hh_max_)); \
+        CHECK_CUDA(cudaFuncSetAttribute(hash_heavy_kernel<(LNT_), (P_), 0, (OCH_), (BM_), (FUS_)>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)hh_max_)); \
+        s_hh_attr = 1; \
+    } \
     if (dB16) hash_heavy_kernel<(LNT_), (P_), 1, (OCH_), (BM_), (FUS_)><<<n, (1 << (LNT_)), hhsm, cur_s>>>( \
         dA_rp, dA_ci, dA_val, dB_rp, dB_ci, dB_val, dB16, rows_ptr, n, d_off, \
         d_tmp_key, d_tmp_val, d_row_nnz, d_overflow, d_ovf_rows, d_ovf_cnt, d_row_ovf, \
@@ -6126,9 +6156,9 @@ static void hash_product(
             //   需求时 cub 判临时区不足 → 静默返回错误不发射 → d_off 变陈年垃圾(bcsstk12
             //   实证:est 占比 197949.5% → 池错配越界崩)。返回值必检。
             static long long *s_est_ll = nullptr; static int s_est_ll_cap = 0;
-            if (A_rows > s_est_ll_cap) {
-                if (s_est_ll) dev_free(s_est_ll);
-                s_est_ll = (long long*)dev_alloc((size_t)A_rows * sizeof(long long));
+            if (A_rows > s_est_ll_cap) {   // 答二十§一:裸 cudaMalloc——dev_alloc 在 USE_DEV_POOL=1 下切 arena,hash_product 每轮归零 arena=静态指针悬空
+                if (s_est_ll) CHECK_CUDA(cudaFree(s_est_ll));
+                CHECK_CUDA(cudaMalloc((void **)&s_est_ll, (size_t)A_rows * sizeof(long long)));
                 s_est_ll_cap = A_rows;
             }
             int_to_ll_kernel<<<(A_rows + 255) / 256, 256>>>(d_est, s_est_ll, A_rows);
@@ -6136,9 +6166,9 @@ static void hash_product(
             size_t need = 0;
             cub::DeviceScan::InclusiveSum(nullptr, need,
                 (long long*)nullptr, (long long*)nullptr, A_rows);
-            if (need > s_scan_cub_cap) {
-                if (s_scan_cub) dev_free(s_scan_cub);
-                s_scan_cub = dev_alloc(need); s_scan_cub_cap = need;
+            if (need > s_scan_cub_cap) {   // 答二十§一:裸 cudaMalloc(arena 池下静态指针悬空)
+                if (s_scan_cub) CHECK_CUDA(cudaFree(s_scan_cub));
+                CHECK_CUDA(cudaMalloc((void **)&s_scan_cub, need)); s_scan_cub_cap = need;
             }
             CHECK_CUDA(cub::DeviceScan::InclusiveSum(s_scan_cub, s_scan_cub_cap,
                 s_est_ll, d_off + 1, A_rows));
@@ -6151,8 +6181,7 @@ static void hash_product(
     int *d_row_nnz; d_row_nnz = decltype(d_row_nnz)(dev_alloc(A_rows * sizeof(int)));
     CHECK_CUDA(cudaMemset(d_row_nnz, 0, (size_t)A_rows * sizeof(int)));   /* R1:无条件清零——off 态各写者全覆盖=零行为差;CNT_FUSE 态消垃圾项回绕(int32 溢出病根) */
     int *d_overflow; d_overflow = decltype(d_overflow)(dev_alloc(sizeof(int)));
-    int *d_ovf_hard; d_ovf_hard = decltype(d_ovf_hard)(dev_alloc(sizeof(int)));   // H2 补齐:硬溢出旗(arena 帽)——run_retry 不清,终检并入
-    CHECK_CUDA(cudaMemset(d_ovf_hard, 0, sizeof(int)));
+    int ovf_hard = 0;   // H2 补齐(答二十 §七):arena 帽硬回退=宿主变量(run_retry 不清,终检并入;免每阵一次 D2H)
     // 行级重试(2026-08-26,Ocean out_overflow_row_ids 同款):欠估行收集 → flop 定表重跑 → d_off[i] 改指重试区
     int *d_ovf_rows; d_ovf_rows = decltype(d_ovf_rows)(dev_alloc(A_rows * sizeof(int)));
     int *d_ovf_cnt;  d_ovf_cnt  = decltype(d_ovf_cnt)(dev_alloc(sizeof(int)));
@@ -6720,18 +6749,18 @@ static void hash_product(
             // 刀④(答十九):cub 预分配模式替 thrust 隐式分配
             // ⚠ 同 site1:sizing 用真实 n,返回值必检(不足时静默不发射=陈年垃圾)
             static long long *s_est_ll2 = nullptr; static int s_est_ll2_cap = 0;
-            if (A_rows > s_est_ll2_cap) {
-                if (s_est_ll2) dev_free(s_est_ll2);
-                s_est_ll2 = (long long*)dev_alloc((size_t)A_rows * sizeof(long long));
+            if (A_rows > s_est_ll2_cap) {   // 答二十§一:同上,裸 cudaMalloc
+                if (s_est_ll2) CHECK_CUDA(cudaFree(s_est_ll2));
+                CHECK_CUDA(cudaMalloc((void **)&s_est_ll2, (size_t)A_rows * sizeof(long long)));
                 s_est_ll2_cap = A_rows;
             }
             int_to_ll_kernel<<<(A_rows + 255) / 256, 256>>>(d_est, s_est_ll2, A_rows);
             static void *s_scan_cub2 = nullptr; static size_t s_scan_cub2_cap = 0;
             size_t need = 0;
             cub::DeviceScan::InclusiveSum(nullptr, need, (long long*)nullptr, (long long*)nullptr, A_rows);
-            if (need > s_scan_cub2_cap) {
-                if (s_scan_cub2) dev_free(s_scan_cub2);
-                s_scan_cub2 = dev_alloc(need); s_scan_cub2_cap = need;
+            if (need > s_scan_cub2_cap) {   // 答二十§一:裸 cudaMalloc(arena 池下静态指针悬空)
+                if (s_scan_cub2) CHECK_CUDA(cudaFree(s_scan_cub2));
+                CHECK_CUDA(cudaMalloc((void **)&s_scan_cub2, need)); s_scan_cub2_cap = need;
             }
             CHECK_CUDA(cub::DeviceScan::InclusiveSum(s_scan_cub2, s_scan_cub2_cap,
                 s_est_ll2, d_off + 1, A_rows));
@@ -7403,10 +7432,10 @@ static void hash_product(
                     fprintf(stderr, "[hash] heavy arena %.2fGB 超 cap %.2fGB → 按 overflow 回退\n",
                             total_slots * 12.0 / (1 << 30), ght_cap / 1073741824.0);
                     CHECK_CUDA(cudaMemset(d_overflow, 1, sizeof(int)));
-                    // H2 补齐:硬旗——这些行的重试表(Σmin(flop,ncols))同量级超帽,登记进重试
-                    // 会在无帽检查的重试 arena 上 OOM;只立 d_overflow 又会被 run_retry 清掉
-                    // (同乘积另有登记行时=常态)→ 静默空行。硬旗终检并入,保证整阵回退 merge。
-                    CHECK_CUDA(cudaMemset(d_ovf_hard, 1, sizeof(int)));
+                    // H2 补齐:硬回退宿主变量——这些行的重试表(Σmin(flop,ncols))同量级超帽,
+                    // 登记进重试会在无帽检查的重试 arena 上 OOM(mempool exit);只立 d_overflow
+                    // 又会被 run_retry 清掉(同乘积另有登记行=常态)→ 静默空行。
+                    ovf_hard = 1;
                 } else if (total_slots > 0) {
                     d_tab_col = decltype(d_tab_col)(dev_alloc((size_t)total_slots * sizeof(int)));
                     d_tab_val = decltype(d_tab_val)(dev_alloc((size_t)total_slots * sizeof(double)));
@@ -7430,7 +7459,7 @@ static void hash_product(
                         if (!s_r2_arena_active) { dev_free(d_rslot); dev_free(d_roff); }
                         dev_free(d_rsb); dev_free(d_rse);
                         dev_free(dA); dev_free(d_off); dev_free(d_row_nnz);
-                        dev_free(d_overflow); dev_free(d_ovf_hard); dev_free(d_tmp_key); dev_free(d_tmp_val);
+                        dev_free(d_overflow); dev_free(d_tmp_key); dev_free(d_tmp_val);
                         dev_free(d_bkid); dev_free(d_cnt); dev_free(d_offb); dev_free(d_pos); dev_free(d_sort); dev_free(d_est); dev_free(d_span_lo); dev_free(d_span_len); dev_free(d_maxbl); for (int vb_ = 0; vb_ <= HASH_LADDER_MAX_BIN; vb_++) dev_free(d_gv_bins[vb_]); dev_free(d_gv_off);
                         dev_free(d_csc_cp); dev_free(d_csc_ri); dev_free(d_csc_val); dev_free(dB16);
                         dev_free(d_heavy_ht); dev_free(d_heavy_tab_off); dev_free(d_tab_col); dev_free(d_tab_val);
@@ -7820,7 +7849,7 @@ static void hash_product(
                             if (!s_r2_arena_active) { dev_free(d_rslot); dev_free(d_roff); }
                             dev_free(d_rsb); dev_free(d_rse);
                             dev_free(dA); dev_free(d_off); dev_free(d_row_nnz);
-                            dev_free(d_overflow); dev_free(d_ovf_hard); dev_free(d_tmp_key); dev_free(d_tmp_val);
+                            dev_free(d_overflow); dev_free(d_tmp_key); dev_free(d_tmp_val);
                             dev_free(d_bkid); dev_free(d_cnt); dev_free(d_offb); dev_free(d_pos); dev_free(d_sort); dev_free(d_est); dev_free(d_span_lo); dev_free(d_span_len); dev_free(d_maxbl); for (int vb_ = 0; vb_ <= HASH_LADDER_MAX_BIN; vb_++) dev_free(d_gv_bins[vb_]); dev_free(d_gv_off);
                             dev_free(d_csc_cp); dev_free(d_csc_ri); dev_free(d_csc_val); dev_free(dB16);
                             dev_free(d_heavy_ht); dev_free(d_heavy_tab_off); dev_free(d_tab_col); dev_free(d_tab_val);
@@ -7897,11 +7926,7 @@ static void hash_product(
     tmpscan("post-retry");
 
     CHECK_CUDA(cudaMemcpy(&overflow, d_overflow, sizeof(int), cudaMemcpyDeviceToHost));
-    {   // H2 补齐:硬旗(arena 帽)并入终检——run_retry 只清 d_overflow,不清 d_ovf_hard
-        int ovf_hard = 0;
-        CHECK_CUDA(cudaMemcpy(&ovf_hard, d_ovf_hard, sizeof(int), cudaMemcpyDeviceToHost));
-        if (ovf_hard) overflow = 1;
-    }
+    if (ovf_hard) overflow = 1;   // H2 补齐:arena 帽硬回退并入终检(宿主变量,run_retry 不清)
     if (!g_d5h_on && overflow) {
         fprintf(stderr, "[hash] OVERFLOW: 某行 distinct 列 > HASH_CAP=%d → 回退 merge(dispatcher 处理)\n", HASH_CAP);
         *C_buffer_out = nullptr; *C_rows = A_rows; *C_cols = A_cols; *C_nnz = -1;
@@ -7911,7 +7936,7 @@ static void hash_product(
         if (!s_r2_arena_active) { dev_free(d_rslot); dev_free(d_roff); }
         dev_free(d_rsb); dev_free(d_rse);
         dev_free(dA); dev_free(d_off); dev_free(d_row_nnz);
-        dev_free(d_overflow); dev_free(d_ovf_hard); dev_free(d_tmp_key); dev_free(d_tmp_val);
+        dev_free(d_overflow); dev_free(d_tmp_key); dev_free(d_tmp_val);
         dev_free(d_bkid); dev_free(d_cnt); dev_free(d_offb); dev_free(d_pos); dev_free(d_sort); dev_free(d_est); dev_free(d_span_lo); dev_free(d_span_len); dev_free(d_maxbl); for (int vb_ = 0; vb_ <= HASH_LADDER_MAX_BIN; vb_++) dev_free(d_gv_bins[vb_]); dev_free(d_gv_off);
         dev_free(d_csc_cp); dev_free(d_csc_ri); dev_free(d_csc_val); dev_free(dB16);
         dev_free(d_heavy_ht); dev_free(d_heavy_tab_off); dev_free(d_tab_col); dev_free(d_tab_val);
@@ -7931,7 +7956,7 @@ static void hash_product(
         // 先用 total_flop 上界短路(每行 nnz ≤ flop ⇒ Σnnz ≤ total_flop;外部模型答十九改法):
         // total_flop ≤ INT_MAX 时不需要精确求和,直接过;超了才 ll 精确求和判废
         long long cnnz_total = 0;
-        if (total_flop > (long long)INT_MAX) {   // 上界不够用,才做精确检查
+        if (total_flop > (long long)INT_MAX || g_dcest) {   // 上界不够用才精确检查;DCEST=1 时 row_nnz=分配量(est×margin,可达2×flop)上界不成立(答二十§一)
             cnnz_total = thrust::reduce(thrust::device_ptr<int>(d_row_nnz),
                                         thrust::device_ptr<int>(d_row_nnz + A_rows), 0LL);
         }
@@ -7950,9 +7975,9 @@ static void hash_product(
             static void *s_cnnz_cub = nullptr; static size_t s_cnnz_cub_cap = 0;
             size_t need = 0;
             cub::DeviceScan::InclusiveSum(nullptr, need, (int*)nullptr, (int*)nullptr, A_rows);
-            if (need > s_cnnz_cub_cap) {
-                if (s_cnnz_cub) dev_free(s_cnnz_cub);
-                s_cnnz_cub = dev_alloc(need); s_cnnz_cub_cap = need;
+            if (need > s_cnnz_cub_cap) {   // 答二十§一:裸 cudaMalloc(arena 池下静态指针悬空)
+                if (s_cnnz_cub) CHECK_CUDA(cudaFree(s_cnnz_cub));
+                CHECK_CUDA(cudaMalloc((void **)&s_cnnz_cub, need)); s_cnnz_cub_cap = need;
             }
             CHECK_CUDA(cub::DeviceScan::InclusiveSum(s_cnnz_cub, s_cnnz_cub_cap,
                 d_row_nnz, dC_rp + 1, A_rows));
@@ -7975,7 +8000,7 @@ static void hash_product(
         if (!s_r2_arena_active) { dev_free(d_rslot); dev_free(d_roff); }
         dev_free(d_rsb); dev_free(d_rse);
         dev_free(dA); dev_free(d_off); dev_free(d_row_nnz);
-        dev_free(d_overflow); dev_free(d_ovf_hard); dev_free(d_tmp_key); dev_free(d_tmp_val);
+        dev_free(d_overflow); dev_free(d_tmp_key); dev_free(d_tmp_val);
         dev_free(d_bkid); dev_free(d_cnt); dev_free(d_offb); dev_free(d_pos); dev_free(d_sort); dev_free(d_est); dev_free(d_span_lo); dev_free(d_span_len); dev_free(d_maxbl); for (int vb_ = 0; vb_ <= HASH_LADDER_MAX_BIN; vb_++) dev_free(d_gv_bins[vb_]); dev_free(d_gv_off);
         dev_free(dC_rp);
         dev_free(d_csc_cp); dev_free(d_csc_ri); dev_free(d_csc_val); dev_free(dB16);
@@ -8006,7 +8031,7 @@ static void hash_product(
         if (!s_r2_arena_active) { dev_free(d_rslot); dev_free(d_roff); }
         dev_free(d_rsb); dev_free(d_rse);
         dev_free(dA); dev_free(d_off); dev_free(d_row_nnz);
-        dev_free(d_overflow); dev_free(d_ovf_hard); dev_free(d_tmp_key); dev_free(d_tmp_val);
+        dev_free(d_overflow); dev_free(d_tmp_key); dev_free(d_tmp_val);
         dev_free(d_bkid); dev_free(d_cnt); dev_free(d_offb); dev_free(d_pos); dev_free(d_sort); dev_free(d_est); dev_free(d_span_lo); dev_free(d_span_len); dev_free(d_maxbl); for (int vb_ = 0; vb_ <= HASH_LADDER_MAX_BIN; vb_++) dev_free(d_gv_bins[vb_]); dev_free(d_gv_off);
         dev_free(dC_rp);
         dev_free(d_csc_cp); dev_free(d_csc_ri); dev_free(d_csc_val); dev_free(dB16);
@@ -8384,7 +8409,7 @@ static void hash_product(
         if (overflow) {   // 不可重试行(flop 超表上限)→ 整阵回退(与 legacy 口径一致)
             fprintf(stderr, "[hash] OVERFLOW(D5H): 某 hash 行 distinct > HASH_CAP=%d → 回退 merge\n", HASH_CAP);
             *C_buffer_out = nullptr; *C_rows = A_rows; *C_cols = A_cols; *C_nnz = -1;
-            dev_free(dA); dev_free(d_off); dev_free(d_row_nnz); dev_free(d_overflow); dev_free(d_ovf_hard);
+            dev_free(dA); dev_free(d_off); dev_free(d_row_nnz); dev_free(d_overflow);
             dev_free(d_tmp_key); dev_free(d_tmp_val); dev_free(dC_rp); dev_free(dC);
             dev_free(d_bkid); dev_free(d_cnt); dev_free(d_offb); dev_free(d_pos); dev_free(d_sort);
             dev_free(d_est); dev_free(d_flop); dev_free(d_span_lo); dev_free(d_span_len); dev_free(d_maxbl);
@@ -8739,7 +8764,7 @@ static void hash_product(
     }
 
     dev_free(dA); dev_free(d_off); dev_free(d_row_nnz);
-    dev_free(d_overflow); dev_free(d_ovf_hard); dev_free(d_tmp_key); dev_free(d_tmp_val);
+    dev_free(d_overflow); dev_free(d_tmp_key); dev_free(d_tmp_val);
     dev_free(dC_rp); dev_free(dC);   // dC_ci/d_val 是 dC 的偏移别名,随 dC 一起释放
     dev_free(d_csc_cp); dev_free(d_csc_ri); dev_free(d_csc_val); dev_free(dB16);   // ATT 的 Aᵀ(AA 时为 null,no-op)
     dev_free(d_heavy_ht); dev_free(d_heavy_tab_off); dev_free(d_tab_col); dev_free(d_tab_val);
