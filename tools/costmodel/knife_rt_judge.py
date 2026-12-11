@@ -10,8 +10,8 @@ import numpy as np
 
 W = '/tmp/knife_rt'
 TOT = re.compile(r'TOTAL\(GPU\)\s+([\d.]+)')
-H2D = re.compile(r'\[hash-prof\] h2d\s+([\d.]+)')
-D2H = re.compile(r'\[hash-prof\] d2h\s+([\d.]+)')
+H2D = re.compile(r'\[(?:hash|mrg3)-prof\] h2d\s+([\d.]+)')
+D2H = re.compile(r'\[(?:hash|mrg3)-prof\] d2h\s+([\d.]+)')
 T_RE = re.compile(r'^Time:\s+([\d.]+)', re.M)
 
 def co(path):
