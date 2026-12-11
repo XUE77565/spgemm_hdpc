@@ -2849,14 +2849,20 @@ static __global__ void hash_ultra_kernel(
 
 static __global__ void heavy_prep_kernel(
     const int *rows, int n, const int *est,
-    long long *row_ht, int *overflow_flag)
+    long long *row_ht, int *overflow_flag,
+    int *row_ovf, int *ovf_rows, int *ovf_cnt)   // H2 补齐(审码二.1 第三支):est 超帽行【登记】走路重试
 {
     int t = blockIdx.x * blockDim.x + threadIdx.x;
     if (t >= n) return;
-    int e = est[rows[t]];
-    if (e > GLOBAL_HT_MAX_SLOTS) {            // 超过单表上限:真溢出,走原回退语义
+    int row = rows[t];
+    int e = est[row];
+    if (e > GLOBAL_HT_MAX_SLOTS) {            // 超过单表上限:真溢出
         row_ht[t] = 0;
         atomicExch(overflow_flag, 1);
+        // H2 补齐:原来只立旗。若同乘积另有行触发重试(HH 门宽跨度行是常态),run_retry
+        // 会清旗,本行既没登记也不重跑 → row_nnz 留 0 = 静默空行。重试表 = min(flop,ncols)
+        // ≥ 真 distinct(数学必容),flop 也超帽时 retry_prep 自己再立旗走整阵回退——两条路都安全。
+        if (!atomicExch(&row_ovf[row], 1)) { int p = atomicAdd(ovf_cnt, 1); ovf_rows[p] = row; }
         return;    // H3(审码 2026-12-08 二.1):原条件 return(删调试打印残留)致 t%256!=0 的线程继续执行,覆写 row_ht=0 的溢出标记
     }
     long long h = 2 * HASH_CAP;               // 最小 32768
@@ -3621,6 +3627,26 @@ static __global__ void scatter_rows_kernel(
     sorted_rows[offsets[bid] + base + rank] = i;
 }
 
+// 并核第一刀(答十九 ⑥,2026-12-11 用户批):小阵融合版——单 block 内先算 bin 偏移
+// (thread 0 串行前缀入 shared)再 __syncthreads 后散布,省一刀发射+块间边界。
+// 仅 A_rows ≤ 单块宽时启用(小阵=胶水 67% 人口,正是发射税重灾区);大阵走原两核路径。
+static __global__ void bin_offsets_scatter_kernel(
+    const int *bucket_id, const int *cnt, int A_rows, int nbins,
+    int *offsets, int *pos, int *sorted_rows)
+{
+    __shared__ int s_off[N_BINS];   // N_BINS=26(#define 字面量)
+    if (threadIdx.x == 0) {
+        int acc = 0;
+        for (int b = 0; b < nbins; b++) { s_off[b] = acc; offsets[b] = acc; acc += cnt[b]; }
+    }
+    __syncthreads();
+    int i = threadIdx.x;
+    if (i >= A_rows) return;
+    int bid = bucket_id[i];
+    int base = atomicAdd(&pos[bid], 1);   // 单块内行数 ≤ 256,聚合原子无必要
+    sorted_rows[s_off[bid] + base] = i;
+}
+
 // 单 block inclusive prefix-sum(Hillis-Steele);小阵专用,替 thrust::inclusive_scan
 // T = int(cnnz)/ long long(est:ocean337 Σest 超 2^31)
 template <typename T>
@@ -3629,6 +3655,7 @@ __global__ void scan_inclusive_kernel(const int *x, T *y, int n) {
     T *ss = (T*)scan_smem_raw;
     int tid = threadIdx.x;
     int N = blockDim.x;
+    if (tid == 0) y[-1] = (T)0;   // 并核第二刀:首元归零并入核(调用方传 y=buf+1)——省每相位一次 cudaMemset API 往返
     ss[tid] = (tid < n) ? (T)x[tid] : (T)0;
     __syncthreads();
     for (int off = 1; off < N; off <<= 1) {
@@ -6087,11 +6114,11 @@ static void hash_product(
         d_dtmp_val = (double*)dev_alloc((size_t)(total_est * 2) * sizeof(double));
     }
     prof("est_scan", [&]{
-        CHECK_CUDA(cudaMemset(d_off, 0, sizeof(long long)));
         if (A_rows <= MAX_BLOCK_THREADS) {
-            int b = 1; while (b < A_rows) b <<= 1;                       // 小阵:单 block scan(1 launch)
+            int b = 1; while (b < A_rows) b <<= 1;                       // 小阵:单 block scan(1 launch);首元归零已并入核(并核第二刀)
             scan_inclusive_kernel<long long><<<1, b, b * sizeof(long long)>>>(d_est, d_off + 1, A_rows);
         } else {
+            CHECK_CUDA(cudaMemset(d_off, 0, sizeof(long long)));   // cub 路径无核内归零,memset 留守
             // ⚠ 累加必须以 ll 为输入类型:c-73 Σest=2.63G 仍 32 位回绕变负(实测)
             // 刀④(答十九):thrust 每发隐式分配临时区+可能回读 → cub 预分配模式:
             // int→ll 升位一趟 + cub DeviceScan::InclusiveSum(ll→ll),临时区进程级复用。
@@ -6124,6 +6151,8 @@ static void hash_product(
     int *d_row_nnz; d_row_nnz = decltype(d_row_nnz)(dev_alloc(A_rows * sizeof(int)));
     CHECK_CUDA(cudaMemset(d_row_nnz, 0, (size_t)A_rows * sizeof(int)));   /* R1:无条件清零——off 态各写者全覆盖=零行为差;CNT_FUSE 态消垃圾项回绕(int32 溢出病根) */
     int *d_overflow; d_overflow = decltype(d_overflow)(dev_alloc(sizeof(int)));
+    int *d_ovf_hard; d_ovf_hard = decltype(d_ovf_hard)(dev_alloc(sizeof(int)));   // H2 补齐:硬溢出旗(arena 帽)——run_retry 不清,终检并入
+    CHECK_CUDA(cudaMemset(d_ovf_hard, 0, sizeof(int)));
     // 行级重试(2026-08-26,Ocean out_overflow_row_ids 同款):欠估行收集 → flop 定表重跑 → d_off[i] 改指重试区
     int *d_ovf_rows; d_ovf_rows = decltype(d_ovf_rows)(dev_alloc(A_rows * sizeof(int)));
     int *d_ovf_cnt;  d_ovf_cnt  = decltype(d_ovf_cnt)(dev_alloc(sizeof(int)));
@@ -6311,9 +6340,14 @@ static void hash_product(
             g_rexp_bk == 2 ? tbl_glo_bk : 0.0, g_rexp_bk == 2 ? tbl_ghi_bk : 0.0, g_rexp_bk == 2 ? tbl_elo_bk : 0, g_rexp_bk == 2 ? tbl_ehi_bk : 0, est_expand_final, g_occ_coeff, g_fdest, g_had_l1, g_k7,
             g_d6, d6_maxbl, d6_cr, d6_cs, d6_cm, g_d6 ? A_cols : 0, g_ovr_se);
         if (d_est_save) CHECK_CUDA(cudaMemcpy(d_est_save, d_est, (size_t)A_rows * sizeof(int), cudaMemcpyDeviceToDevice));   // est 快照:dense 路径后续会置零(D2TIER 工作量轴也吃)
-        bin_offsets_kernel<<<1, 32>>>(d_cnt, d_offb, N_BINS);   // 刀②:替 thrust(免临时分配+回读)
-        // (d_pos 清零已前移并入 binning_zero2 —— 1c-②a)
-        scatter_rows_kernel<<<(A_rows + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(d_bkid, A_rows, d_offb, d_pos, d_sort);
+        // 刀②+并核第一刀:A_rows≤1024 的微小阵走单块融合核(偏移+散布一刀);大阵两核原路
+        if (A_rows <= 1024)
+            bin_offsets_scatter_kernel<<<1, 1024>>>(d_bkid, d_cnt, A_rows, N_BINS, d_offb, d_pos, d_sort);
+        else {
+            bin_offsets_kernel<<<1, 32>>>(d_cnt, d_offb, N_BINS);   // 刀②:替 thrust(免临时分配+回读)
+            // (d_pos 清零已前移并入 binning_zero2 —— 1c-②a)
+            scatter_rows_kernel<<<(A_rows + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(d_bkid, A_rows, d_offb, d_pos, d_sort);
+        }
         // 想法二(study/69 §二十八、§三十、§三十二):HH bin 行表划分(合格行靠前)+ 每 bin 合格计数。缓冲是进程级静态
         // (预热轮分配一次,计时轮零分配)。HH_BM2 未开时 bm2_when = -1,下面各处都不执行。划分的时机(HH_BM2_LAZY):
         //   0 = 门普查之后单独一次发射、挂同一 D2H 批(v3:零新增同步,但只要开了 HH_BM2,每个阵每次 run 都多一次
@@ -6678,11 +6712,11 @@ static void hash_product(
             zero_est_kernel<<<(nr + HASH_BLOCK_STRUCT - 1) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(d_est, rows, nr);
         else
             CHECK_CUDA(cudaMemset(d_est, 0, (size_t)A_rows * sizeof(int)));
-        CHECK_CUDA(cudaMemset(d_off, 0, sizeof(long long)));
         if (A_rows <= MAX_BLOCK_THREADS) {
-            int b = 1; while (b < A_rows) b <<= 1;
+            int b = 1; while (b < A_rows) b <<= 1;                       // 首元归零已并入核(并核第二刀)
             scan_inclusive_kernel<long long><<<1, b, b * sizeof(long long)>>>(d_est, d_off + 1, A_rows);
         } else {
+            CHECK_CUDA(cudaMemset(d_off, 0, sizeof(long long)));   // cub 路径无核内归零,memset 留守
             // 刀④(答十九):cub 预分配模式替 thrust 隐式分配
             // ⚠ 同 site1:sizing 用真实 n,返回值必检(不足时静默不发射=陈年垃圾)
             static long long *s_est_ll2 = nullptr; static int s_est_ll2_cap = 0;
@@ -7349,7 +7383,7 @@ static void hash_product(
                 // heavy(est>HASH_CAP):全局内存 hash 表 + cub 分段排序(不回退 merge)
                 d_heavy_ht     = decltype(d_heavy_ht)(dev_alloc(n * sizeof(long long)));   // ll:scan 同型(混型 scan 产出坏偏移的坑)
                 d_heavy_tab_off= decltype(d_heavy_tab_off)(dev_alloc((n + 1) * sizeof(long long)));
-                heavy_prep_kernel<<<(n + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT, 0, cur_s>>>(rows_ptr, n, d_est, d_heavy_ht, d_overflow);   // K:5147(审码三.1):默认流→cur_s
+                heavy_prep_kernel<<<(n + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT, 0, cur_s>>>(rows_ptr, n, d_est, d_heavy_ht, d_overflow, d_row_ovf, d_ovf_rows, d_ovf_cnt);   // K:5147(审码三.1):默认流→cur_s;H2 补齐:多带登记三件
                 // exclusive scan:[k] = Σ_{i<k} ht[i] —— 恰为行 k 的表偏移(inclusive 才需要 +1 偏移,别搞混)
                 CHECK_CUDA(cudaStreamSynchronize(cur_s));   // K:5147:等 heavy_prep 完(thrust scan 在默认流,需先同步 cur_s)
                 thrust::exclusive_scan(thrust::device_ptr<long long>(d_heavy_ht),
@@ -7369,6 +7403,10 @@ static void hash_product(
                     fprintf(stderr, "[hash] heavy arena %.2fGB 超 cap %.2fGB → 按 overflow 回退\n",
                             total_slots * 12.0 / (1 << 30), ght_cap / 1073741824.0);
                     CHECK_CUDA(cudaMemset(d_overflow, 1, sizeof(int)));
+                    // H2 补齐:硬旗——这些行的重试表(Σmin(flop,ncols))同量级超帽,登记进重试
+                    // 会在无帽检查的重试 arena 上 OOM;只立 d_overflow 又会被 run_retry 清掉
+                    // (同乘积另有登记行时=常态)→ 静默空行。硬旗终检并入,保证整阵回退 merge。
+                    CHECK_CUDA(cudaMemset(d_ovf_hard, 1, sizeof(int)));
                 } else if (total_slots > 0) {
                     d_tab_col = decltype(d_tab_col)(dev_alloc((size_t)total_slots * sizeof(int)));
                     d_tab_val = decltype(d_tab_val)(dev_alloc((size_t)total_slots * sizeof(double)));
@@ -7392,7 +7430,7 @@ static void hash_product(
                         if (!s_r2_arena_active) { dev_free(d_rslot); dev_free(d_roff); }
                         dev_free(d_rsb); dev_free(d_rse);
                         dev_free(dA); dev_free(d_off); dev_free(d_row_nnz);
-                        dev_free(d_overflow); dev_free(d_tmp_key); dev_free(d_tmp_val);
+                        dev_free(d_overflow); dev_free(d_ovf_hard); dev_free(d_tmp_key); dev_free(d_tmp_val);
                         dev_free(d_bkid); dev_free(d_cnt); dev_free(d_offb); dev_free(d_pos); dev_free(d_sort); dev_free(d_est); dev_free(d_span_lo); dev_free(d_span_len); dev_free(d_maxbl); for (int vb_ = 0; vb_ <= HASH_LADDER_MAX_BIN; vb_++) dev_free(d_gv_bins[vb_]); dev_free(d_gv_off);
                         dev_free(d_csc_cp); dev_free(d_csc_ri); dev_free(d_csc_val); dev_free(dB16);
                         dev_free(d_heavy_ht); dev_free(d_heavy_tab_off); dev_free(d_tab_col); dev_free(d_tab_val);
@@ -7782,7 +7820,7 @@ static void hash_product(
                             if (!s_r2_arena_active) { dev_free(d_rslot); dev_free(d_roff); }
                             dev_free(d_rsb); dev_free(d_rse);
                             dev_free(dA); dev_free(d_off); dev_free(d_row_nnz);
-                            dev_free(d_overflow); dev_free(d_tmp_key); dev_free(d_tmp_val);
+                            dev_free(d_overflow); dev_free(d_ovf_hard); dev_free(d_tmp_key); dev_free(d_tmp_val);
                             dev_free(d_bkid); dev_free(d_cnt); dev_free(d_offb); dev_free(d_pos); dev_free(d_sort); dev_free(d_est); dev_free(d_span_lo); dev_free(d_span_len); dev_free(d_maxbl); for (int vb_ = 0; vb_ <= HASH_LADDER_MAX_BIN; vb_++) dev_free(d_gv_bins[vb_]); dev_free(d_gv_off);
                             dev_free(d_csc_cp); dev_free(d_csc_ri); dev_free(d_csc_val); dev_free(dB16);
                             dev_free(d_heavy_ht); dev_free(d_heavy_tab_off); dev_free(d_tab_col); dev_free(d_tab_val);
@@ -7859,6 +7897,11 @@ static void hash_product(
     tmpscan("post-retry");
 
     CHECK_CUDA(cudaMemcpy(&overflow, d_overflow, sizeof(int), cudaMemcpyDeviceToHost));
+    {   // H2 补齐:硬旗(arena 帽)并入终检——run_retry 只清 d_overflow,不清 d_ovf_hard
+        int ovf_hard = 0;
+        CHECK_CUDA(cudaMemcpy(&ovf_hard, d_ovf_hard, sizeof(int), cudaMemcpyDeviceToHost));
+        if (ovf_hard) overflow = 1;
+    }
     if (!g_d5h_on && overflow) {
         fprintf(stderr, "[hash] OVERFLOW: 某行 distinct 列 > HASH_CAP=%d → 回退 merge(dispatcher 处理)\n", HASH_CAP);
         *C_buffer_out = nullptr; *C_rows = A_rows; *C_cols = A_cols; *C_nnz = -1;
@@ -7868,7 +7911,7 @@ static void hash_product(
         if (!s_r2_arena_active) { dev_free(d_rslot); dev_free(d_roff); }
         dev_free(d_rsb); dev_free(d_rse);
         dev_free(dA); dev_free(d_off); dev_free(d_row_nnz);
-        dev_free(d_overflow); dev_free(d_tmp_key); dev_free(d_tmp_val);
+        dev_free(d_overflow); dev_free(d_ovf_hard); dev_free(d_tmp_key); dev_free(d_tmp_val);
         dev_free(d_bkid); dev_free(d_cnt); dev_free(d_offb); dev_free(d_pos); dev_free(d_sort); dev_free(d_est); dev_free(d_span_lo); dev_free(d_span_len); dev_free(d_maxbl); for (int vb_ = 0; vb_ <= HASH_LADDER_MAX_BIN; vb_++) dev_free(d_gv_bins[vb_]); dev_free(d_gv_off);
         dev_free(d_csc_cp); dev_free(d_csc_ri); dev_free(d_csc_val); dev_free(dB16);
         dev_free(d_heavy_ht); dev_free(d_heavy_tab_off); dev_free(d_tab_col); dev_free(d_tab_val);
@@ -7897,11 +7940,11 @@ static void hash_product(
             C_nnz_result = -1;
             return;
         }
-        CHECK_CUDA(cudaMemset(dC_rp, 0, sizeof(int)));
         if (A_rows <= MAX_BLOCK_THREADS) {
-            int b = 1; while (b < A_rows) b <<= 1;                       // 小阵:单 block scan(1 launch)
+            int b = 1; while (b < A_rows) b <<= 1;                       // 首元归零已并入核(并核第二刀)
             scan_inclusive_kernel<int><<<1, b, b * sizeof(int)>>>(d_row_nnz, dC_rp + 1, A_rows);
         } else {
+            CHECK_CUDA(cudaMemset(dC_rp, 0, sizeof(int)));   // cub 路径无核内归零,memset 留守
             // 刀④(答十九):cub 预分配替 thrust 隐式分配(cnnz_scan 行数>1024 分支)
             // ⚠ 同 site1:sizing 用真实 n,返回值必检(不足时静默不发射=陈年垃圾)
             static void *s_cnnz_cub = nullptr; static size_t s_cnnz_cub_cap = 0;
@@ -7932,7 +7975,7 @@ static void hash_product(
         if (!s_r2_arena_active) { dev_free(d_rslot); dev_free(d_roff); }
         dev_free(d_rsb); dev_free(d_rse);
         dev_free(dA); dev_free(d_off); dev_free(d_row_nnz);
-        dev_free(d_overflow); dev_free(d_tmp_key); dev_free(d_tmp_val);
+        dev_free(d_overflow); dev_free(d_ovf_hard); dev_free(d_tmp_key); dev_free(d_tmp_val);
         dev_free(d_bkid); dev_free(d_cnt); dev_free(d_offb); dev_free(d_pos); dev_free(d_sort); dev_free(d_est); dev_free(d_span_lo); dev_free(d_span_len); dev_free(d_maxbl); for (int vb_ = 0; vb_ <= HASH_LADDER_MAX_BIN; vb_++) dev_free(d_gv_bins[vb_]); dev_free(d_gv_off);
         dev_free(dC_rp);
         dev_free(d_csc_cp); dev_free(d_csc_ri); dev_free(d_csc_val); dev_free(dB16);
@@ -7963,7 +8006,7 @@ static void hash_product(
         if (!s_r2_arena_active) { dev_free(d_rslot); dev_free(d_roff); }
         dev_free(d_rsb); dev_free(d_rse);
         dev_free(dA); dev_free(d_off); dev_free(d_row_nnz);
-        dev_free(d_overflow); dev_free(d_tmp_key); dev_free(d_tmp_val);
+        dev_free(d_overflow); dev_free(d_ovf_hard); dev_free(d_tmp_key); dev_free(d_tmp_val);
         dev_free(d_bkid); dev_free(d_cnt); dev_free(d_offb); dev_free(d_pos); dev_free(d_sort); dev_free(d_est); dev_free(d_span_lo); dev_free(d_span_len); dev_free(d_maxbl); for (int vb_ = 0; vb_ <= HASH_LADDER_MAX_BIN; vb_++) dev_free(d_gv_bins[vb_]); dev_free(d_gv_off);
         dev_free(dC_rp);
         dev_free(d_csc_cp); dev_free(d_csc_ri); dev_free(d_csc_val); dev_free(dB16);
@@ -8260,11 +8303,11 @@ static void hash_product(
             // ② 保存 gapped 旧 rp → 二次 scan(exact row_nnz)覆写 dC_rp
             int *dC_rp_old = decltype(dC_rp_old)(dev_alloc((size_t)(A_rows + 1) * sizeof(int)));
             CHECK_CUDA(cudaMemcpy(dC_rp_old, dC_rp, (size_t)(A_rows + 1) * sizeof(int), cudaMemcpyDeviceToDevice));
-            CHECK_CUDA(cudaMemset(dC_rp, 0, sizeof(int)));
             if (A_rows <= MAX_BLOCK_THREADS) {
-                int b = 1; while (b < A_rows) b <<= 1;
+                int b = 1; while (b < A_rows) b <<= 1;                   // 首元归零已并入核(并核第二刀)
                 scan_inclusive_kernel<int><<<1, b, b * sizeof(int)>>>(d_row_nnz, dC_rp + 1, A_rows);
             } else {
+                CHECK_CUDA(cudaMemset(dC_rp, 0, sizeof(int)));   // thrust 路径无核内归零,memset 留守
                 thrust::inclusive_scan(thrust::device_ptr<int>(d_row_nnz),
                                        thrust::device_ptr<int>(d_row_nnz + A_rows),
                                        thrust::device_ptr<int>(dC_rp + 1));
@@ -8341,7 +8384,7 @@ static void hash_product(
         if (overflow) {   // 不可重试行(flop 超表上限)→ 整阵回退(与 legacy 口径一致)
             fprintf(stderr, "[hash] OVERFLOW(D5H): 某 hash 行 distinct > HASH_CAP=%d → 回退 merge\n", HASH_CAP);
             *C_buffer_out = nullptr; *C_rows = A_rows; *C_cols = A_cols; *C_nnz = -1;
-            dev_free(dA); dev_free(d_off); dev_free(d_row_nnz); dev_free(d_overflow);
+            dev_free(dA); dev_free(d_off); dev_free(d_row_nnz); dev_free(d_overflow); dev_free(d_ovf_hard);
             dev_free(d_tmp_key); dev_free(d_tmp_val); dev_free(dC_rp); dev_free(dC);
             dev_free(d_bkid); dev_free(d_cnt); dev_free(d_offb); dev_free(d_pos); dev_free(d_sort);
             dev_free(d_est); dev_free(d_flop); dev_free(d_span_lo); dev_free(d_span_len); dev_free(d_maxbl);
@@ -8353,9 +8396,8 @@ static void hash_product(
         }
     }
     if (g_cnf) {   /* L2b-3/4: late cnnz after direct + underflow recheck */
-        CHECK_CUDA(cudaMemset(dC_rp, 0, sizeof(int)));
         if (A_rows <= MAX_BLOCK_THREADS) {
-            int b = 1; while (b < A_rows) b <<= 1;
+            int b = 1; while (b < A_rows) b <<= 1;                       // 首元归零已并入核(并核第二刀)
             scan_inclusive_kernel<int><<<1, b, b * sizeof(int)>>>(d_row_nnz, dC_rp + 1, A_rows);
             /* L2b-5: old-segment squeeze copy (tmp->dC) */
         if (g_cnf && h_big_off > 0 && d_rows_sorted && C_nnz_result >= 0) {
@@ -8363,6 +8405,7 @@ static void hash_product(
                 d_rows_sorted, h_big_off, d_off, d_row_nnz, d_dtmp_col, d_dtmp_val, dC_rp, dC_ci, d_val);
         }
     } else {
+            CHECK_CUDA(cudaMemset(dC_rp, 0, sizeof(int)));   // thrust 路径无核内归零,memset 留守
             thrust::inclusive_scan(thrust::device_ptr<int>(d_row_nnz),
                                    thrust::device_ptr<int>(d_row_nnz + A_rows),
                                    thrust::device_ptr<int>(dC_rp + 1));
@@ -8696,7 +8739,7 @@ static void hash_product(
     }
 
     dev_free(dA); dev_free(d_off); dev_free(d_row_nnz);
-    dev_free(d_overflow); dev_free(d_tmp_key); dev_free(d_tmp_val);
+    dev_free(d_overflow); dev_free(d_ovf_hard); dev_free(d_tmp_key); dev_free(d_tmp_val);
     dev_free(dC_rp); dev_free(dC);   // dC_ci/d_val 是 dC 的偏移别名,随 dC 一起释放
     dev_free(d_csc_cp); dev_free(d_csc_ri); dev_free(d_csc_val); dev_free(dB16);   // ATT 的 Aᵀ(AA 时为 null,no-op)
     dev_free(d_heavy_ht); dev_free(d_heavy_tab_off); dev_free(d_tab_col); dev_free(d_tab_val);
