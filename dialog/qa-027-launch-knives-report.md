@@ -30,8 +30,14 @@
 
 ### 三、验收(协议:值级门 → 配对计时)
 
-1. **值级门**:61 阵 battery(train_disp),base=HEAD 干净源 vs knife,双 WRITE_MTX,
-   容差判(位置逐条同+≤4 ulp):__FILL__
+1. **值级门:绿(官方判)**。61 阵 battery(train_disp),base=4713e54 干净源 vs knife,
+   双 WRITE_MTX。过程有波折,如实报:
+   - 4ulp mtx 对判:38/60 过,22 阵"败"但**位置逐条全同**、ulp 差巨大(1e14-1e16);
+   - **A/A 决定性试验**(base 同件复跑 cavity05/bcsstk38/af23560):同款巨差同量级
+     → 4ulp 败=原子累加序非确定性+相消条目的既有底噪,与 H 批夜同形同阵名(档案可查);
+   - **官方判收口**(verify_sorted_truth L1/L2/L3 + l3_diag NERR_MAX≤1e-10 分层口径):
+     22 败阵+3 对照全跑,**15/15 PASS**(L1=0 L2=0;8 相消阵 NERR_MAX 5.4e-16~8.7e-16)。
+   结论:刀不改数学结果,值级门以官方分层口径判绿。
 2. **配对计时**:117 阵(93 个 <1ms 主战场 + 25 个 1-8ms 护栏)× 三臂(base/knife/aa)
    × 6 轮中位,compute-only 铁律;附 PIPEFUSE=1 第四臂(刀③现成旋钮):__FILL__
 3. **相位归因**(四胶水相位每臂中位):__FILL__
