@@ -1,0 +1,10 @@
+# 相位内等待表(bcsstk12 单次迭代,nsys /tmp/discrim_nsys/ours.sqlite)
+# 总跨度 962µs = 核忙 134µs(31核) + API 阻塞 807µs(131次) + 间隙 ~20µs
+# API 排名:
+#   cudaMalloc  28次 248µs | cudaFree 9次 33µs ← 第一杀手(合计281µs=29%)
+#   cudaLaunchKernel 30次 149µs(发射本身)
+#   cudaStreamSync 13次 48µs + cudaEventSync 7次 32µs + sync cudaMemcpy 7次 73µs ← 同步群(153µs)
+#   cudaMemcpyToSymbol 2次 42µs ← K:5326
+#   cudaMemset 11次 44µs | cudaMemcpyAsync 7次 71µs | cudaEventRecord 15次 61µs
+# 可移除开销 ~550µs(分配+同步+sync拷贝+symbol):砍半 = 小阵 962→700µs
+# 按相位:accumulate 5核61µs / compact+sort 15核44µs / minhash 2核11µs / binning 4核9µs / count_flop 1核3µs
