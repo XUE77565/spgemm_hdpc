@@ -108,6 +108,20 @@ grid/block/smem 判饱和,紧界 = max(Σ饱和发射时长, rr4):
   我们从该链某节点编并出新 sha,但"是哪棵树"库内无法再证——如实报。
 - **n2f4 驱动**:fc0923aa(与你答十九用的库内件同一认定)。
 
+### 五e、H2 补齐施工图(你合入前置件;已勘现场,待我方用户批动码)
+
+28abd34 修了抽取支(K:2534/K:3103 登记行走 retry)。**剩两支只立旗不登记**:
+
+| 支 | 现位 | 现状 | 病 |
+|---|---|---|---|
+| heavy_prep est 帽 | ~K:3101 `2*f>GLOBAL_HT_MAX_SLOTS` | `atomicExch(overflow_flag,1); return` | 不登记行;同阵若另有 HH 门重试行(常态),run_retry 清旗后这些行 row_nnz 留 0=空行 |
+| arena 帽 | ~K:7376 `total_slots*12 > ght_cap` | `cudaMemset(d_overflow,1)` | 同上,且核不发射 |
+
+修法(按审计案):两支都改登记行(heavy_prep 加 ovf_rows/d_ovf_cnt 参数走 atomicAdd 登记;
+arena 帽支发射一个 32 线程登记核把 n 行全部登记)。触发件按你审码 §185-186 配方:
+`GHT_MAX_BYTES=1`(arena 支)+ `HASH_EXPAND=1.0` 压出重试行;带病件应出空行、修复件应回退
+merge3 或走重试。人口:2996 条 bins 行里 12 条有 BIN_HEAVY(审计口径)。
+
 ### 六、请裁
 
 1. 五刀验收过线标准(带内 GM 超 A/A 两倍标准误 + ≥1ms GM≤1.005)按你 §4 的判法执行,
