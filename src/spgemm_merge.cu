@@ -4,6 +4,8 @@
 #include <cuda_runtime.h>
 #include <thrust/scan.h>
 #include <thrust/device_ptr.h>
+#include <cub/device/device_scan.cuh>   // merge3 scan 刀(答二十一§三)
+#include "scan_common.cuh"               // 单块 inclusive scan 小核(与 hash TU 共用)
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
@@ -1052,9 +1054,31 @@ static void merge3_product(
         });
         prof("fscan", [&]{  // 行内 scan(flop)→ bucket_flop_off + row_flop;全局 scan → row_off(gapped) + total_flop
             bucket_scan_kernel<long long><<<(A_rows + block - 1) / block, block>>>(A_rows, K, d_bflop, d_bflop_off, d_row_flop);
-            CHECK_CUDA(cudaMemset(d_row_off, 0, sizeof(long long)));
-            thrust::inclusive_scan(thrust::device_ptr<long long>(d_row_flop), thrust::device_ptr<long long>(d_row_flop + A_rows),
-                                   thrust::device_ptr<long long>(d_row_off + 1));
+            // merge3 scan 刀 A(答二十一§三,MRG3_FSCAN 默认 0):thrust scan(隐式临时分配+核)→
+            // ≤1024 行单块核(首元归零并入)/大阵 cub 预分配。同步回读留守(total_flop 喂 SAFETY+分配)。
+            static int g_mrg3_fscan = -1;
+            if (g_mrg3_fscan < 0) { const char *e = getenv("MRG3_FSCAN"); g_mrg3_fscan = (e && *e) ? atoi(e) : 0; }
+            if (g_mrg3_fscan) {
+                if (A_rows <= 1024) {
+                    int b = 1; while (b < A_rows) b <<= 1;
+                    scan_inclusive_kernel<long long, long long><<<1, b, b * sizeof(long long)>>>(d_row_flop, d_row_off + 1, A_rows);
+                } else {
+                    static void *s_fsc = nullptr; static size_t s_fsc_cap = 0;
+                    size_t need = 0;
+                    cub::DeviceScan::InclusiveSum(nullptr, need, (long long *)nullptr, (long long *)nullptr, A_rows);
+                    if (need > s_fsc_cap) {   // 裸 cudaMalloc(池下静态指针悬空教训,答二十§一)
+                        if (s_fsc) CHECK_CUDA(cudaFree(s_fsc));
+                        CHECK_CUDA(cudaMalloc((void **)&s_fsc, need)); s_fsc_cap = need;
+                    }
+                    CHECK_CUDA(cudaMemset(d_row_off, 0, sizeof(long long)));   // cub 路径无核内归零,memset 留守
+                    CHECK_CUDA(cub::DeviceScan::InclusiveSum(s_fsc, s_fsc_cap,
+                        d_row_flop, d_row_off + 1, A_rows));
+                }
+            } else {
+                CHECK_CUDA(cudaMemset(d_row_off, 0, sizeof(long long)));
+                thrust::inclusive_scan(thrust::device_ptr<long long>(d_row_flop), thrust::device_ptr<long long>(d_row_flop + A_rows),
+                                       thrust::device_ptr<long long>(d_row_off + 1));
+            }
             CHECK_CUDA(cudaMemcpy(&total_flop, d_row_off + A_rows, sizeof(long long), cudaMemcpyDeviceToHost));
         });
         // SAFETY:分配前 sanity —— 非法/超界 total_flop 干净报错退出,绝不把天文数字送进 cudaMalloc
@@ -1100,9 +1124,30 @@ static void merge3_product(
         CHECK_CUDA(cudaMalloc(&d_row_nnz, A_rows * sizeof(int)));
         prof("rscan", [&]{  // scan(真实数)→ exact bucket_off + row_nnz → C_row_ptr + C_nnz
             bucket_scan_kernel<int><<<(A_rows + block - 1) / block, block>>>(A_rows, K, d_breal, d_boff_ex, d_row_nnz);
-            CHECK_CUDA(cudaMemset(dC_row_ptr, 0, sizeof(int)));
-            thrust::inclusive_scan(thrust::device_ptr<int>(d_row_nnz), thrust::device_ptr<int>(d_row_nnz + A_rows),
-                                   thrust::device_ptr<int>(dC_row_ptr + 1));
+            // merge3 scan 刀 B(答二十一§三,MRG3_RSCAN 默认 0):同刀 A 换法,int 版
+            static int g_mrg3_rscan = -1;
+            if (g_mrg3_rscan < 0) { const char *e = getenv("MRG3_RSCAN"); g_mrg3_rscan = (e && *e) ? atoi(e) : 0; }
+            if (g_mrg3_rscan) {
+                if (A_rows <= 1024) {
+                    int b = 1; while (b < A_rows) b <<= 1;
+                    scan_inclusive_kernel<int, int><<<1, b, b * sizeof(int)>>>(d_row_nnz, dC_row_ptr + 1, A_rows);
+                } else {
+                    static void *s_rsc = nullptr; static size_t s_rsc_cap = 0;
+                    size_t need = 0;
+                    cub::DeviceScan::InclusiveSum(nullptr, need, (int *)nullptr, (int *)nullptr, A_rows);
+                    if (need > s_rsc_cap) {
+                        if (s_rsc) CHECK_CUDA(cudaFree(s_rsc));
+                        CHECK_CUDA(cudaMalloc((void **)&s_rsc, need)); s_rsc_cap = need;
+                    }
+                    CHECK_CUDA(cudaMemset(dC_row_ptr, 0, sizeof(int)));
+                    CHECK_CUDA(cub::DeviceScan::InclusiveSum(s_rsc, s_rsc_cap,
+                        d_row_nnz, dC_row_ptr + 1, A_rows));
+                }
+            } else {
+                CHECK_CUDA(cudaMemset(dC_row_ptr, 0, sizeof(int)));
+                thrust::inclusive_scan(thrust::device_ptr<int>(d_row_nnz), thrust::device_ptr<int>(d_row_nnz + A_rows),
+                                       thrust::device_ptr<int>(dC_row_ptr + 1));
+            }
             CHECK_CUDA(cudaMemcpy(&C_nnz_result, dC_row_ptr + A_rows, sizeof(int), cudaMemcpyDeviceToHost));
         });
         // alloc 精确 dC=[row_ptr|col|val],compact gapped → 精确
