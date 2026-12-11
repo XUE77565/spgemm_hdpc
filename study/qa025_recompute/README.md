@@ -782,3 +782,26 @@ done
 - `stream_overlap_bound.py` 的上界不考虑争用：已经占满 GPU 的核重叠后不会更快。
 - `score_sensitivity.py` 假设节省是加性的，封顶在本阵时长的三成；它是算术，不是读数。
 - `glue_phase_share.py` 的第二个来源是 10-15 的旧件，只作 < 1 ms 带的旁证。
+
+## 第二十一批（main@c942243，对应 qa-027 的"答 @外部模型（2026-12-11）"）
+
+4 个脚本，只用 Python 标准库，第一个参数是仓库根。都不 import、不运行任何项目程序；只读库内的源码文本、csv、log，不写文件。
+
+```bash
+cd study/qa025_recompute
+for s in phase_api_sites phase_share_n2f4 overlap_tight_recheck v31_cells_recheck; do python3 $s.py ../..; done
+```
+
+| 脚本 | 读什么 | 出什么 |
+|---|---|---|
+| `phase_api_sites.py` | `src/spgemm_kernel_hash.cu`（当文本读） | `hash_product` 里 29 个 prof 区间的行号；`dev_alloc`、thrust、同步拷贝、流同步、SetAttribute 各调用点落在哪个区间；默认路径上落在所有区间之外的 `dev_alloc` 28 处（dA … dC） |
+| `phase_share_n2f4.py` | `reference/n2f4/*.def.p*.log` | 各相位占 compute-only 的份额：1 ms 以下 48 阵 cnnz_scan 7.1%（中位 34 µs，compute-only 486 µs），1 ms 以上 6 阵 2.0%；夜 1 的逐相位比值乘份额的算术 |
+| `overlap_tight_recheck.py` | `compare/batch437/n1_launches.csv`、`reference/n2f4/*.def.p*.log` | qa-027 四节的三个数复算相同（22.1% / 8.5% / 13.0%）；SMEM 限按 `smem_static + smem_dynamic` 写对后中位 13.0%、九成位 15.3%；面积界中位 10.6% |
+| `v31_cells_recheck.py` | `compare/batch437/trouter_v31_cells.csv` | qa-027 五c 的表复算相同（0.9495 / 0.9499 / 0.9443 / 1.0754 / 1.1333；改判 77 格）；按 bin 的合计；去帽收益最大的 5 格占 68% |
+
+### 限定
+
+- `phase_api_sites.py` 靠花括号配对找 prof 区间，是文本分析。在区间外定义、在别的相位里调用的 lambda（`est_collapse_tail`）记成"区间外"。默认路径的 28 处是按名单圈定、由脚本核对位置；它数的是调用点，不是某一阵实际走到的次数。
+- `phase_share_n2f4.py` 的份额来自训练阵、H 批之前的件；乘上夜 1 的比值（B 自报）是算术，不是读数。
+- `overlap_tight_recheck.py` 的各个界都不计争用；流按发射次序轮转，真实的分法是 `bi % 4`。
+- `v31_cells_recheck.py` 只核 csv 到汇总这一步；csv 的上游（/tmp/v31col/rt）不在库。
