@@ -3070,6 +3070,13 @@ struct ToLL {   // thrust scan 输入升 64 位(thrust 按输入 value_type 累�
     __host__ __device__ long long operator()(int x) const { return (long long)x; }
 };
 
+// 刀④(外部模型答十九):int→ll 升位核,配合 cub::DeviceScan 预分配临时区——
+// 替 thrust 每发隐式分配+可能的宿主回读(est_scan/cnnz_scan 行数>1024 分支)
+static __global__ void int_to_ll_kernel(const int *in, long long *out, int n) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < n) out[i] = (long long)in[i];
+}
+
 // prep:ht = pow2(2×min(flop, ncols))(每行 distinct ≤ min(flop,n),高 dup 行 flop 是 distinct 的
 // 几千倍,裸 flop 定表 = 内存爆炸根源之一,docs/21);超全局表上限 → 不可重试(保持 overflow → 整阵回退)
 // v40 SMEM 重试车配套:ovf 行的 flop 收集(host 求 max 定重试表)
@@ -3584,6 +3591,15 @@ static __global__ void compute_bucket_kernel(
 static __global__ void binning_zero2_kernel(int *cnt, int *pos, int n) {
     int i = threadIdx.x + blockIdx.x * blockDim.x;
     if (i < n) { cnt[i] = 0; pos[i] = 0; }
+}
+
+// 发射线刀②(外部模型答十九 qa-026 §二.2):N_BINS(≤26)元素 bin 偏移扫描小核——
+// 替 thrust::exclusive_scan(其自带临时分配+回读);1 block 串行前缀即可(26 个数)
+static __global__ void bin_offsets_kernel(const int *cnt, int *off_out, int nbins) {
+    if (threadIdx.x == 0) {
+        int acc = 0;
+        for (int b = 0; b < nbins; b++) { off_out[b] = acc; acc += cnt[b]; }
+    }
 }
 
 static __global__ void scatter_rows_kernel(
@@ -4111,9 +4127,10 @@ static void launch_csort_ip(int n, const int *rows_ptr, const int *d_rp, int *d_
                             const int *d_skip = nullptr) {
     using BRS = cub::BlockRadixSort<unsigned, TPB, IPT, double>;
     size_t smem = sizeof(typename BRS::TempStorage);
-    if (smem > SMEM_DEFAULT_MAX - SMEM_STATIC_HEADROOM)
-        CHECK_CUDA(cudaFuncSetAttribute((const void*)csort_inplace_kernel<TPB, IPT>,
-                                        cudaFuncAttributeMaxDynamicSharedMemorySize, (int)smem));
+    static bool s_attr_set = false;   // 刀⑤(答十九):每实例进程内设一次
+    if (!s_attr_set && smem > SMEM_DEFAULT_MAX - SMEM_STATIC_HEADROOM)
+        { CHECK_CUDA(cudaFuncSetAttribute((const void*)csort_inplace_kernel<TPB, IPT>,
+                    cudaFuncAttributeMaxDynamicSharedMemorySize, (int)smem)); s_attr_set = true; }
     csort_inplace_kernel<TPB, IPT><<<n, TPB, smem>>>(rows_ptr, d_rp, d_col, d_val, d_skip);
     CHECK_CUDA(cudaGetLastError());
 }
@@ -4178,9 +4195,10 @@ static void launch_csort_fused(int n, const int *rows_ptr, const long long *d_of
     using BRS = cub::BlockRadixSort<unsigned, TPB, IPT>;
     constexpr int CAP = TPB * IPT;
     size_t smem = std::max(sizeof(typename BRS::TempStorage), (size_t)CAP * sizeof(double));
-    if (smem > SMEM_DEFAULT_MAX - SMEM_STATIC_HEADROOM)
-        CHECK_CUDA(cudaFuncSetAttribute((const void*)csort_fused_kernel<TPB, IPT>,
-                                        cudaFuncAttributeMaxDynamicSharedMemorySize, (int)smem));
+    static bool s_attr_set = false;   // 刀⑤(答十九):每实例进程内设一次
+    if (!s_attr_set && smem > SMEM_DEFAULT_MAX - SMEM_STATIC_HEADROOM)
+        { CHECK_CUDA(cudaFuncSetAttribute((const void*)csort_fused_kernel<TPB, IPT>,
+                    cudaFuncAttributeMaxDynamicSharedMemorySize, (int)smem)); s_attr_set = true; }
     csort_fused_kernel<TPB, IPT><<<n, TPB, smem>>>(rows_ptr, d_off, d_row_nnz, dC_rp, k, v, dC_ci, d_val, valid_bits, skip);
     CHECK_CUDA(cudaGetLastError());
 }
@@ -4300,9 +4318,10 @@ static void launch_csort_counting(int n, const int *rows_ptr, const long long *d
                                   const int *dC_rp, const unsigned long long *k, const double *v,
                                   int *dC_ci, double *dC_val, const int *skip) {
     size_t smem = (size_t)CAP * (sizeof(int) + sizeof(double)) + 3 * (size_t)NB * sizeof(int);
-    if (smem > SMEM_DEFAULT_MAX - SMEM_STATIC_HEADROOM)
-        CHECK_CUDA(cudaFuncSetAttribute((const void*)csort_counting_kernel<TPB, CAP, NB>,
-                                        cudaFuncAttributeMaxDynamicSharedMemorySize, (int)smem));
+    static bool s_attr_set = false;   // 刀⑤(答十九):每实例进程内设一次
+    if (!s_attr_set && smem > SMEM_DEFAULT_MAX - SMEM_STATIC_HEADROOM)
+        { CHECK_CUDA(cudaFuncSetAttribute((const void*)csort_counting_kernel<TPB, CAP, NB>,
+                    cudaFuncAttributeMaxDynamicSharedMemorySize, (int)smem)); s_attr_set = true; }
     csort_counting_kernel<TPB, CAP, NB><<<n, TPB, smem>>>(rows_ptr, d_off, d_row_nnz, dC_rp, k, v, dC_ci, dC_val, skip);
     CHECK_CUDA(cudaGetLastError());
 }
@@ -4440,9 +4459,10 @@ static void launch_csort(int n, const int *rows_ptr, const long long *d_off, con
                          int *dC_ci, double *d_val, const int *skip) {
     using BRS = cub::BlockRadixSort<unsigned int, TPB, IPT, double>;
     size_t smem = sizeof(typename BRS::TempStorage);
-    if (smem > SMEM_DEFAULT_MAX - SMEM_STATIC_HEADROOM)
-        CHECK_CUDA(cudaFuncSetAttribute((const void*)hash_compact_sort_kernel<TPB, IPT>,
-                                        cudaFuncAttributeMaxDynamicSharedMemorySize, (int)smem));
+    static bool s_attr_set = false;   // 刀⑤(答十九):每实例进程内设一次
+    if (!s_attr_set && smem > SMEM_DEFAULT_MAX - SMEM_STATIC_HEADROOM)
+        { CHECK_CUDA(cudaFuncSetAttribute((const void*)hash_compact_sort_kernel<TPB, IPT>,
+                    cudaFuncAttributeMaxDynamicSharedMemorySize, (int)smem)); s_attr_set = true; }
     if (getenv("CSORT_DBG")) fprintf(stderr, "[csort-dbg] TPB=%d IPT=%d n=%d smem=%zu\n", TPB, IPT, n, smem);
     hash_compact_sort_kernel<TPB, IPT><<<n, TPB, smem>>>(
         rows_ptr, n, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, skip);
@@ -5322,8 +5342,13 @@ void hash_accum_c61(HashAccumCtx &c, int bi);   // TU-61(spgemm_kernel_hash_c61.
 // hash_product 的 scatter 后既有 D2H 批,零新增同步;结果经 ctx.h_gfall 传入。
 
 void hash_accum_c61(HashAccumCtx &c, int bi) {
-    // v1.4:无序标志指针每 run 装载(arena 地址随 run 变;加载本 TU 的符号副本)
-    if (c.d_fus_unsort) CHECK_CUDA(cudaMemcpyToSymbol(g_fus_unsort_d, &c.d_fus_unsort, sizeof(int *)));
+    // 发射线刀①(外部模型答十九 qa-026 §二.1/K:5326):无序标志指针装载——一次乘法各 bin
+    // 是同一指针;static 记住上次装的值,相同跳过(跨乘法 arena 地址不变时零拷贝)
+    static int *s_fus_unsort_loaded = nullptr;
+    if (c.d_fus_unsort && c.d_fus_unsort != s_fus_unsort_loaded) {
+        CHECK_CUDA(cudaMemcpyToSymbol(g_fus_unsort_d, &c.d_fus_unsort, sizeof(int *)));
+        s_fus_unsort_loaded = c.d_fus_unsort;
+    }
     // §六十六:E3 同类雷的 TU-61 版——tagged 实例独立符号,原 opt-in 块(TU-90 untagged)
     // 不覆盖 → bin9 大表(196KB)launch invalid argument(Ga10As10H30 实证,40 阵批量空值)。
     // 镜像 TU-90 块(hash_product 6080-6112)为 TB_TAG=61 全家:一次性 opt-in。
@@ -6067,12 +6092,29 @@ static void hash_product(
             int b = 1; while (b < A_rows) b <<= 1;                       // 小阵:单 block scan(1 launch)
             scan_inclusive_kernel<long long><<<1, b, b * sizeof(long long)>>>(d_est, d_off + 1, A_rows);
         } else {
-            // ⚠ 累加必须以 ll 为输入类型:thrust 的 scan 按【输入 value_type】累加,输出 ll + plus<ll>
-            // 都不够(实测 c-73 Σest=2.63G 仍 32 位回绕变负)→ transform_iterator 先升 ll 再 scan
-            thrust::inclusive_scan(
-                thrust::make_transform_iterator(thrust::device_ptr<int>(d_est), ToLL()),
-                thrust::make_transform_iterator(thrust::device_ptr<int>(d_est + A_rows), ToLL()),
-                thrust::device_ptr<long long>(d_off + 1));
+            // ⚠ 累加必须以 ll 为输入类型:c-73 Σest=2.63G 仍 32 位回绕变负(实测)
+            // 刀④(答十九):thrust 每发隐式分配临时区+可能回读 → cub 预分配模式:
+            // int→ll 升位一趟 + cub DeviceScan::InclusiveSum(ll→ll),临时区进程级复用。
+            // ⚠ sizing 必须用【真实 n】调(纯宿主算术,零 GPU 开销):n=0 的 need 小于实际
+            //   需求时 cub 判临时区不足 → 静默返回错误不发射 → d_off 变陈年垃圾(bcsstk12
+            //   实证:est 占比 197949.5% → 池错配越界崩)。返回值必检。
+            static long long *s_est_ll = nullptr; static int s_est_ll_cap = 0;
+            if (A_rows > s_est_ll_cap) {
+                if (s_est_ll) dev_free(s_est_ll);
+                s_est_ll = (long long*)dev_alloc((size_t)A_rows * sizeof(long long));
+                s_est_ll_cap = A_rows;
+            }
+            int_to_ll_kernel<<<(A_rows + 255) / 256, 256>>>(d_est, s_est_ll, A_rows);
+            static void *s_scan_cub = nullptr; static size_t s_scan_cub_cap = 0;
+            size_t need = 0;
+            cub::DeviceScan::InclusiveSum(nullptr, need,
+                (long long*)nullptr, (long long*)nullptr, A_rows);
+            if (need > s_scan_cub_cap) {
+                if (s_scan_cub) dev_free(s_scan_cub);
+                s_scan_cub = dev_alloc(need); s_scan_cub_cap = need;
+            }
+            CHECK_CUDA(cub::DeviceScan::InclusiveSum(s_scan_cub, s_scan_cub_cap,
+                s_est_ll, d_off + 1, A_rows));
         }
         // total_est 的 D2H 延后并入 binning 的 sync(小阵省一次同步往返,docs/34)
     });
@@ -6269,9 +6311,7 @@ static void hash_product(
             g_rexp_bk == 2 ? tbl_glo_bk : 0.0, g_rexp_bk == 2 ? tbl_ghi_bk : 0.0, g_rexp_bk == 2 ? tbl_elo_bk : 0, g_rexp_bk == 2 ? tbl_ehi_bk : 0, est_expand_final, g_occ_coeff, g_fdest, g_had_l1, g_k7,
             g_d6, d6_maxbl, d6_cr, d6_cs, d6_cm, g_d6 ? A_cols : 0, g_ovr_se);
         if (d_est_save) CHECK_CUDA(cudaMemcpy(d_est_save, d_est, (size_t)A_rows * sizeof(int), cudaMemcpyDeviceToDevice));   // est 快照:dense 路径后续会置零(D2TIER 工作量轴也吃)
-        thrust::exclusive_scan(thrust::device_ptr<int>(d_cnt),
-                               thrust::device_ptr<int>(d_cnt + N_BINS),
-                               thrust::device_ptr<int>(d_offb));
+        bin_offsets_kernel<<<1, 32>>>(d_cnt, d_offb, N_BINS);   // 刀②:替 thrust(免临时分配+回读)
         // (d_pos 清零已前移并入 binning_zero2 —— 1c-②a)
         scatter_rows_kernel<<<(A_rows + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(d_bkid, A_rows, d_offb, d_pos, d_sort);
         // 想法二(study/69 §二十八、§三十、§三十二):HH bin 行表划分(合格行靠前)+ 每 bin 合格计数。缓冲是进程级静态
@@ -6643,10 +6683,24 @@ static void hash_product(
             int b = 1; while (b < A_rows) b <<= 1;
             scan_inclusive_kernel<long long><<<1, b, b * sizeof(long long)>>>(d_est, d_off + 1, A_rows);
         } else {
-            thrust::inclusive_scan(
-                thrust::make_transform_iterator(thrust::device_ptr<int>(d_est), ToLL()),
-                thrust::make_transform_iterator(thrust::device_ptr<int>(d_est + A_rows), ToLL()),
-                thrust::device_ptr<long long>(d_off + 1));
+            // 刀④(答十九):cub 预分配模式替 thrust 隐式分配
+            // ⚠ 同 site1:sizing 用真实 n,返回值必检(不足时静默不发射=陈年垃圾)
+            static long long *s_est_ll2 = nullptr; static int s_est_ll2_cap = 0;
+            if (A_rows > s_est_ll2_cap) {
+                if (s_est_ll2) dev_free(s_est_ll2);
+                s_est_ll2 = (long long*)dev_alloc((size_t)A_rows * sizeof(long long));
+                s_est_ll2_cap = A_rows;
+            }
+            int_to_ll_kernel<<<(A_rows + 255) / 256, 256>>>(d_est, s_est_ll2, A_rows);
+            static void *s_scan_cub2 = nullptr; static size_t s_scan_cub2_cap = 0;
+            size_t need = 0;
+            cub::DeviceScan::InclusiveSum(nullptr, need, (long long*)nullptr, (long long*)nullptr, A_rows);
+            if (need > s_scan_cub2_cap) {
+                if (s_scan_cub2) dev_free(s_scan_cub2);
+                s_scan_cub2 = dev_alloc(need); s_scan_cub2_cap = need;
+            }
+            CHECK_CUDA(cub::DeviceScan::InclusiveSum(s_scan_cub2, s_scan_cub2_cap,
+                s_est_ll2, d_off + 1, A_rows));
         }
         CHECK_CUDA(cudaMemcpy(&tmp_slots_dev, d_off + A_rows, sizeof(long long), cudaMemcpyDeviceToHost));
     };
@@ -7831,9 +7885,13 @@ static void hash_product(
     int C_nnz_result;
     prof("cnnz_scan", [&]{
         // H8b(审码 2026-12-08 二.1):int 扫描 Σrow_nnz>2^31 时回绕【可为正】,原负值检查漏过;
-        // 先 ll 精确求和(0LL 起步,同 5705/5733 既有安全式),超界置负走下方判废链
-        long long cnnz_total = thrust::reduce(thrust::device_ptr<int>(d_row_nnz),
-                                              thrust::device_ptr<int>(d_row_nnz + A_rows), 0LL);
+        // 先用 total_flop 上界短路(每行 nnz ≤ flop ⇒ Σnnz ≤ total_flop;外部模型答十九改法):
+        // total_flop ≤ INT_MAX 时不需要精确求和,直接过;超了才 ll 精确求和判废
+        long long cnnz_total = 0;
+        if (total_flop > (long long)INT_MAX) {   // 上界不够用,才做精确检查
+            cnnz_total = thrust::reduce(thrust::device_ptr<int>(d_row_nnz),
+                                        thrust::device_ptr<int>(d_row_nnz + A_rows), 0LL);
+        }
         if (cnnz_total > (long long)INT_MAX) {
             fprintf(stderr, "[hash] C_nnz int32 溢出(Σrow_nnz=%lld > 2^31-1,正回绕)→ 判废回退 merge\n", cnnz_total);
             C_nnz_result = -1;
@@ -7844,9 +7902,17 @@ static void hash_product(
             int b = 1; while (b < A_rows) b <<= 1;                       // 小阵:单 block scan(1 launch)
             scan_inclusive_kernel<int><<<1, b, b * sizeof(int)>>>(d_row_nnz, dC_rp + 1, A_rows);
         } else {
-            thrust::inclusive_scan(thrust::device_ptr<int>(d_row_nnz),
-                                   thrust::device_ptr<int>(d_row_nnz + A_rows),
-                                   thrust::device_ptr<int>(dC_rp + 1));
+            // 刀④(答十九):cub 预分配替 thrust 隐式分配(cnnz_scan 行数>1024 分支)
+            // ⚠ 同 site1:sizing 用真实 n,返回值必检(不足时静默不发射=陈年垃圾)
+            static void *s_cnnz_cub = nullptr; static size_t s_cnnz_cub_cap = 0;
+            size_t need = 0;
+            cub::DeviceScan::InclusiveSum(nullptr, need, (int*)nullptr, (int*)nullptr, A_rows);
+            if (need > s_cnnz_cub_cap) {
+                if (s_cnnz_cub) dev_free(s_cnnz_cub);
+                s_cnnz_cub = dev_alloc(need); s_cnnz_cub_cap = need;
+            }
+            CHECK_CUDA(cub::DeviceScan::InclusiveSum(s_cnnz_cub, s_cnnz_cub_cap,
+                d_row_nnz, dC_rp + 1, A_rows));
         }
         CHECK_CUDA(cudaMemcpy(&C_nnz_result, dC_rp + A_rows, sizeof(int), cudaMemcpyDeviceToHost));   // D2H 纳入
     });
