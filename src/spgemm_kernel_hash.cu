@@ -3662,25 +3662,8 @@ static __global__ void bin_offsets_scatter_kernel(
     sorted_rows[s_off[bid] + base] = i;
 }
 
-// 单 block inclusive prefix-sum(Hillis-Steele);小阵专用,替 thrust::inclusive_scan
-// T = int(cnnz)/ long long(est:ocean337 Σest 超 2^31)
-template <typename T>
-__global__ void scan_inclusive_kernel(const int *x, T *y, int n) {
-    extern __shared__ unsigned char scan_smem_raw[];
-    T *ss = (T*)scan_smem_raw;
-    int tid = threadIdx.x;
-    int N = blockDim.x;
-    if (tid == 0) y[-1] = (T)0;   // 并核第二刀:首元归零并入核(调用方传 y=buf+1)——省每相位一次 cudaMemset API 往返
-    ss[tid] = (tid < n) ? (T)x[tid] : (T)0;
-    __syncthreads();
-    for (int off = 1; off < N; off <<= 1) {
-        T v = (tid >= off) ? ss[tid - off] : (T)0;
-        __syncthreads();
-        ss[tid] += v;
-        __syncthreads();
-    }
-    if (tid < n) y[tid] = ss[tid];
-}
+// 单块 inclusive scan 核已挪 src/scan_common.cuh(答二十一§三:merge3 scan 刀共用;含并核第二刀的核内首元归零)
+#include "scan_common.cuh"
 
 // 小行专用:accumulate 已在 SMEM 内 count-sort 写有序,这里只把 tmp(gapped)→ CSR(packed) 纯 copy。
 static __global__ void hash_compact_copy_kernel(
@@ -6146,7 +6129,7 @@ static void hash_product(
     prof("est_scan", [&]{
         if (A_rows <= MAX_BLOCK_THREADS) {
             int b = 1; while (b < A_rows) b <<= 1;                       // 小阵:单 block scan(1 launch);首元归零已并入核(并核第二刀)
-            scan_inclusive_kernel<long long><<<1, b, b * sizeof(long long)>>>(d_est, d_off + 1, A_rows);
+            scan_inclusive_kernel<int, long long><<<1, b, b * sizeof(long long)>>>(d_est, d_off + 1, A_rows);
         } else {
             CHECK_CUDA(cudaMemset(d_off, 0, sizeof(long long)));   // cub 路径无核内归零,memset 留守
             // ⚠ 累加必须以 ll 为输入类型:c-73 Σest=2.63G 仍 32 位回绕变负(实测)
@@ -6743,7 +6726,7 @@ static void hash_product(
             CHECK_CUDA(cudaMemset(d_est, 0, (size_t)A_rows * sizeof(int)));
         if (A_rows <= MAX_BLOCK_THREADS) {
             int b = 1; while (b < A_rows) b <<= 1;                       // 首元归零已并入核(并核第二刀)
-            scan_inclusive_kernel<long long><<<1, b, b * sizeof(long long)>>>(d_est, d_off + 1, A_rows);
+            scan_inclusive_kernel<int, long long><<<1, b, b * sizeof(long long)>>>(d_est, d_off + 1, A_rows);
         } else {
             CHECK_CUDA(cudaMemset(d_off, 0, sizeof(long long)));   // cub 路径无核内归零,memset 留守
             // 刀④(答十九):cub 预分配模式替 thrust 隐式分配
@@ -7967,7 +7950,7 @@ static void hash_product(
         }
         if (A_rows <= MAX_BLOCK_THREADS) {
             int b = 1; while (b < A_rows) b <<= 1;                       // 首元归零已并入核(并核第二刀)
-            scan_inclusive_kernel<int><<<1, b, b * sizeof(int)>>>(d_row_nnz, dC_rp + 1, A_rows);
+            scan_inclusive_kernel<int, int><<<1, b, b * sizeof(int)>>>(d_row_nnz, dC_rp + 1, A_rows);
         } else {
             CHECK_CUDA(cudaMemset(dC_rp, 0, sizeof(int)));   // cub 路径无核内归零,memset 留守
             // 刀④(答十九):cub 预分配替 thrust 隐式分配(cnnz_scan 行数>1024 分支)
@@ -8330,7 +8313,7 @@ static void hash_product(
             CHECK_CUDA(cudaMemcpy(dC_rp_old, dC_rp, (size_t)(A_rows + 1) * sizeof(int), cudaMemcpyDeviceToDevice));
             if (A_rows <= MAX_BLOCK_THREADS) {
                 int b = 1; while (b < A_rows) b <<= 1;                   // 首元归零已并入核(并核第二刀)
-                scan_inclusive_kernel<int><<<1, b, b * sizeof(int)>>>(d_row_nnz, dC_rp + 1, A_rows);
+                scan_inclusive_kernel<int, int><<<1, b, b * sizeof(int)>>>(d_row_nnz, dC_rp + 1, A_rows);
             } else {
                 CHECK_CUDA(cudaMemset(dC_rp, 0, sizeof(int)));   // thrust 路径无核内归零,memset 留守
                 thrust::inclusive_scan(thrust::device_ptr<int>(d_row_nnz),
@@ -8423,7 +8406,7 @@ static void hash_product(
     if (g_cnf) {   /* L2b-3/4: late cnnz after direct + underflow recheck */
         if (A_rows <= MAX_BLOCK_THREADS) {
             int b = 1; while (b < A_rows) b <<= 1;                       // 首元归零已并入核(并核第二刀)
-            scan_inclusive_kernel<int><<<1, b, b * sizeof(int)>>>(d_row_nnz, dC_rp + 1, A_rows);
+            scan_inclusive_kernel<int, int><<<1, b, b * sizeof(int)>>>(d_row_nnz, dC_rp + 1, A_rows);
             /* L2b-5: old-segment squeeze copy (tmp->dC) */
         if (g_cnf && h_big_off > 0 && d_rows_sorted && C_nnz_result >= 0) {
             diter_gapped_copy_kernel<<<(h_big_off + 255) / 256, 256>>>(
