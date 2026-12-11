@@ -748,3 +748,37 @@ python3 -I n8fx_recheck.py ../..   # 约 1 秒
 
 - "幅度不小于预测的一半"用的是 n2hot 表的单流预测比，N8 是 4 流；vibrobox 在 `n2_judge.csv` 里没有 n2hot 那一行，这一项对它跳过。
 - 外来进程一栏是每发开跑前 `ps` 的一次快照（去掉 ps 自己），不是全程记录。n2f4 的驱动不在库，ext 一栏里的 spgemm_c23 是不是被测进程自己，库里定不了。
+
+## 第二十批（main@93615fd，对应 AUDIT-2026-12-10 / PLAN-ULTIMATE-2026-12-11 / qa-026 的答与 qa-025 的"答 @外部模型（十九）"）
+
+11 个脚本，只用 Python 标准库，第一个参数是仓库根。都不 import、不运行任何项目程序（含 `tools/costmodel/` 下的各判定脚本）；只读库内的 csv、log、`.rt.gz`。`trouter_recheck.py` 和 `trouter_score_measured.py` 会在当前目录各写一个 `out_*.csv`。
+
+```bash
+cd study/qa025_recompute
+for s in aa_full_recheck trouter_recheck trouter_score_measured v31_oracle launch_census phase_idle \
+         glue_phase_share stream_overlap_bound score_sensitivity ctw_share_recheck mh_merge_population; do
+  python3 -I $s.py ../..        # 合计约 20 秒
+done
+```
+
+| 脚本 | 读什么 | 出什么 |
+|---|---|---|
+| `aa_full_recheck.py` | `compare/batch437/aa_full_judge.csv` | 序报⑳ 的分带逐带相同；带符号 GM 1.0001、单对 ln 标准差 0.090（454 对的 GM 标准误 0.42%）；单对超本带 p90 的 46 对 |
+| `trouter_recheck.py` | `n7_fit4.csv`、`reference/r1/*.rt.gz` | 独立重算离线路由表：54 行与 `t_router_v4.csv` 差 0，38 格改判（G→M 11、G→H 27），GM 0.8849 |
+| `trouter_score_measured.py` | `n7_fit4.csv`、`reference/n2hot/*.rt.gz`（off / nogate / def 三臂热轮） | 模型选组成、实测周期计分：路由器 0.9349，全去帽 0.9052，逐格取最好 0.8884，全哈希 1.2374；改判 H 的 27 格里 H 最优 2 格；逐 bin 的发射层误差与 ln(M÷H) 偏差 |
+| `v31_oracle.py` | `compare/batch437/v31_predict.csv` | v3.1 的 238 个阵·种子：全哈希 1.114、全去帽 1.065、逐 bin 取最好 0.951；424 格里 127 格两遍式比哈希慢 3% 以上 |
+| `launch_census.py` | `compare/batch437/n1_launches.csv` | 每次乘法的核数：294 次，中位 40（一成位 28、九成位 49、最多 59），其中 thrust 内部核中位 13 |
+| `phase_idle.py` | `n1_launches.csv`（def 臂）、`reference/n2f4/*.def.p*.log` | 11 阵逐相位：相位时长减该相位的核时长。两批件拼的估计，不是配对读数 |
+| `glue_phase_share.py` | `reference/n2f4/*.def.p*.log`、`compare/batch437/prof/*__A.log` | count_flop + est_scan + binning + cnnz_scan 四相位合计：当前件 54 阵中位 189 µs（占 compute-only 中位 39%）；10-15 件 compute-only < 0.3 ms 的 70 阵中位 120 µs（67%） |
+| `stream_overlap_bound.py` | `n1_launches.csv`、`reference/n2f4/*.def.p*.log` | 11 阵：4 流 accumulate 相位时长 ÷ 单流核时长之和 = 1.06–1.41；四流理想重叠的上界，中位省 compute-only 的 22% |
+| `score_sensitivity.py` | `reference/confirm23.csv` | 按我方时长分带的 GM 与对 ln(GM) 的贡献；每次乘法加性省 10 / 20 / 40 µs 时 GM 的变化（算术） |
+| `ctw_share_recheck.py` | `compare/batch437/ctw_est_share.csv`、`n1_launches.csv` | 估计核占比 7.0 / 16.4 / 9.1% 复现；84 行是 14 阵 × 6；按核名分：mh_merge 8.0%、mh_construct 1.1%、拷贝与排序核 30.7%、哈希重核与两遍式核 34.9% |
+| `mh_merge_population.py` | `reference/n2hot/*.off.1.rt.gz` | merge 工作量（A 元素）的归属：bin4–9 的行合计 49%，flop ≤ 128 的行合计 37%（hcircuit 85%） |
+
+### 限定
+
+- `trouter_score_measured.py` 的计分用的是 T̂ 代入实测行周期（N2 单流认证过的式子），不是 nsys 发射时长；系数拟合时用过同一批阵的 r1 件。
+- `phase_idle.py` 把 thrust 内部核按前后具名核归相位，个别核归错相位不改合计。核时长来自单流、带 nsys 的那一遍，相位时长来自 4 流、不带 nsys 的那一遍。
+- `stream_overlap_bound.py` 的上界不考虑争用：已经占满 GPU 的核重叠后不会更快。
+- `score_sensitivity.py` 假设节省是加性的，封顶在本阵时长的三成；它是算术，不是读数。
+- `glue_phase_share.py` 的第二个来源是 10-15 的旧件，只作 < 1 ms 带的旁证。
