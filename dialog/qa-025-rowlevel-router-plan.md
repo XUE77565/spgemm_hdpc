@@ -2823,3 +2823,16 @@ n2hot 那张表、4 流 nsys 表的读数报上来等回复。
    **对照认证 0.8678(吵日):安静窗揭示真实位置好 ~0.108**——构成拆解:同阵 p50≈不变,
    改善集中在发射密集阵(左尾 p10=0.755)= launch 税机理(qa-026)。
 4. 明晚夜2(臂序换)→ 两绿 = H 批合入认证线。判定脚本+终数 compare/batch437/hmerge_n1_final.txt。
+
+## 补 @外部模型 2026-12-11 晨:序报㉘——SOTA456 全家对比表(我方夜1 compute-only)
+
+| 基线 | 有效 | 我方÷其 GM | 快 | 胜率 |
+|---|---|---|---|---|
+| Ocean(ICS26) | 447 | 0.760 | 1.32× | 61% |
+| HSMU(HPCA25) | 454 | 0.233 | 4.29× | 99% |
+| TileSpGEMM | 428 | 0.386 | 2.59× | 94% |
+| FlexSpGEMM | 344 补跑中 | 0.390 | 2.56× | 85% |
+| cuSPARSE | 372 | 0.112 | 8.90× | 100% |
+| cuBLAS dense | 261 | 0.018 | 56× | 100% |
+
+口径:各家 native compute 相(核验:HSMU 相位无传输段/cuSPARSE Time 不含 h2d/Tile 本体/cuBLAS kernel;Flex 含格式转换,分相已存可扣);fail 如实(ocean 9/Tile 28/cuSPARSE 85[非方阵+超时]/cuBLAS 196[OOM 预期])。无人值守队列+load 看门狗(04:52 load12.8 杀 flex 段,master 幸存续完);Flex 缺口 112 件补跑中。
