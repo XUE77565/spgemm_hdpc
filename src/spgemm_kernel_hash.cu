@@ -8406,7 +8406,7 @@ static void hash_product(
             }
         });
         CHECK_CUDA(cudaMemcpy(&overflow, d_overflow, sizeof(int), cudaMemcpyDeviceToHost));   // MODE=2 理论不再溢出(count 同表已插过);防御复查
-        if (overflow) {   // 不可重试行(flop 超表上限)→ 整阵回退(与 legacy 口径一致)
+        if (overflow || ovf_hard) {   // 不可重试行(flop 超表上限)→ 整阵回退(与 legacy 口径一致);H2 补一行(答二十一§一):D5H 跳过了 K:7929 的并入,此处回读会盖掉 ovf_hard,须再并
             fprintf(stderr, "[hash] OVERFLOW(D5H): 某 hash 行 distinct > HASH_CAP=%d → 回退 merge\n", HASH_CAP);
             *C_buffer_out = nullptr; *C_rows = A_rows; *C_cols = A_cols; *C_nnz = -1;
             dev_free(dA); dev_free(d_off); dev_free(d_row_nnz); dev_free(d_overflow);

@@ -23,6 +23,7 @@ H2D = re.compile(r'\[(?:hash|mrg3)-prof\] h2d\s+([\d.]+)')
 D2H = re.compile(r'\[(?:hash|mrg3)-prof\] d2h\s+([\d.]+)')
 T_RE = re.compile(r'^Time:\s+([\d.]+)', re.M)
 BINS_RE = re.compile(r'\[hash\] bins: (.*)')
+ADPT_RE = re.compile(r'\[adapt\].*→ (hash|merge3|dense|cuSPARSE)')
 
 def co(path):
     s = open(path, errors='ignore').read()
@@ -41,10 +42,15 @@ def nbins(path):
     s = open(path, errors='ignore').read()
     m = BINS_RE.findall(s)
     if not m: return 0
-    return len([x for x in m[-1].split() if ':' in x])
+    return len([x for x in m[-1].split() if ':' in x and 1 <= int(x.split(':')[0]) <= 10])   # 经 c61 的梯上 bin(答二十一§六.4)
+
+def dispatch(path):
+    s = open(path, errors='ignore').read()
+    m = ADPT_RE.findall(s)
+    return m[-1] if m else '?'
 
 med = lambda v: float(np.median(v)) if v else None
-runs, walls, nbin_tab = defaultdict(lambda: defaultdict(list)), defaultdict(lambda: defaultdict(list)), {}
+runs, walls, nbin_tab, disp_tab = defaultdict(lambda: defaultdict(list)), defaultdict(lambda: defaultdict(list)), {}, {}
 for p in glob.glob(f'{W}/*.log'):
     b = os.path.basename(p)[:-4]
     parts = b.rsplit('.', 2)
@@ -54,7 +60,9 @@ for p in glob.glob(f'{W}/*.log'):
     c = co(p)
     if c and c > 0:
         runs[m][arm].append(c)
-        if arm == 'base': nbin_tab[m] = nbins(p)
+        if arm == 'base':
+            nbin_tab[m] = nbins(p)
+            disp_tab[m] = dispatch(p)
     w = wall_net(p)
     if w and w > 0: walls[m][arm].append(w)
 
@@ -83,8 +91,11 @@ def band_stats(name, tab):
     print(f'== {name}: n={n} GM(knife÷base)={math.exp(md):.4f} mean(d)={md:+.4f}±{sed:.4f} | mean(a)={ma:+.4f}±{sea:.4f}')
     return dict(n=n, gm=math.exp(md), md=md, sed=sed, ma=ma, sea=sea, T=T)
 
-def verdict(small_st, mid_st):
-    print('\n── 过线判定(答二十§四)──')
+def verdict(small_st, mid_st, e2_ok=True, e3_ok=True):
+    print('\n── 过线判定(答二十§四/二十一§六)──')
+    if not (e2_ok and e3_ok):
+        print('**判定:本批只当预读数(有效性 E2/E3 未全过,不出过线结论)**')
+        return False
     ok = True
     if small_st:
         c1 = small_st['md'] < 0
@@ -108,10 +119,13 @@ def verdict(small_st, mid_st):
     return ok
 
 aa_all = [math.log(med(d['knife']) / med(d['aa'])) for d in list(small.values()) + list(mid.values()) if d.get('aa') and med(d['aa']) > 0]
+e2_ok = True
 if aa_all:
     g = math.exp(float(np.mean(aa_all)))
     n5 = sum(1 for m, d in mid.items() if d.get('aa') and med(d['aa']) > 0 and abs(math.log(med(d['knife']) / med(d['aa']))) > math.log(1.05))
-    print(f'[E2 A/A] 全体 GM={g:.4f}(门 ±0.5%) | ≥1ms 超±5% 阵数={n5}(门 ≤{max(1, int(0.02 * len(mid)))})')
+    n5_gate = max(1, int(0.02 * len(mid)))
+    e2_ok = abs(math.log(g)) <= math.log(1.005) and n5 <= n5_gate
+    print(f'[E2 A/A] 全体 GM={g:.4f}(门 ±0.5%) | ≥1ms 超±5% 阵数={n5}(门 ≤{n5_gate}) → {"过✓" if e2_ok else "未过✗"}')
 
 def phases(path):
     cur, out = {}, None
@@ -133,6 +147,7 @@ for p in glob.glob(f'{W}/*.log'):
         tgt[(m, k)].setdefault(arm if arm != 'base' else 'base', []).append(v * 1e3)
 
 print('\n[E3 阴性对照] 未碰相位 GM(knife÷base) vs 同相位 A/A ±2se:')
+e3_ok = True
 for ph in PH_NEG:
     lrs, aas = [], []
     for key, d in ph_b.items():
@@ -148,11 +163,22 @@ for ph in PH_NEG:
     sea = float(np.std(aas, ddof=1) / math.sqrt(len(aas))) if len(aas) > 1 else 0.0
     ma = float(np.mean(aas)) if aas else 0.0
     inband = abs(math.log(g) - ma) <= 2 * sea + 1e-9
-    print(f'  {ph:13s} GM={g:.4f} | A/A mean={ma:+.4f}±{sea:.4f} → {"带内✓" if inband else "出带✗(漂移,本批只当预读数)"}')
+    e3_ok &= inband
+    print(f'  {ph:13s} GM={g:.4f} | A/A mean={ma:+.4f}±{sea:.4f} → {"带内✓" if inband else "出带✗(漂移)"}')
 
 small_st = band_stats('<1ms 主战场', small)
 mid_st = band_stats('≥1ms 护栏', mid)
-verdict(small_st, mid_st)
+verdict(small_st, mid_st, e2_ok, e3_ok)
+
+# ── 分流分组(答二十一§六.3:merge3 组=整阵阴性对照;hash 组=真人口)──
+h_small = {m: d for m, d in small.items() if disp_tab.get(m) == 'hash'}
+m_small = {m: d for m, d in small.items() if disp_tab.get(m) == 'merge3'}
+hs_st = band_stats('<1ms · hash 派发(真人口,预测 0.86,窗 0.72-0.93)', h_small)
+band_stats('<1ms · merge3 派发(整阵阴性对照)', m_small)
+if hs_st:
+    p1 = 0.72 <= hs_st['gm'] <= 0.93
+    exp_band = math.exp((len(h_small) / max(1, len(small))) * math.log(hs_st['gm']))
+    print(f'  预测判词:hash 人口 GM {hs_st["gm"]:.4f} 在窗内 {"✓" if p1 else "✗"} | 按占比 {len(h_small)}/{len(small)} 换算整带预期 {exp_band:.4f}')
 
 print('\n── 按相位归刀 ──')
 KNIFE_OF = {'cnnz_scan': '①b(+④ rows>1024)', 'binning': '②', 'est_scan': '④(rows>1024)', 'accumulate': '①(c61)', 'compact+sort': '⑤'}
