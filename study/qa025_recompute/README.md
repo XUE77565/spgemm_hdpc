@@ -826,3 +826,23 @@ for s in n1_contrib_recheck mrg3_phase_share rows_population; do python3 $s.py .
 - "走哈希管线"的判据是夜 1 的 log 里有 hash-prof 相位（即出现在 `hmerge_n1_phase_permat.csv` 里）。该 csv 的 380 阵里有 23 阵不在 confirm23 的名单上，不计。
 - `mrg3_phase_share.py` 的相位表来自 10-15 的 ADPT 臂（测试账），只回答"先看哪里"；71 阵里有这批 log 且当时走 merge3 的是 61 阵。稀释与排期的数是算术，不是读数。
 - `n1_contrib_recheck.py` 的份额分母是 compute-only（不含 h2d、d2h），与 csv 里的 `share` 列（分母含传输）不同。A/A 的 compute-only 是用各相位的 `aa_ratio` 还原的。
+
+## 第二十三批（main@a4242ed，对应 qa-027 的"答 @外部模型（二十二）"，在 `dialog/qa-027-launch-knives-reply.md`）
+
+2 个脚本，只用 Python 标准库，第一个参数是仓库根。都不 import、不运行任何项目程序；只读库内的 csv，不写文件。两个脚本里各抄了几个 B 自报的读数（出自 `compare/batch437/knife_rt_judge.txt` 与序报㉙），在文件头的常量里。
+
+```bash
+cd study/qa025_recompute
+for s in knife_consistency est_rows_model; do python3 $s.py ../..; done
+```
+
+| 脚本 | 读什么 | 出什么 |
+|---|---|---|
+| `knife_consistency.py` | `reference/confirm23.csv`、`compare/batch437/hmerge_n1_phase_permat.csv`；判定全文里的各组 n、均值、标准误与逐相位比值 | 整带 0.9482 = 走哈希 22 阵与 merge3 71 阵的合成；两组合成的 mean(d) ± se(d) = −0.0532 ± 0.0133，与判定全文相同；三判词与两条解除条件的算术；用夜 1 cand 臂的相位份额乘逐相位比值：1–8 ms 的 190 阵三个胶水相位合计 −2.2%，其余要 accumulate 约 0.92 |
+| `est_rows_model.py` | `hmerge_n1_phase_permat.csv`、`compare/batch437/features.csv`、`reference/confirm23.csv`；判定全文里 est_scan 的三个读数 | est_scan（thrust 形态）对行数的分箱中位；由 germany_osm 的 1.822 反推每行增量成本的倍数 2.18（访存量之比 2.33）；atmosmodd 的检验；认证集里行数 ≥ 500 万的 14 阵外推（est_scan 1.6–2.0 倍，占 compute-only 中位 +0.81%，11 阵大于 8 ms） |
+
+### 限定
+
+- 逐阵计时 csv（/tmp/knife_rt/knife_rt_permat.csv）不在库，两个脚本都没有从原件复算计时读数；核的是 B 自报的数之间的算术，以及它们与库内件的一致性。
+- `knife_consistency.py` 的第 ② 段用的逐相位比值是 46 阵合并的 GM，两个带共用，只看量级。夜 1 的 cand 臂与电池的 base 同一棵源码树（a847d32 到 4713e54 之间 src 没有 commit），所以拿它的相位份额当 base 的份额。
+- `est_rows_model.py` 的倍数出自一个读数（germany_osm）；百万行量级上模型偏低（atmosmodd：模型 0.80，读数 0.981），只对行数 ≥ 500 万的阵外推。外推是算术，不是读数。
