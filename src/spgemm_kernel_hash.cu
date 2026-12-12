@@ -79,7 +79,7 @@ static __global__ void count_intermediates_par_kernel(
         s += A_row_ptr[k + 1] - A_row_ptr[k];
     }
     for (int off = 16; off > 0; off >>= 1) s += __shfl_down_sync(0xFFFFFFFF, s, off);
-    if (lane == 0) ub[i] = (int)min(s, (long long)INT_MAX);   // H8a:消费侧门限全 ≤ 百万级,夹紧保语义
+    if (lane == 0) ub[i] = (int)max(0LL, min(s, (long long)INT_MAX));   // B4:下夹紧(矩形 A·A 内层 k 越界读垃圾→负和;语义修复=矩形走 att)   // H8a:消费侧门限全 ≤ 百万级,夹紧保语义
 }
 
 // 融合版(docs/27 §4.6):warp-per-row 一趟出 flop + span_lo/len + max_b_len(省 1 launch + 一趟 A×B 遍历)
@@ -112,7 +112,7 @@ static __global__ void count_flop_span_kernel(
         mb = max(mb, __shfl_down_sync(0xFFFFFFFF, mb, off));
     }
     if (lane == 0) {
-        ub[i] = (int)min(s, (long long)INT_MAX);   // H8a:消费侧门限全 ≤ 百万级,夹紧保语义
+        ub[i] = (int)max(0LL, min(s, (long long)INT_MAX));   // B4:下夹紧(矩形 A·A 内层 k 越界读垃圾→负和;语义修复=矩形走 att)   // H8a:消费侧门限全 ≤ 百万级,夹紧保语义
         span_lo[i] = (lo == INT_MAX) ? 0 : lo;
         span_len[i] = (hi < lo) ? 0 : (hi - lo + 1);
         if (max_b_len) max_b_len[i] = mb;
@@ -137,7 +137,7 @@ static __global__ void count_flop_tiny_kernel(
         s += b1 - b0; mb = max(mb, b1 - b0);
         if (b0 < b1) { int c0 = B_col_idx[b0], c1 = B_col_idx[b1 - 1]; lo = min(lo, c0); hi = max(hi, c1); }
     }
-    ub[i] = (int)min(s, (long long)INT_MAX);   // H8a:消费侧门限全 ≤ 百万级,夹紧保语义
+    ub[i] = (int)max(0LL, min(s, (long long)INT_MAX));   // B4:下夹紧(矩形 A·A 内层 k 越界读垃圾→负和;语义修复=矩形走 att)   // H8a:消费侧门限全 ≤ 百万级,夹紧保语义
     span_lo[i] = (lo == INT_MAX) ? 0 : lo;
     span_len[i] = (hi < lo) ? 0 : (hi - lo + 1);
     if (max_b_len) max_b_len[i] = mb;
@@ -189,7 +189,7 @@ static __global__ void count_flop_range_kernel(
         mb = max(mb, __shfl_down_sync(0xFFFFFFFF, mb, off));
     }
     if (lane == 0) {
-        ub[i] = (int)min(s, (long long)INT_MAX);   // H8a:消费侧门限全 ≤ 百万级,夹紧保语义
+        ub[i] = (int)max(0LL, min(s, (long long)INT_MAX));   // B4:下夹紧(矩形 A·A 内层 k 越界读垃圾→负和;语义修复=矩形走 att)   // H8a:消费侧门限全 ≤ 百万级,夹紧保语义
         if (max_b_len) max_b_len[i] = mb;
     }
 }
@@ -210,7 +210,7 @@ static __global__ void count_flop_range_tiny_kernel(
         int b0 = B_row_ptr[k], b1 = B_row_ptr[k + 1];
         s += b1 - b0; mb = max(mb, b1 - b0);
     }
-    ub[i] = (int)min(s, (long long)INT_MAX);   // H8a:消费侧门限全 ≤ 百万级,夹紧保语义
+    ub[i] = (int)max(0LL, min(s, (long long)INT_MAX));   // B4:下夹紧(矩形 A·A 内层 k 越界读垃圾→负和;语义修复=矩形走 att)   // H8a:消费侧门限全 ≤ 百万级,夹紧保语义
     if (max_b_len) max_b_len[i] = mb;
 }
 
@@ -7131,6 +7131,9 @@ static void hash_product(
     }
     // tmp 缩容:dense 行直写不占 gapped 槽(heavy scratch 同口径;鲸鱼阵 Phase A 行恰是 est 大头)
     const long long tmp_slots = (dense_nr > 0 || d5h_rows > 0) ? tmp_slots_dev : total_est;
+    if (tmp_slots < 0 || tmp_slots > (long long)A_rows * (long long)A_cols)   // B4 探针:tmp 下溢现场
+        fprintf(stderr, "[B4] tmp_slots=%lld(tmp_dev=%lld total_est=%lld dense_nr=%d d5h=%d dense_est=%lld dense_nnz=%lld k7=%d A_rows=%d)\n",
+                tmp_slots, tmp_slots_dev, total_est, dense_nr, d5h_rows, dense_est_sum, dense_nnz_sum, k7_nr, A_rows);
     d_tmp_key = decltype(d_tmp_key)(dev_alloc((size_t)tmp_slots * sizeof(unsigned long long)));
     d_tmp_val = decltype(d_tmp_val)(dev_alloc((size_t)tmp_slots * sizeof(double)));
     {   // P0-2 修复(10-14,study/43 审计):tmp_val 的消费者含 atomicAdd 累加路径

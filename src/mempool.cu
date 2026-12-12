@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdint>
 #include <cstdlib>
+#include <execinfo.h>   // B4 探针(AUDIT-2026-12-10):下溢指认调用点
 
 // 运行时开关,默认 false(原路径)。main 启动时按 USE_MEMPOOL 覆盖。
 bool g_use_mempool = false;
@@ -128,6 +129,14 @@ static void ma_init_once() {   // docs/32 修法1:Ocean 池纪律 —— release
 }
 void* dev_alloc(size_t bytes) {
     if (bytes == 0) bytes = 1;
+    if (bytes > (1ULL << 40)) {   // B4 探针:>1TB 必是尺寸下溢,打印调用点后仍走原路(fail 会截住)
+        fprintf(stderr, "[mempool] dev_alloc(%zu B) 疑似下溢!回溯:\n", bytes);
+        void *bt_[8];
+        int n_ = backtrace(bt_, 8);
+        char **s_ = backtrace_symbols(bt_, n_);
+        for (int i_ = 0; i_ < n_; i_++) fprintf(stderr, "  [%d] %s\n", i_, s_ ? s_[i_] : "?");
+        if (s_) free(s_);
+    }
     if (!g_use_dev_pool) {                  // legacy:原路径 cudaMalloc(A/B 同二进制)
         ma_init_once();
         if (g_malloc_async) {
