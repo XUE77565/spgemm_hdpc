@@ -1057,7 +1057,7 @@ static void merge3_product(
             // merge3 scan 刀 A(答二十一§三,MRG3_FSCAN 默认 0):thrust scan(隐式临时分配+核)→
             // ≤1024 行单块核(首元归零并入)/大阵 cub 预分配。同步回读留守(total_flop 喂 SAFETY+分配)。
             static int g_mrg3_fscan = -1;
-            if (g_mrg3_fscan < 0) { const char *e = getenv("MRG3_FSCAN"); g_mrg3_fscan = (e && *e) ? atoi(e) : 0; }
+            if (g_mrg3_fscan < 0) { const char *e = getenv("MRG3_FSCAN"); g_mrg3_fscan = (e && *e) ? atoi(e) : 1; }   // 转正(训练账配对 0.7425 过线,2026-12-12)
             if (g_mrg3_fscan) {
                 if (A_rows <= 1024) {
                     int b = 1; while (b < A_rows) b <<= 1;
@@ -1126,7 +1126,7 @@ static void merge3_product(
             bucket_scan_kernel<int><<<(A_rows + block - 1) / block, block>>>(A_rows, K, d_breal, d_boff_ex, d_row_nnz);
             // merge3 scan 刀 B(答二十一§三,MRG3_RSCAN 默认 0):同刀 A 换法,int 版
             static int g_mrg3_rscan = -1;
-            if (g_mrg3_rscan < 0) { const char *e = getenv("MRG3_RSCAN"); g_mrg3_rscan = (e && *e) ? atoi(e) : 0; }
+            if (g_mrg3_rscan < 0) { const char *e = getenv("MRG3_RSCAN"); g_mrg3_rscan = (e && *e) ? atoi(e) : 1; }   // 转正(训练账配对 0.7425 过线,2026-12-12)
             if (g_mrg3_rscan) {
                 if (A_rows <= 1024) {
                     int b = 1; while (b < A_rows) b <<= 1;
