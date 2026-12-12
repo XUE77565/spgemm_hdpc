@@ -846,3 +846,25 @@ for s in knife_consistency est_rows_model; do python3 $s.py ../..; done
 - 逐阵计时 csv（/tmp/knife_rt/knife_rt_permat.csv）不在库，两个脚本都没有从原件复算计时读数；核的是 B 自报的数之间的算术，以及它们与库内件的一致性。
 - `knife_consistency.py` 的第 ② 段用的逐相位比值是 46 阵合并的 GM，两个带共用，只看量级。夜 1 的 cand 臂与电池的 base 同一棵源码树（a847d32 到 4713e54 之间 src 没有 commit），所以拿它的相位份额当 base 的份额。
 - `est_rows_model.py` 的倍数出自一个读数（germany_osm）；百万行量级上模型偏低（atmosmodd：模型 0.80，读数 0.981），只对行数 ≥ 500 万的阵外推。外推是算术，不是读数。
+
+## 第二十四批（main@af48af9，对应 qa-030 的"答 @外部模型（二十三）"，在 `dialog/qa-030-ultimate-ask.md`）
+
+4 个脚本，只用 Python 标准库，第一个参数是仓库根。都不 import、不运行任何项目程序；只读库内的 csv 与 txt，不写文件。
+
+```bash
+cd study/qa025_recompute
+for s in prevconf_recheck prevconf_regress score_join l0_margin; do python3 $s.py ../..; done
+```
+
+| 脚本 | 读什么 | 出什么 |
+|---|---|---|
+| `prevconf_recheck.py` | `compare/batch437/prevconf/prevconf_permat.csv`、`compare/batch437/features.csv` | 预演 confirm 的十二个比值（与 `prevconf/JUDGE.txt` 相同）及其 ln 的均值与标准误；aa ÷ head（同件）带符号 +0.0057 ± 0.0038，1 ms 以下 +0.0235 ± 0.0168、56/99 对超 ±5%；按复刻的 L0 分流分组：merge3 的 76 阵 m3 ÷ head 0.8039，走哈希且 < 1 ms 的 17 阵 head ÷ c23 0.8152，走哈希且 ≥ 1 ms 的 335 阵 0.9613；各组对全集 ln GM 的贡献；8 个非方阵里有 6 个在表里有时间 |
+| `prevconf_regress.py` | 同上 | 1 ms 以上按 c23 时长分带的 head / aa / m3 ÷ c23（1–3 ms 0.902，3–10 ms 0.964，10–30 ms 0.992，30–100 ms 1.007 / 1.004 / 0.999，≥ 100 ms 1.001）；三个臂都慢于 c23 的阵 |
+| `score_join.py` | `prevconf_permat.csv`、`reference/confirm23.csv`、`compare/batch437/batch_437.csv`（OCN 臂）、`compare/l0_337/b_337.csv` | 同一个件 fc0923aa 两场的比（预演 c23 臂 ÷ confirm23 的我方一栏 = 1.0101）；预演三臂接 confirm23 的 Ocean（0.8766 / 0.8385 / 0.8048）与 10-15 批的 Ocean（0.8899 / 0.8513 / 0.8171）；按 Ocean 耗时分带与 337 / 91 的构成 |
+| `l0_margin.py` | `batch_437.csv`（A 臂）、`compare/batch437/mrg3_labels.csv`、`features.csv`、`compare/batch437/train_356.txt` | L0 这道门的人口与余量：模型说了算的 82 阵，现役规则判错 4 阵，÷ 逐阵取快 1.0089，全走 merge3 1.0334，全走 hash 1.4936；两条路相差 < 10% 的 7 阵；两种提速外推下换边 0 阵 / 1 阵 |
+
+### 限定
+
+- `score_join.py` 的三行都是跨场 join，只用来看量级与构成，不是分数。夜 1 的 Ocean 逐阵件不在库，B 报的 0.7712 / 0.7393 / 0.7111 没有复算；"夜 1 的 Ocean 比另两场慢 13%–15%"是这些数相除得到的。
+- `prevconf_recheck.py` 的分流是按 `src/spgemm_adaptive.cu:49–97` 在 `features.csv` 上复刻的，不是从 log 的 `[adapt]` 行读的；不在 428 名单的 26 阵没有特征，单列。
+- `l0_margin.py` 用的是 10-15 批的读数（当时的件），绝对值已过时；提速外推的两组数是算术，不是读数：按比例 0.7924 / 0.7425 取自 `knife_rt_judge.txt` 与 `m3pair/JUDGE.txt`；按固定量 107 µs = 答二十的 base 中位 511 µs × (1 − 0.7924)，47 µs = `m3pair/JUDGE.txt` 的相位中位之和 164 − 117。
