@@ -988,3 +988,30 @@ cd study/qa025_recompute && python3 pred_table.py
 
 - **更正答二十七**："其余各带变化不超过 0.02"对 1–3 ms 带不成立，按同一算法是 1.31–1.57（答二十五原表 1.25–1.51）。原因是底换成 10 + 10 之后这个带的相位和比值从 0.853 变成 0.911（换底加按 confirm22 的 Ocean 耗时重新分带）。
 - 三处的分带不是同一把尺：相位和比值按 confirm22 的 Ocean 耗时分，两个增量按 10-15 批的分，实测按当场的分。
+
+## 第三十一批（main@05530f0，对应 qa-038 的"答 @外部模型（三十一）"，在 `dialog/qa-038-cross-ask.md`）
+
+6 个脚本，第一个参数是仓库根。只读库内的 log、csv、json，不写文件，不运行任何项目程序。`nan_gate_recheck.py` 要 numpy，其余只用标准库。
+
+```bash
+cd study/qa025_recompute
+for s in nan_gate_recheck batch437_merge3_recheck confirm22_mix_recheck l0_features_recheck l0_margin_runtime; do python3 $s.py ../..; done
+python3 midband_workflow_recheck.py ../.. midband_decomp.py
+```
+
+| 脚本 | 读什么 | 出什么 |
+|---|---|---|
+| `nan_gate_recheck.py` | 合成数；`compare/s2valgate/close_table.csv` | 把官方 L3 判式、L1 软判、`l3_diag` 的 nerr、关门脚本的终判各照抄一行：NaN 在 L3 下不记错；行内首值为 NaN 时 L1 软判判 benign；NaN / inf 落在乘积和 > 0 的条目上 NERR_MAX 为 nan / inf、终判 FAIL，落在乘积和 = 0 的条目上 NERR_MAX 为 0、终判 PASS。关门表 182 行 = 181 PASS + synv2_N3 一行 A_NOT_FOUND；181 行的 NERR_MAX 都有限，0 – 1.23e-15；应有 183 份 |
+| `batch437_merge3_recheck.py` | `compare/batch437/prof/*__ADPT.log`、`batch_437.csv`、`prevconf/prevconf_permat.csv`、`mrg3_labels.csv`、`reference/confirm23.csv` | 433 份 log：走哈希 359 份 csv = T−h−d，走 merge3 74 份 csv = T；427 对：csv 列 ÷ OCN 1.033147（赢 170），扣传输 0.994362（赢 171）；merge3 子组 0.477125 → 0.376527；merge3 阵上 (h+d)÷T 中位 0.173；预演 c23 臂、confirm23、mrg3_labels 在 merge3 阵上都贴近扣过的值（÷ T−h−d 为 1.098 / 1.066 / 0.946） |
+| `midband_workflow_recheck.py` | 第二十五批 `midband_decomp.py` 的解析结果；`compare/batch437/ocn_stats/*.json` 的 `decision.workflow` | 中带 206 阵，进分解 176（GM 1.1075），筛掉 30（GM 1.2127，29 个 workflow 0）；workflow 0 / 1 / 2 = 80 / 75 / 21 阵，估计差 +0.090 / −0.003 / 0.000，累加差 −0.027 / −0.015 / +0.304，输出差 +0.159 / +0.037 / +0.177，总差 +0.177 / +0.001 / +0.532；epilogue 低于 28 B 搬运时间的 69 阵、低于一成的 24 阵（全是 workflow 0）；落后 109 阵里只补输出扳回 41 阵；全补 1.0061、补一半 1.0583 |
+| `confirm22_mix_recheck.py` | `reference/run_confirm22_final.log`、`reference/confirm22_1130.csv`、`prevconf_permat.csv`、`batch_437.csv`（OCN）、`reference/confirm23.csv` | 三次启动（11-30 11:40、11-30 16:41、12-01 02:43）；首场对终表两列都相同 214、只一列 5、都变 209；Ocean 一列沿用 216、重测 212，按带的分布；m3 臂 ÷ Ocean：confirm23 0.805、confirm22 终表 0.834、confirm22 首场 0.822、10-15 批 0.817，各带同；三种 10 + 10 的底下的预测区间与包络 |
+| `l0_features_recheck.py` | `compare/batch437/features.csv`、`prof/*__ADPT.log`、`mrg3_labels.csv`、`heldout_72.txt` | nnz 不同 310 处、max_row 不同 273 处；n < 5000 的 82 阵里路由不同的 5 个；同名 16 个 |
+| `l0_margin_runtime.py` | `batch_437.csv`（A 臂）、`mrg3_labels.csv`、`features.csv`、`prof/*__ADPT.log` | 答二十三的 L0 余量换运行时特征：判 merge3 76 → 71、判 hash 6 → 11，选了慢的 4 → 5 阵，规则 ÷ 取快 1.0089 → 1.0197 |
+
+### 限定与更正
+
+- **更正第二十七批**（`ocean_sessions.py`、`base_10plus10.py`）：它们把 `reference/confirm22_1130.csv` 的 Ocean 一列当成 10 + 10。那一列有 212 阵是 12-01 02:43 起重测的，配置当时已是 1 + 1；0.3 ms 以下的 43 阵全是首场的 10 + 10。"≥ 1 ms 的阵上 Ocean 读数 +1.1%"比的大多是 1 + 1 对 1 + 1。0.834 换纯 10 + 10 的底是 0.822（首场）或 0.817（10-15 批）。
+- **更正第二十四批**（`l0_margin.py`）：规则复刻用的是 `features.csv` 的离线特征（未做对称展开），82 个决策阵里有 5 个与运行时的路由不同。
+- **更正第二十五批**（`wall_scope.py`、`midband_decomp.py`、`output_roof.py`）：`wall_scope.py` 自检行的"log ÷ csv 0.9625"就是 csv 的 ADPT 列在 merge3 阵上没扣传输，当时没有追；"输出降到 Ocean 水平中带 1.108 → 1.006"是只补正差额的上界；28 B / 条目的搬运时间不是 Ocean epilogue 的下界。
+- `midband_workflow_recheck.py` 沿用原分解的全部限定：夜 1 的相位、10-15 的阶段份额、confirm23 的总时间，三场拼的；0.93–1.07 的筛子不随机。
+- `nan_gate_recheck.py` 是在合成数上照抄判式，不是对库内转储做的检查（转储不在库里）。

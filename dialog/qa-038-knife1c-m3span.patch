@@ -1,0 +1,30 @@
+diff --git a/src/spgemm_merge.cu b/src/spgemm_merge.cu
+index a2c7f0e423e37d4fdb8ed083beca8b97df2c4f76..14cb05f4042dd70290ac96753f43f2abee5867e4 100644
+--- a/src/spgemm_merge.cu
++++ b/src/spgemm_merge.cu
+@@ -994,7 +994,11 @@ static void merge3_product(
+     if (g_bound < 0) { const char *e = getenv("MRG3_BOUND"); g_bound = (e && *e) ? atoi(e) : 2; }
+     int *d_bnd = nullptr;
+     int *d_max_span = nullptr;   // docs/66 §7:bnd 顺带 atomicMax 行 span → host 精确 dense 桶宽
+-    if (g_dyn && g_dspan) {
++    // 刀①c(qa-038):A·A 上每行的列跨度 ≤ A_cols,下面的 L1 ≤ L2 恒成立,dcap 只由 L2 决定;这块缓冲的分配、清零、
++    // 核内的 atomicMax 与那一次同步回读都用不上。MRG3_SPAN_RB=0 时 A·A 跳过它们(A·Aᵀ 照旧);默认 1 = 原行为。
++    static int g_span_rb = -1;
++    if (g_span_rb < 0) { const char *e = getenv("MRG3_SPAN_RB"); g_span_rb = (e && *e) ? (atoi(e) > 0 ? 1 : 0) : 1; }
++    if (g_dyn && g_dspan && (att || g_span_rb)) {
+         d_max_span = (int*)drv_alloc(sizeof(int));
+         CHECK_CUDA(cudaMemset(d_max_span, 0, sizeof(int)));
+     }
+@@ -1006,9 +1010,9 @@ static void merge3_product(
+             CHECK_CUDA(cudaGetLastError());
+         });
+         // docs/66 §7:D2H 一个 int(~10μs)→ dcap 精确;只在可能 dense 时付这笔同步
+-        if (d_max_span) {
+-            int hmaxs = 0;
+-            CHECK_CUDA(cudaMemcpy(&hmaxs, d_max_span, sizeof(int), cudaMemcpyDeviceToHost));
++        if (g_dspan) {
++            int hmaxs = 0;   // 没有回读时为 0:L1 = 0,L = L2
++            if (d_max_span) CHECK_CUDA(cudaMemcpy(&hmaxs, d_max_span, sizeof(int), cudaMemcpyDeviceToHost));
+             long long L1 = ((long long)hmaxs + K - 1) / K;            // 动态行桶宽上界
+             long long L2 = ((long long)A_cols + K - 1) / K;            // 等宽回退行桶宽
+             long long L = L1 > L2 ? L1 : L2;
