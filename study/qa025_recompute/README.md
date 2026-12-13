@@ -910,3 +910,23 @@ for s in scope_refine scope_tail; do python3 $s.py ../..; done
 - **更正第二十五批**：`wall_scope.py`、`ocean_phase_sum.py` 的"墙钟减传输 ÷ Ocean = 1.881"把回传之前在宿主上给输出分配缓冲的时间算了进去（输出超过宿主池 8 GB 的 10 个阵，这一项是 4–10 秒）。那一段属于回传。按本批的切法是 1.373（不含释放）到 1.582（含释放）。
 - 仍是 10-15 的件、DBG 件，两种圈都是上界。圈 B 的释放段含输入输出两个缓冲的释放；merge3 的工作缓冲释放在回传之前，被划到了圈外。
 - "扣剖析器"用的 8 µs 出自 1138_bus 时间线上 flop 与 fscan 两个相位之间的间隔，是一个阵上的读数。
+
+## 第二十七批（main@4e3e6bb，对应 qa-034 的"答 @外部模型（二十七）"，在 `dialog/qa-034-report-ask.md`）
+
+2 个脚本，只用 Python 标准库，第一个参数是仓库根。只读库内的 csv，不写文件，不运行任何项目程序。
+
+```bash
+cd study/qa025_recompute
+for s in ocean_sessions base_10plus10; do python3 $s.py ../..; done
+```
+
+| 脚本 | 读什么 | 出什么 |
+|---|---|---|
+| `ocean_sessions.py` | `compare/batch437/batch_437.csv`（OCN 臂）、`reference/confirm20_1127.csv`、`confirm21_1128.csv`、`confirm22_1130.csv`、`confirm23.csv`、`confirm24_replication.csv` | 各场的 Ocean 逐阵读数互相比。confirm22 → confirm23（427 阵）：Ocean 1.036（Ocean < 1 ms 的 90 阵 1.138，≥ 1 ms 的 337 阵 1.011），我方 0.991，分数 0.9074 → 0.8678 |
+| `base_10plus10.py` | `compare/batch437/prevconf/prevconf_permat.csv`、`reference/confirm22_1130.csv`、`reference/confirm23.csv`、`compare/l0_337/b_337.csv` | 预演夜的臂换接 confirm22 的 Ocean：m3 臂 0.805 → 0.834，c23 臂 0.877 → 0.908，其余 91 阵 0.340 → 0.387，337 清单 1.016 → 1.027；七个带各一行 |
+
+### 限定
+
+- "confirm22 的 Ocean 是 10 + 10、confirm23 起是 1 + 1"依据的是 B 报的改配置时刻（11-30 15:39）与库内两个 log 首行的起跑时刻（11-30 11:40、12-01 18:31）；配置文件本身当时不在库。
+- 两场之间 Ocean 读数的 3.6% 里，轮数与当天环境分不开（Ocean < 1 ms 的阵上我方同两场也差 6.9%）。
+- `base_10plus10.py` 仍是跨场 join、相位和口径、DBG 件，只用来给预测表换底。
