@@ -1015,3 +1015,24 @@ python3 midband_workflow_recheck.py ../.. midband_decomp.py
 - **更正第二十五批**（`wall_scope.py`、`midband_decomp.py`、`output_roof.py`）：`wall_scope.py` 自检行的"log ÷ csv 0.9625"就是 csv 的 ADPT 列在 merge3 阵上没扣传输，当时没有追；"输出降到 Ocean 水平中带 1.108 → 1.006"是只补正差额的上界；28 B / 条目的搬运时间不是 Ocean epilogue 的下界。
 - `midband_workflow_recheck.py` 沿用原分解的全部限定：夜 1 的相位、10-15 的阶段份额、confirm23 的总时间，三场拼的；0.93–1.07 的筛子不随机。
 - `nan_gate_recheck.py` 是在合成数上照抄判式，不是对库内转储做的检查（转储不在库里）。
+
+## 第三十二批（main@a1b413a，对应 qa-039 的"答 @外部模型（三十二）"，在 `dialog/qa-039-finiteness-ask.md`）
+
+2 个脚本。只读库内的名单，或只用合成数；不写文件，不运行任何项目程序。`gate_paths_recheck.py` 要 numpy。
+
+```bash
+cd study/qa025_recompute
+python3 midway_arith.py ../../compare/s2field/a_list.csv
+python3 gate_paths_recheck.py
+```
+
+| 脚本 | 读什么 | 出什么 |
+|---|---|---|
+| `midway_arith.py` | `compare/s2field/a_list.csv`；答二十五、答三十的预测表（写在脚本里） | 名单 124 行按 `ocn_1015_ms` 升序；前 85 行在七个抽样带里是 10 / 15 / 24 / 36 / 0 / 0 / 0，第 85 行 af_shell4；有阵的四带人口 320 / 427，缺的三带抽样 35 阵、人口 107。各带登记区间的上下沿按人口在对数上合成：七带 1.125–1.339（登记 1.13–1.34），前四带 1.100–1.347。前四带合计取 1.248、其余三带取登记区间的下沿 / 中点 / 上沿，427 阵全集 = 1.236 / 1.250 / 1.264。1–3 ms 带的上沿：登记的底 1.571，confirm22 首场 1.552，10-15 批 1.540 |
+| `gate_paths_recheck.py` | 合成数 | 把 `verify_sorted_truth.py` 的 L1 软判、L2、L3，`l3_diag.py` 的 nerr、NERR_MAX、order_ok，`s2_valgate_close.py` 的终判各照抄一遍。现在判 PASS 的：结构外的 NaN 条目（在不在行首都一样）；T、S、转储同一条目都是 NaN；S 为 inf 时转储值错；漏掉一个比本行最大值小 13 个量级的真条目；数值在 1e-14 量级的阵输出一个空行。加上"非有限条数 > 0 即 FAIL"与"缺的条目按 got = 0 进 NERR_MAX"之后都判 FAIL，相消残差（1e-17 × S）的缺条目仍过。相邻重复列：L2 不记，order_ok 为假。`nan`、`-nan`、`inf`、`-inf` 两种解析器都认 |
+
+### 限定
+
+- `midway_arith.py` 没有读 (a) 的任何数据（不在库里）。1.248 与 1.574 是 B 在 qa-039 里自报的数；"前 85 行"按驱动的代码（按名单顺序跑）推出，前提是 v4 从第一行跑起。往全集推的三个数是算术，不是读数。
+- 子集的区间用的是"各带上下沿按人口在对数上加权"，不是答二十五的算法直接用在子集上（那需要子集的四列 GM，库里没有按子集算过）。同一合成法在七带上与登记的全集区间差不到 0.005。
+- `gate_paths_recheck.py` 是在合成数上照抄判式，不是对库内转储做的检查。
