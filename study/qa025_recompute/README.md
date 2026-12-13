@@ -868,3 +868,25 @@ for s in prevconf_recheck prevconf_regress score_join l0_margin; do python3 $s.p
 - `score_join.py` 的三行都是跨场 join，只用来看量级与构成，不是分数。夜 1 的 Ocean 逐阵件不在库，B 报的 0.7712 / 0.7393 / 0.7111 没有复算；"夜 1 的 Ocean 比另两场慢 13%–15%"是这些数相除得到的。
 - `prevconf_recheck.py` 的分流是按 `src/spgemm_adaptive.cu:49–97` 在 `features.csv` 上复刻的，不是从 log 的 `[adapt]` 行读的；不在 428 名单的 26 阵没有特征，单列。
 - `l0_margin.py` 用的是 10-15 批的读数（当时的件），绝对值已过时；提速外推的两组数是算术，不是读数：按比例 0.7924 / 0.7425 取自 `knife_rt_judge.txt` 与 `m3pair/JUDGE.txt`；按固定量 107 µs = 答二十的 base 中位 511 µs × (1 − 0.7924)，47 µs = `m3pair/JUDGE.txt` 的相位中位之和 164 − 117。
+
+## 第二十五批（main@28178bc，对应 qa-031 的"答 @外部模型（二十四）"，在 `dialog/qa-031-hpda-deadline-ask.md`）
+
+4 个脚本，只用 Python 标准库，第一个参数是仓库根。都不 import、不运行任何项目程序；只读库内的 log、json 与 csv，不写文件。
+
+```bash
+cd study/qa025_recompute
+for s in wall_scope ocean_phase_sum midband_decomp output_roof; do python3 $s.py ../..; done
+```
+
+| 脚本 | 读什么 | 出什么 |
+|---|---|---|
+| `wall_scope.py` | `compare/batch437/prof/*__ADPT.log`（10-15 批，dbg 行的时间戳）、`compare/batch437/batch_437.csv`（OCN 臂）、`features.csv`、`compare/l0_337/b_337.csv` | 计时轮整次调用的墙钟、相位和、h2d、d2h；427 阵上我方相位和 ÷ Ocean = 0.994（赢 171 阵），墙钟减传输 ÷ Ocean = 1.881（赢 34 阵）；墙钟减传输 ÷ 相位和的中位 1.52（其余 91 阵 3.31），相位之外的时间中位 2017 µs；分发器宿主扫描的时长（行数 ≥ 100 万的 49 阵是 compute-only 的中位 21%） |
+| `ocean_phase_sum.py` | `compare/batch437/ocn_stats/*.json`（Ocean 的 stats 原件）、同上的 log | Ocean 各相位之和 ÷ total 的中位 0.967（其余 91 阵 0.756），相位之外中位 146 µs；三种比法并排：现行 0.994 / 相位和对相位和 1.086 / 墙钟对墙钟 1.881（337 清单 1.240 / 1.284 / 2.037；其余 91 阵 0.439 / 0.584 / 1.400） |
+| `midband_decomp.py` | `compare/batch437/hmerge_n1_phase_permat.csv`（c23 臂）、`reference/confirm23.csv`、`ocn_stats/*.json` | 中带（Ocean 3–30 ms）176 阵按阶段的差额：输出 +0.109、估计 +0.040、累加 +0.017、胶水 −0.001、Ocean 相位之外 −0.022，合计 +0.144（GM 1.108） |
+| `output_roof.py` | 同上 | 输出阶段对带宽屋顶（每条目 28 B，1.5 TB/s）：我方 compact+sort 中位 1.6 倍，Ocean 的 epilogue 1.0 倍；我方 ÷ Ocean 中位 1.60；只把输出阶段降到 Ocean 的水平，中带 1.108 → 1.006，全部 298 阵 1.037 → 0.951 |
+
+### 限定
+
+- `wall_scope.py` 与 `ocean_phase_sum.py` 用的是 10-15 的件，且我方的墙钟取自 DBG 件：剖析器每个相位边界要同步一次并打一行（1138_bus 的时间线上约 8 µs），所以"墙钟对墙钟"是上界；"相位和对相位和"把两边相位之外的时间都扔掉，对我方偏宽。两个数把真值夹在中间。log 的相位和与 `batch_437.csv` 的 ADPT 列有 359/433 阵在 0.2% 内相同，其余（多为 bcsstk 族）csv 的值更大，原因没有查；两个脚本里我方一侧都只用 log 内的数。
+- `midband_decomp.py` 两边不同场：我方是夜 1 的 c23 臂，Ocean 各阶段是 10-15 的份额乘 confirm23 的 total。相位表只记了 11 个相位，所以只留"九个计算相位之和 ÷ confirm23 的我方一栏"在 0.93–1.07 的 298 阵。
+- `output_roof.py` 的带宽 1.5 TB/s 是答二十三由 est_scan 斜率折算的数，不是量出来的；屋顶不含排序、行指针与发射开销。我方对 Ocean 的 1.60 倍不依赖这个取值。
