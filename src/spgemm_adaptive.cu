@@ -1,5 +1,6 @@
 #include "spgemm.h"
 #include "structural_params.cuh"   // DISPATCH_MODEL(learned 权重唯一来源)
+#include "scope2.h"                // SCOPE2:分发扫描单列(默认关)
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -42,10 +43,12 @@ void spgemm_self_product_adaptive(
     // A_buffer 布局:[row_ptr(A_rows+1) | col_idx(A_nnz) | val(A_nnz)]
     const int *row_ptr = (const int *)A_buffer;
     int max_row_nnz = 0;
+    const long long s2_s0 = scope2_begin();               // SCOPE2:分发扫描单列(它本来就在 T_call 里)
     for (int i = 0; i < A_rows; i++) {                    // O(n) host 扫描,极廉价
         int rnz = row_ptr[i + 1] - row_ptr[i];
         if (rnz > max_row_nnz) max_row_nnz = rnz;
     }
+    scope2_end(s2_s0, &scope2_acc().t_scan);
     double avg  = A_rows > 0 ? (double)A_nnz / A_rows : 0.0;
     double skew = avg > 0.0 ? (double)max_row_nnz / avg : 0.0;
 
@@ -132,10 +135,12 @@ void spgemm_att_adaptive(
 {
     const int *row_ptr = (const int *)A_buffer;
     int max_row_nnz = 0;
+    const long long s2_s0 = scope2_begin();               // SCOPE2:分发扫描单列
     for (int i = 0; i < A_rows; i++) {
         int rnz = row_ptr[i + 1] - row_ptr[i];
         if (rnz > max_row_nnz) max_row_nnz = rnz;
     }
+    scope2_end(s2_s0, &scope2_acc().t_scan);
     double avg  = A_rows > 0 ? (double)A_nnz / A_rows : 0.0;
     double skew = avg > 0.0 ? (double)max_row_nnz / avg : 0.0;
     double flop_proxy = (double)A_nnz * A_nnz / std::max(A_rows, 1);

@@ -7,6 +7,8 @@
 #include <sys/stat.h>
 #include <libgen.h>
 #include <cuda_runtime.h>
+#include <algorithm>
+#include "scope2.h"   // SCOPE2:整条管线口径的计时场(默认关)
 
 
 static void ensure_directory(const char *path) {
@@ -144,6 +146,65 @@ int main(int argc, char **argv) {
         return 0;
     }
 
+
+    // ── SCOPE2:整条管线口径的计时场(dialog/qa-032 答二十五;src/scope2.h)────────────────
+    // 开着时只跑这一段,然后正常收尾退出;下面的全局预热与各计时块都不执行。关着时这一段不进入。
+    // 每个方法 10 轮预热 + 10 轮计时,每轮 = 一次完整调用 + 释放输出。全局 WARMUP_N 在这条路径上不起作用。
+    if (scope2_on()) {
+#if DBG
+        const char *s2_build = "DBG";
+#else
+        const char *s2_build = "release";
+#endif
+        const int s2_warm = 10, s2_bench = 10;
+        printf("[SCOPE2] cfg warmup=%d bench=%d build=%s rows=%d cols=%d nnz=%d\n",
+               s2_warm, s2_bench, s2_build, A_rows, A_cols, A_nnz);
+        if (A_rows != A_cols) {   // A·A 对非方阵没有定义:记"不适用",不跑
+            printf("[SCOPE2] NA non-square %d x %d\n", A_rows, A_cols);
+        } else {
+            auto run_scope2 = [&](const char *name, auto fn) {
+                double v[64], s_sum = 0.0, s_call = 0.0, s_in = 0.0, s_out = 0.0, s_scan = 0.0;
+                int last_nnz = 0;
+                for (int it = 0; it < s2_warm + s2_bench; it++) {
+                    void *C_buffer = nullptr; int C_rows = 0, C_cols = 0, C_nnz = 0;
+                    scope2_reset();
+                    cudaDeviceSynchronize();
+                    const long long t0 = scope2_now_ns();
+                    fn(A_buffer, A_rows, A_cols, A_nnz, &C_buffer, &C_rows, &C_cols, &C_nnz);
+                    { const long long tf = scope2_begin(); if (C_buffer) pinned_free(C_buffer); scope2_end(tf, &scope2_acc().t_out); }   // 宿主输出缓冲的释放:圈外
+                    cudaDeviceSynchronize();
+                    const double call = (double)(scope2_now_ns() - t0) * 1e-6;
+                    const Scope2Acc a = scope2_acc();
+                    const double s2 = call - a.t_in - a.t_out;
+                    last_nnz = C_nnz;
+                    if (it < s2_warm) continue;
+                    const int k = it - s2_warm;
+                    v[k] = s2; s_sum += s2; s_call += call; s_in += a.t_in; s_out += a.t_out; s_scan += a.t_scan;
+                    printf("[SCOPE2] %s round=%d call=%.4f in=%.4f out=%.4f scan=%.4f uploads=%d scope2=%.4f\n",
+                           name, k, call, a.t_in, a.t_out, a.t_scan, a.n_in, s2);
+                }
+                std::sort(v, v + s2_bench);
+                const double med = 0.5 * (v[(s2_bench - 1) / 2] + v[s2_bench / 2]);
+                printf("[SCOPE2] %s SUMMARY N=%d mean=%.4f median=%.4f min=%.4f in_mean=%.4f out_mean=%.4f scan_mean=%.4f call_mean=%.4f C_nnz=%d\n",
+                       name, s2_bench, s_sum / s2_bench, med, v[0], s_in / s2_bench, s_out / s2_bench,
+                       s_scan / s2_bench, s_call / s2_bench, last_nnz);
+                fflush(stdout);
+            };
+            const char *s2_m = std::getenv("METHOD");
+            if (!s2_m || !*s2_m || std::string(s2_m) == "all") {
+                run_scope2("adaptive", spgemm_self_product_adaptive);   // 没指定方法时只跑 adaptive(merge3 在大阵上会走 SAFETY 退出)
+            } else {
+                if (should_run_method("merge3"))   run_scope2("merge3", spgemm_self_product_merge3);
+                if (should_run_method("hash"))     run_scope2("hash", spgemm_self_product_hash);
+                if (should_run_method("adaptive")) run_scope2("adaptive", spgemm_self_product_adaptive);
+            }
+        }
+        fflush(stdout);
+        fclose(log_file);
+        host_free(A_buffer);
+        mempool_destroy();
+        return 0;
+    }
 
     // 预热:各方法空跑数轮,摊掉 thrust/cuSPARSE handle/CUDA allocator 的冷启动开销,测稳态性能
     // WARMUP_N env 仅作 memcheck 等慢速仪器的预算阀(默认 5=生产语义 bit-for-bit;study/26 §5)

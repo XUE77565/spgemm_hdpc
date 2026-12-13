@@ -8,7 +8,11 @@
 #include "mempool.h"
 
 #define TEST_READ 0
-#define DBG 1
+// DBG 归一化(12-13 发现):此前此处硬编码 #define DBG 1 → "release 件"从未存在过
+//(make 不带 -DDBG 也全量编入 dbg()/剖析器)。现在:make → DBG=0 真 release;make DBG=1 → 命令行 -DDBG=1 生效
+#ifndef DBG
+#define DBG 0
+#endif
 #ifndef WRITE_MTX
 #define WRITE_MTX 0
 #endif

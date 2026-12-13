@@ -1,6 +1,7 @@
 #include "structural_params.cuh"   // 结构常数层(docs/72:全库唯一数值常数点)
 #include "spgemm.h"
 #include "hash_prof.h"
+#include "scope2.h"   // SCOPE2:整条管线口径的计时(默认关)
 #include <cuda_runtime.h>
 #include <thrust/scan.h>
 #include <thrust/device_ptr.h>
@@ -934,8 +935,12 @@ static void merge3_product(
     size_t A_val_size = A_nnz * sizeof(double);
     size_t A_total_size = ALIGN8(A_row_ptr_size + A_col_idx_size) + A_val_size;
     void *dA_buffer;
+    double *const s2_in = scope2_in_slot();   // SCOPE2 T_in:只记本次调用的第一次上传(哈希溢出回退到这里时不记,留在圈内)
+    const long long s2_i0 = scope2_begin();
     CHECK_CUDA(cudaMalloc(&dA_buffer, A_total_size));
     prof("h2d", [&]{ CHECK_CUDA(cudaMemcpy(dA_buffer, A_buffer, A_total_size, cudaMemcpyHostToDevice)); });
+    scope2_end(s2_i0, s2_in);                 // SCOPE2 T_in:输入设备缓冲的分配 + 上传
+    if (scope2_on()) scope2_acc().n_in++;
     char *dA_base = (char*)dA_buffer;
     int *dA_row_ptr = (int*)dA_base;
     int *dA_col_idx = (int*)(dA_base + A_row_ptr_size);
@@ -1224,13 +1229,16 @@ static void merge3_product(
 
 
     void *C_buffer = nullptr;
+    const long long s2_o0 = scope2_begin(true);   // SCOPE2 T_out:先同步(计算留在圈内),再括"宿主缓冲分配 + 回传"
     CHECK_CUDA(pinned_d2h_alloc(&C_buffer, C_total_size));
     prof("d2h", [&]{ CHECK_CUDA(cudaMemcpy(C_buffer, dC_buffer, C_total_size, cudaMemcpyDeviceToHost)); });
+    scope2_end(s2_o0, &scope2_acc().t_out);
 
     *C_buffer_out = C_buffer;
     *C_rows = A_rows; *C_cols = A_cols; *C_nnz = C_nnz_result;
 
-    cudaFree(dA_buffer); cudaFree(dC_row_ptr); cudaFree(dC_buffer);   // 各 path 的临时数组已在分支内 free;dC_ci/dC_val 是 dC_buffer 别名
+    { const long long s2_f = scope2_begin(); cudaFree(dA_buffer); cudaFree(dC_buffer); scope2_end(s2_f, &scope2_acc().t_out); }   // SCOPE2 T_out:输入、输出两个设备缓冲的释放;dC_ci/dC_val 是 dC_buffer 别名
+    cudaFree(dC_row_ptr);                                             // 输出行指针的暂存(正式的已拷进 dC_buffer)= 工作缓冲,留在圈内;各 path 的临时数组已在分支内 free
     cudaFree(d_bnd);                                                  // 动态边界(docs/66;g_dyn=0 时为 null,no-op)
     cudaFree(d_csc_cp); cudaFree(d_csc_ri); cudaFree(d_csc_val);      // ATT 的 Aᵀ(AA 时 null,no-op)
 }

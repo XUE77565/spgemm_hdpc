@@ -34,6 +34,15 @@ def ulp_diff(a, b):
 
 
 def main():
+    # 双文件模式(s2valgate 用):judge a.mtx b.mtx → 单对判定;无参 = 原批量扫目录模式
+    if len(sys.argv) == 3:
+        (db, rb), (dn, rn) = parse(sys.argv[1]), parse(sys.argv[2])
+        if db != dn or len(rb) != len(rn):
+            print(f'结构:base{db}n={len(rb)} vs new{dn}n={len(rn)}'); return 1
+        pos_bad = sum(1 for x, y in zip(rb, rn) if x[0] != y[0] or x[1] != y[1])
+        worst = max(ulp_diff(x[2], y[2]) for x, y in zip(rb, rn))
+        print(f'位置错 {pos_bad} 条,最大 {worst:.1f} ulp')
+        return 0 if (pos_bad == 0 and worst <= 4) else 1
     npass = nfail = 0
     fails = []
     worst_all = 0.0

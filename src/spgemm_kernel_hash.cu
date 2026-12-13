@@ -1,5 +1,6 @@
 #include "spgemm.h"
 #include "hash_prof.h"
+#include "scope2.h"   // SCOPE2:整条管线口径的计时(默认关)
 #include "ai_router.h"   // AI Router v3 部署试点:19 模型权重 + ai_predict(AIROUTER=1 时消费)
 #include "structural_params.cuh"
 #include <cuda_runtime.h>
@@ -5787,13 +5788,19 @@ static void hash_product(
     size_t A_ci_sz = (size_t)A_nnz * sizeof(int);
     size_t A_v_sz = (size_t)A_nnz * sizeof(double);
     size_t A_total = ALIGN8(A_rp_sz + A_ci_sz) + A_v_sz;
+    double *const s2_in = scope2_in_slot();   // SCOPE2 T_in:只记本次调用的第一次上传
+    const long long s2_i0 = scope2_begin();
     void *dA; dA = decltype(dA)(dev_alloc(A_total));
+    scope2_end(s2_i0, s2_in);                 // SCOPE2 T_in 段 1:输入设备缓冲的分配
     // h2d 重叠管线(docs/71,用户提议;H2DOVL=1 开,默认关待电池):
     //   rp 先行小拷贝(kernel 定位行边界必需)→ ci/val 按 chunk 流水 —— S1 DMA ∥ S2 count_flop_range
     //   (flop+maxbl 只依赖 rp + 本 chunk 的 A_ci 行区间);span(B_ci 随机访问)同步后补趟。
     //   收益 = count_flop 藏入 h2d 窗 + DVFS(docs/57:传输期干活让后继起点更暖)。
     static int g_h2dovl = -1;
     if (g_h2dovl < 0) { const char *e = getenv("H2DOVL"); g_h2dovl = (e && *e) ? atoi(e) : 0; }   // T5b(10-23)翻默认关:span 产出毒值(pass1即错,预存静默病)+计分口径平/微亏(重叠收益=藏h2d,不计分);H2DOVL=1 复活门
+    if (scope2_on() && g_h2dovl) {   // SCOPE2:H2DOVL 把 count_flop 叠在上传里,圈的起点不干净
+        fprintf(stderr, "[SCOPE2] FATAL: H2DOVL != 0, unset it for SCOPE2 runs\n"); exit(EXIT_FAILURE);
+    }
     // 门:avg B 行长 ≤ TINY_ROW_MAX_LEN(平方阵 = A_nnz/A_rows;h2d 时刻可判)——
     //   B 行短 → span 补趟的随机 B_ci 重走与主 pass 同量级(road 族实测 −15~−17%);
     //   B 行长(pre2/F2/nd24k,FEM 重乘积族)→ span 补趟 ≈ 整个 count 重做(+10~+34% 实测)→ 关
@@ -5854,8 +5861,11 @@ static void hash_product(
         });
         h2d_count_done = true;
     } else {
+        const long long s2_i1 = scope2_begin();
         prof("h2d", [&]{ CHECK_CUDA(cudaMemcpy(dA, A_buffer, A_total, cudaMemcpyHostToDevice)); });
+        scope2_end(s2_i1, s2_in);             // SCOPE2 T_in 段 2:上传(同步 memcpy)
     }
+    if (scope2_on()) scope2_acc().n_in++;
     char *b = (char*)dA;
     int   *dA_rp  = (int*)b;
     int   *dA_ci  = (int*)(b + A_rp_sz);
@@ -8721,6 +8731,7 @@ static void hash_product(
         dbg("[%s] rowtime(%d 行)→ %s\n", tag, A_rows, hrt_path);
         dev_free(d_est_save);
     }
+    const long long s2_o0 = scope2_begin(true);   // SCOPE2 T_out 段 1:先同步(计算留在圈内),再括"宿主缓冲分配 + 回传"
     CHECK_CUDA(pinned_d2h_alloc(&C_buffer, C_total));
     prof("d2h", [&]{
         if (in_place) {
@@ -8733,6 +8744,7 @@ static void hash_product(
             CHECK_CUDA(cudaMemcpy(C_buffer, dC, C_total, cudaMemcpyDeviceToHost));
         }
     });
+    scope2_end(s2_o0, &scope2_acc().t_out);
 
     *C_buffer_out = C_buffer;
     *C_rows = A_rows; *C_cols = A_cols; *C_nnz = C_nnz_result;
@@ -8749,9 +8761,10 @@ static void hash_product(
         fprintf(stderr, "[check-sorted] %s violations=%d %s\n", tag, h_viol, h_viol ? "FAIL" : "PASS");
     }
 
-    dev_free(dA); dev_free(d_off); dev_free(d_row_nnz);
+    { const long long s2_f = scope2_begin(); dev_free(dA); scope2_end(s2_f, &scope2_acc().t_out); }   // SCOPE2 T_out 段 2:输入设备缓冲的释放
+    dev_free(d_off); dev_free(d_row_nnz);
     dev_free(d_overflow); dev_free(d_tmp_key); dev_free(d_tmp_val);
-    dev_free(dC_rp); dev_free(dC);   // dC_ci/d_val 是 dC 的偏移别名,随 dC 一起释放
+    { const long long s2_f = scope2_begin(); dev_free(dC_rp); dev_free(dC); scope2_end(s2_f, &scope2_acc().t_out); }   // SCOPE2 T_out 段 3:输出设备缓冲的释放;dC_ci/d_val 是 dC 的偏移别名,随 dC 一起释放
     dev_free(d_csc_cp); dev_free(d_csc_ri); dev_free(d_csc_val); dev_free(dB16);   // ATT 的 Aᵀ(AA 时为 null,no-op)
     dev_free(d_heavy_ht); dev_free(d_heavy_tab_off); dev_free(d_tab_col); dev_free(d_tab_val);
     dev_free(d_seg_beg); dev_free(d_seg_end); dev_free(d_scr_key); dev_free(d_scr_val); dev_free(d_cub_tmp);
