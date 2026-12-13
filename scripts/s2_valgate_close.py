@@ -34,9 +34,16 @@ def judge_one(A, dump):
     v = subprocess.run([sys.executable, os.path.join(REPO, "scripts/verify_sorted_truth.py"),
                         A, dump], capture_output=True, text=True, timeout=7200)
     vout = v.stdout + v.stderr
-    l1 = ("L1" in vout and "FAIL" in vout)
-    ok = ("PASS" in vout) or ("benign" in vout and "FAIL" not in vout)
-    return nerr, ok, vout.strip().splitlines()[-1] if vout.strip() else "NOOUT"
+    # 门线(答二十八§一.6/Fable):L1 集合错行=0 且 L2 乱序行=0;官方 rel 口径的 L3 行数只记录不判
+    # (深度相消条目 rel 必爆,nerr 才是判据;例:bcsstk12 r0 rel_max=2e-1 而 NERR_MAX=4.4e-16)
+    l1 = l2 = None
+    for ln in vout.splitlines():
+        if ln.startswith("L1 集合错行:"):
+            l1 = int(ln.split(":")[1].split("(")[0])
+        elif ln.startswith("L2 乱序行:"):
+            l2 = int(ln.split(":")[1])
+    ok = (l1 == 0 and l2 == 0)
+    return nerr, ok, f"L1={l1} L2={l2} relrec"
 
 
 def main():
@@ -51,6 +58,9 @@ def main():
             uniq.append(m)
     print(f"# battery 去重后 {len(uniq)} 阵(原始 {len(mats)})", flush=True)
     for m in uniq:
+        m = os.path.basename(m)
+        if m.endswith(".mtx"):
+            m = m[:-4]
         A = find_mtx(m)
         if not A:
             rows.append([m, "-", "-", "-", "A_NOT_FOUND", "", ""]); continue
