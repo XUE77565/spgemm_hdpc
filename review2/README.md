@@ -25,7 +25,29 @@
 - `CONTEXT.md` —— 先读:项目背景+五个测量问题+六件请裁的事
 - `src/` —— 源码(重点:spgemm_kernel_hash.cu / spgemm_merge.cu /
   spgemm_adaptive.cu / mempool.cu / scope2.h)
-- `compare/batch437/` —— 实验数据
-- `study/qa025_recompute/` —— 复算脚本
+
+## 实验数据(三个目录,共 ~2.1GB,全在库)
+
+**`compare/batch437/`(142 件)—— 主数据区**:
+- confirm 系列 csv(confirm10→24,历次认证场的逐阵读数)
+- prevconf/(预演四臂同夜场,454 阵逐阵 csv + 判定全文)
+- knife_rt_*(发射线五刀电池:逐阵 csv + 判定全文)
+- hmerge_n1_phase_permat.csv(夜1 逐阵逐相位 µs,中带分解的原料)
+- sota456_table.txt(七行表终版)+ baseline_{flex,hsmu,tilespgemm}.csv
+- conf_final/(两场正式 confirm 判定)
+- CALIBRATION.md(10-15 口径对齐表,答二十四发现有漏项的那份)
+
+**`reference/`(332MB)—— 原始件**:
+- confirm20-24.csv / truth_A_layer.csv / truth_B_layer.csv(逐阵认证)
+- n2hot/(162 件,N2 认证的热轮相位)/ n2f4/ / r1/ / r0b/ / r0c/ / trv/ 等
+- 各历史实验的原始 log 与 csv
+
+**`study/qa025_recompute/`(24MB)—— 复算脚本**:
+- 第二十五批 4 个(wall_scope.py / ocean_phase_sum.py / midband_decomp.py /
+  output_roof.py,答二十四的核心读数全出自它们,可以直接跑验证)
+
+**实验 review 的重点**:数据质量(有没有第六个测量伪影)、口径一致性
+(哪份 csv 用的哪个口径,标清楚了吗)、复算性(拿脚本能不能跑出同样的数)。
+
 - `paper/paper/main.tex` —— 论文草稿
 - `dialog/` —— **可选**,原通道历史(结论可能已被推翻,以 CONTEXT.md 为准)
