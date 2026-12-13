@@ -1,0 +1,312 @@
+diff --git a/src/main.cu b/src/main.cu
+index 0ad3417..344dce5 100644
+--- a/src/main.cu
++++ b/src/main.cu
+@@ -7,6 +7,8 @@
+ #include <sys/stat.h>
+ #include <libgen.h>
+ #include <cuda_runtime.h>
++#include <algorithm>
++#include "scope2.h"   // SCOPE2:整条管线口径的计时场(默认关)
+ 
+ 
+ static void ensure_directory(const char *path) {
+@@ -145,6 +147,65 @@ int main(int argc, char **argv) {
+     }
+ 
+ 
++    // ── SCOPE2:整条管线口径的计时场(dialog/qa-032 答二十五;src/scope2.h)────────────────
++    // 开着时只跑这一段,然后正常收尾退出;下面的全局预热与各计时块都不执行。关着时这一段不进入。
++    // 每个方法 10 轮预热 + 10 轮计时,每轮 = 一次完整调用 + 释放输出。全局 WARMUP_N 在这条路径上不起作用。
++    if (scope2_on()) {
++#ifdef DBG
++        const char *s2_build = "DBG";
++#else
++        const char *s2_build = "release";
++#endif
++        const int s2_warm = 10, s2_bench = 10;
++        printf("[SCOPE2] cfg warmup=%d bench=%d build=%s rows=%d cols=%d nnz=%d\n",
++               s2_warm, s2_bench, s2_build, A_rows, A_cols, A_nnz);
++        if (A_rows != A_cols) {   // A·A 对非方阵没有定义:记"不适用",不跑
++            printf("[SCOPE2] NA non-square %d x %d\n", A_rows, A_cols);
++        } else {
++            auto run_scope2 = [&](const char *name, auto fn) {
++                double v[64], s_sum = 0.0, s_call = 0.0, s_in = 0.0, s_out = 0.0, s_scan = 0.0;
++                int last_nnz = 0;
++                for (int it = 0; it < s2_warm + s2_bench; it++) {
++                    void *C_buffer = nullptr; int C_rows = 0, C_cols = 0, C_nnz = 0;
++                    scope2_reset();
++                    cudaDeviceSynchronize();
++                    const long long t0 = scope2_now_ns();
++                    fn(A_buffer, A_rows, A_cols, A_nnz, &C_buffer, &C_rows, &C_cols, &C_nnz);
++                    { const long long tf = scope2_begin(); if (C_buffer) pinned_free(C_buffer); scope2_end(tf, &scope2_acc().t_out); }   // 宿主输出缓冲的释放:圈外
++                    cudaDeviceSynchronize();
++                    const double call = (double)(scope2_now_ns() - t0) * 1e-6;
++                    const Scope2Acc a = scope2_acc();
++                    const double s2 = call - a.t_in - a.t_out;
++                    last_nnz = C_nnz;
++                    if (it < s2_warm) continue;
++                    const int k = it - s2_warm;
++                    v[k] = s2; s_sum += s2; s_call += call; s_in += a.t_in; s_out += a.t_out; s_scan += a.t_scan;
++                    printf("[SCOPE2] %s round=%d call=%.4f in=%.4f out=%.4f scan=%.4f uploads=%d scope2=%.4f\n",
++                           name, k, call, a.t_in, a.t_out, a.t_scan, a.n_in, s2);
++                }
++                std::sort(v, v + s2_bench);
++                const double med = 0.5 * (v[(s2_bench - 1) / 2] + v[s2_bench / 2]);
++                printf("[SCOPE2] %s SUMMARY N=%d mean=%.4f median=%.4f min=%.4f in_mean=%.4f out_mean=%.4f scan_mean=%.4f call_mean=%.4f C_nnz=%d\n",
++                       name, s2_bench, s_sum / s2_bench, med, v[0], s_in / s2_bench, s_out / s2_bench,
++                       s_scan / s2_bench, s_call / s2_bench, last_nnz);
++                fflush(stdout);
++            };
++            const char *s2_m = std::getenv("METHOD");
++            if (!s2_m || !*s2_m || std::string(s2_m) == "all") {
++                run_scope2("adaptive", spgemm_self_product_adaptive);   // 没指定方法时只跑 adaptive(merge3 在大阵上会走 SAFETY 退出)
++            } else {
++                if (should_run_method("merge3"))   run_scope2("merge3", spgemm_self_product_merge3);
++                if (should_run_method("hash"))     run_scope2("hash", spgemm_self_product_hash);
++                if (should_run_method("adaptive")) run_scope2("adaptive", spgemm_self_product_adaptive);
++            }
++        }
++        fflush(stdout);
++        fclose(log_file);
++        host_free(A_buffer);
++        mempool_destroy();
++        return 0;
++    }
++
+     // 预热:各方法空跑数轮,摊掉 thrust/cuSPARSE handle/CUDA allocator 的冷启动开销,测稳态性能
+     // WARMUP_N env 仅作 memcheck 等慢速仪器的预算阀(默认 5=生产语义 bit-for-bit;study/26 §5)
+     int warmup_n = 5;
+diff --git a/src/scope2.h b/src/scope2.h
+index 28c4372..64f9626 100644
+--- a/src/scope2.h
++++ b/src/scope2.h
+@@ -1,39 +1,44 @@
+-// scope2.h —— 对称口径计时(答二十四§二.4.2 / qa-032):圈=h2d完成后→d2h开始前,
+-// 中间一切计入(与 Ocean total / spECK complete 同圈);传输排除。
+-// 双轨:WALL(扫描圈外)/SCAN(宿主分发扫描,单列)/ALL(含扫描)——裁哪个用哪个。
+-// 默认关(env SCOPE2=1 开);release 件(无 -DDBG)配合使用,剖析器开销=0。
++// scope2.h —— 整条管线口径的计时(dialog/qa-032 答二十五 §二/§三;qa-033 施工)。
++// 圈:输入 CSR 已在设备上起算 → 输出 CSR 在设备上、行内有序、工作内存已归还、设备同步完为止。
++// 做法是补集:SCOPE2 = T_call − T_in − T_out
++//   T_call  main 里一次调用的墙钟:调用之前起,pinned_free(C_buffer) 之后止(止前同步一次)
++//   T_in    输入设备缓冲的分配 + 上传。只记本次调用的第一次上传;哈希溢出回退 merge3 的第二次上传留在圈内
++//   T_out   同步之后的"宿主缓冲分配 + 回传",输入、输出两个设备缓冲的释放,宿主输出缓冲的释放
++// 除这两个括号之外的一切(分发扫描、工作内存的分配与释放、所有核、所有宿主往返)自动在圈内。
++// t_scan 只是把分发扫描单列出来看:它本来就在 T_call 里,不参与减法。
++// 默认关(env SCOPE2 为正整数才开)。关态下每个计时点只多一次对静态 int 的判断:不取时钟、不加同步。
+ #pragma once
+ #include <chrono>
+-#include <cstdio>
+ #include <cstdlib>
+ #include <cuda_runtime.h>
+ 
+-inline bool scope2_on() {
++struct Scope2Acc {
++    double t_in = 0.0, t_out = 0.0, t_scan = 0.0;   // ms
++    int n_in = 0;                                   // 本次调用已完成的上传次数
++};
++
++inline int scope2_on() {
+     static int g = -1;
+-    if (g < 0) { const char *e = getenv("SCOPE2"); g = (e && *e) ? 1 : 0; }
+-    return g == 1;
++    if (g < 0) { const char *e = std::getenv("SCOPE2"); g = (e && *e && std::atoi(e) > 0) ? 1 : 0; }
++    return g;
++}
++inline Scope2Acc &scope2_acc() { static Scope2Acc a; return a; }
++inline void scope2_reset() { scope2_acc() = Scope2Acc(); }
++inline long long scope2_now_ns() {
++    return (long long)std::chrono::duration_cast<std::chrono::nanoseconds>(
++        std::chrono::steady_clock::now().time_since_epoch()).count();
++}
++// 一段的起点。关态返回 0。sync_first=true:取时之前先把设备上还在跑的活等完(这些活属于圈内)。
++inline long long scope2_begin(bool sync_first = false) {
++    if (!scope2_on()) return 0;
++    if (sync_first) cudaDeviceSynchronize();
++    return scope2_now_ns();
++}
++// 一段的终点:把时长(ms)累加进 slot。t0 == 0(关态)或 slot 为空时什么都不做。
++inline void scope2_end(long long t0, double *slot) {
++    if (t0 > 0 && slot) *slot += (double)(scope2_now_ns() - t0) * 1e-6;
++}
++// 输入段的落点:只有本次调用的第一次上传进 T_in;之后的上传(回退)返回空指针,即留在圈内。
++inline double *scope2_in_slot() {
++    return (scope2_on() && scope2_acc().n_in == 0) ? &scope2_acc().t_in : nullptr;
+ }
+-// 分发扫描计时(adaptive 每次调用置位;产品侧读取合并)
+-inline double &scope2_scan_ms() { static double v = 0.0; return v; }
+-struct Scope2Span {
+-    // 原语=单对 cudaEvent(stream 0),与 Ocean cuTimer/spECK startTimerVar 逐字对齐(qa-032)
+-    cudaEvent_t ev0 = nullptr, ev1 = nullptr;
+-    double h2d_ms = 0.0;
+-    void open(double h2d_chrono_ms) {   // h2d 完成后调用(同步版 memcpy 已天然同步)
+-        h2d_ms = h2d_chrono_ms;
+-        if (!ev0) { cudaEventCreate(&ev0); cudaEventCreate(&ev1); }
+-        cudaDeviceSynchronize();        // 与 Ocean 起跳前 cudaDeviceSynchronize 同款
+-        cudaEventRecord(ev0, 0);        // cuTimer::startTimer() 同款
+-    }
+-    double close_and_report(const char *tag) {   // d2h 开始前调用
+-        cudaEventRecord(ev1, 0);        // cuTimer::stopTimer() 同款(先 record)
+-        cudaEventSynchronize(ev1);
+-        float ms = 0.f;
+-        cudaEventElapsedTime(&ms, ev0, ev1);
+-        double wall = (double)ms;
+-        double scan = scope2_scan_ms();
+-        fprintf(stderr, "[SCOPE2] %s WALL=%.4f ms SCAN=%.4f ms ALL=%.4f ms H2D=%.4f ms\n",
+-                tag, wall, scan, wall + scan, h2d_ms);
+-        return wall;
+-    }
+-};
+diff --git a/src/spgemm_adaptive.cu b/src/spgemm_adaptive.cu
+index 072b3df..899f5c8 100644
+--- a/src/spgemm_adaptive.cu
++++ b/src/spgemm_adaptive.cu
+@@ -1,5 +1,6 @@
+ #include "spgemm.h"
+ #include "structural_params.cuh"   // DISPATCH_MODEL(learned 权重唯一来源)
++#include "scope2.h"                // SCOPE2:分发扫描单列(默认关)
+ #include <cstdio>
+ #include <cstring>
+ #include <cstdlib>
+@@ -42,10 +43,12 @@ void spgemm_self_product_adaptive(
+     // A_buffer 布局:[row_ptr(A_rows+1) | col_idx(A_nnz) | val(A_nnz)]
+     const int *row_ptr = (const int *)A_buffer;
+     int max_row_nnz = 0;
++    const long long s2_s0 = scope2_begin();               // SCOPE2:分发扫描单列(它本来就在 T_call 里)
+     for (int i = 0; i < A_rows; i++) {                    // O(n) host 扫描,极廉价
+         int rnz = row_ptr[i + 1] - row_ptr[i];
+         if (rnz > max_row_nnz) max_row_nnz = rnz;
+     }
++    scope2_end(s2_s0, &scope2_acc().t_scan);
+     double avg  = A_rows > 0 ? (double)A_nnz / A_rows : 0.0;
+     double skew = avg > 0.0 ? (double)max_row_nnz / avg : 0.0;
+ 
+@@ -132,10 +135,12 @@ void spgemm_att_adaptive(
+ {
+     const int *row_ptr = (const int *)A_buffer;
+     int max_row_nnz = 0;
++    const long long s2_s0 = scope2_begin();               // SCOPE2:分发扫描单列
+     for (int i = 0; i < A_rows; i++) {
+         int rnz = row_ptr[i + 1] - row_ptr[i];
+         if (rnz > max_row_nnz) max_row_nnz = rnz;
+     }
++    scope2_end(s2_s0, &scope2_acc().t_scan);
+     double avg  = A_rows > 0 ? (double)A_nnz / A_rows : 0.0;
+     double skew = avg > 0.0 ? (double)max_row_nnz / avg : 0.0;
+     double flop_proxy = (double)A_nnz * A_nnz / std::max(A_rows, 1);
+diff --git a/src/spgemm_kernel_hash.cu b/src/spgemm_kernel_hash.cu
+index ae456fd..2882bcb 100644
+--- a/src/spgemm_kernel_hash.cu
++++ b/src/spgemm_kernel_hash.cu
+@@ -1,5 +1,6 @@
+ #include "spgemm.h"
+ #include "hash_prof.h"
++#include "scope2.h"   // SCOPE2:整条管线口径的计时(默认关)
+ #include "ai_router.h"   // AI Router v3 部署试点:19 模型权重 + ai_predict(AIROUTER=1 时消费)
+ #include "structural_params.cuh"
+ #include <cuda_runtime.h>
+@@ -5787,13 +5788,19 @@ static void hash_product(
+     size_t A_ci_sz = (size_t)A_nnz * sizeof(int);
+     size_t A_v_sz = (size_t)A_nnz * sizeof(double);
+     size_t A_total = ALIGN8(A_rp_sz + A_ci_sz) + A_v_sz;
++    double *const s2_in = scope2_in_slot();   // SCOPE2 T_in:只记本次调用的第一次上传
++    const long long s2_i0 = scope2_begin();
+     void *dA; dA = decltype(dA)(dev_alloc(A_total));
++    scope2_end(s2_i0, s2_in);                 // SCOPE2 T_in 段 1:输入设备缓冲的分配
+     // h2d 重叠管线(docs/71,用户提议;H2DOVL=1 开,默认关待电池):
+     //   rp 先行小拷贝(kernel 定位行边界必需)→ ci/val 按 chunk 流水 —— S1 DMA ∥ S2 count_flop_range
+     //   (flop+maxbl 只依赖 rp + 本 chunk 的 A_ci 行区间);span(B_ci 随机访问)同步后补趟。
+     //   收益 = count_flop 藏入 h2d 窗 + DVFS(docs/57:传输期干活让后继起点更暖)。
+     static int g_h2dovl = -1;
+     if (g_h2dovl < 0) { const char *e = getenv("H2DOVL"); g_h2dovl = (e && *e) ? atoi(e) : 0; }   // T5b(10-23)翻默认关:span 产出毒值(pass1即错,预存静默病)+计分口径平/微亏(重叠收益=藏h2d,不计分);H2DOVL=1 复活门
++    if (scope2_on() && g_h2dovl) {   // SCOPE2:H2DOVL 把 count_flop 叠在上传里,圈的起点不干净
++        fprintf(stderr, "[SCOPE2] FATAL: H2DOVL != 0, unset it for SCOPE2 runs\n"); exit(EXIT_FAILURE);
++    }
+     // 门:avg B 行长 ≤ TINY_ROW_MAX_LEN(平方阵 = A_nnz/A_rows;h2d 时刻可判)——
+     //   B 行短 → span 补趟的随机 B_ci 重走与主 pass 同量级(road 族实测 −15~−17%);
+     //   B 行长(pre2/F2/nd24k,FEM 重乘积族)→ span 补趟 ≈ 整个 count 重做(+10~+34% 实测)→ 关
+@@ -5854,8 +5861,11 @@ static void hash_product(
+         });
+         h2d_count_done = true;
+     } else {
++        const long long s2_i1 = scope2_begin();
+         prof("h2d", [&]{ CHECK_CUDA(cudaMemcpy(dA, A_buffer, A_total, cudaMemcpyHostToDevice)); });
++        scope2_end(s2_i1, s2_in);             // SCOPE2 T_in 段 2:上传(同步 memcpy)
+     }
++    if (scope2_on()) scope2_acc().n_in++;
+     char *b = (char*)dA;
+     int   *dA_rp  = (int*)b;
+     int   *dA_ci  = (int*)(b + A_rp_sz);
+@@ -8721,6 +8731,7 @@ static void hash_product(
+         dbg("[%s] rowtime(%d 行)→ %s\n", tag, A_rows, hrt_path);
+         dev_free(d_est_save);
+     }
++    const long long s2_o0 = scope2_begin(true);   // SCOPE2 T_out 段 1:先同步(计算留在圈内),再括"宿主缓冲分配 + 回传"
+     CHECK_CUDA(pinned_d2h_alloc(&C_buffer, C_total));
+     prof("d2h", [&]{
+         if (in_place) {
+@@ -8733,6 +8744,7 @@ static void hash_product(
+             CHECK_CUDA(cudaMemcpy(C_buffer, dC, C_total, cudaMemcpyDeviceToHost));
+         }
+     });
++    scope2_end(s2_o0, &scope2_acc().t_out);
+ 
+     *C_buffer_out = C_buffer;
+     *C_rows = A_rows; *C_cols = A_cols; *C_nnz = C_nnz_result;
+@@ -8749,9 +8761,10 @@ static void hash_product(
+         fprintf(stderr, "[check-sorted] %s violations=%d %s\n", tag, h_viol, h_viol ? "FAIL" : "PASS");
+     }
+ 
+-    dev_free(dA); dev_free(d_off); dev_free(d_row_nnz);
++    { const long long s2_f = scope2_begin(); dev_free(dA); scope2_end(s2_f, &scope2_acc().t_out); }   // SCOPE2 T_out 段 2:输入设备缓冲的释放
++    dev_free(d_off); dev_free(d_row_nnz);
+     dev_free(d_overflow); dev_free(d_tmp_key); dev_free(d_tmp_val);
+-    dev_free(dC_rp); dev_free(dC);   // dC_ci/d_val 是 dC 的偏移别名,随 dC 一起释放
++    { const long long s2_f = scope2_begin(); dev_free(dC_rp); dev_free(dC); scope2_end(s2_f, &scope2_acc().t_out); }   // SCOPE2 T_out 段 3:输出设备缓冲的释放;dC_ci/d_val 是 dC 的偏移别名,随 dC 一起释放
+     dev_free(d_csc_cp); dev_free(d_csc_ri); dev_free(d_csc_val); dev_free(dB16);   // ATT 的 Aᵀ(AA 时为 null,no-op)
+     dev_free(d_heavy_ht); dev_free(d_heavy_tab_off); dev_free(d_tab_col); dev_free(d_tab_val);
+     dev_free(d_seg_beg); dev_free(d_seg_end); dev_free(d_scr_key); dev_free(d_scr_val); dev_free(d_cub_tmp);
+diff --git a/src/spgemm_merge.cu b/src/spgemm_merge.cu
+index 210a270..20563f5 100644
+--- a/src/spgemm_merge.cu
++++ b/src/spgemm_merge.cu
+@@ -1,6 +1,7 @@
+ #include "structural_params.cuh"   // 结构常数层(docs/72:全库唯一数值常数点)
+ #include "spgemm.h"
+ #include "hash_prof.h"
++#include "scope2.h"   // SCOPE2:整条管线口径的计时(默认关)
+ #include <cuda_runtime.h>
+ #include <thrust/scan.h>
+ #include <thrust/device_ptr.h>
+@@ -934,8 +935,12 @@ static void merge3_product(
+     size_t A_val_size = A_nnz * sizeof(double);
+     size_t A_total_size = ALIGN8(A_row_ptr_size + A_col_idx_size) + A_val_size;
+     void *dA_buffer;
++    double *const s2_in = scope2_in_slot();   // SCOPE2 T_in:只记本次调用的第一次上传(哈希溢出回退到这里时不记,留在圈内)
++    const long long s2_i0 = scope2_begin();
+     CHECK_CUDA(cudaMalloc(&dA_buffer, A_total_size));
+     prof("h2d", [&]{ CHECK_CUDA(cudaMemcpy(dA_buffer, A_buffer, A_total_size, cudaMemcpyHostToDevice)); });
++    scope2_end(s2_i0, s2_in);                 // SCOPE2 T_in:输入设备缓冲的分配 + 上传
++    if (scope2_on()) scope2_acc().n_in++;
+     char *dA_base = (char*)dA_buffer;
+     int *dA_row_ptr = (int*)dA_base;
+     int *dA_col_idx = (int*)(dA_base + A_row_ptr_size);
+@@ -1224,13 +1229,16 @@ static void merge3_product(
+ 
+ 
+     void *C_buffer = nullptr;
++    const long long s2_o0 = scope2_begin(true);   // SCOPE2 T_out:先同步(计算留在圈内),再括"宿主缓冲分配 + 回传"
+     CHECK_CUDA(pinned_d2h_alloc(&C_buffer, C_total_size));
+     prof("d2h", [&]{ CHECK_CUDA(cudaMemcpy(C_buffer, dC_buffer, C_total_size, cudaMemcpyDeviceToHost)); });
++    scope2_end(s2_o0, &scope2_acc().t_out);
+ 
+     *C_buffer_out = C_buffer;
+     *C_rows = A_rows; *C_cols = A_cols; *C_nnz = C_nnz_result;
+ 
+-    cudaFree(dA_buffer); cudaFree(dC_row_ptr); cudaFree(dC_buffer);   // 各 path 的临时数组已在分支内 free;dC_ci/dC_val 是 dC_buffer 别名
++    { const long long s2_f = scope2_begin(); cudaFree(dA_buffer); cudaFree(dC_buffer); scope2_end(s2_f, &scope2_acc().t_out); }   // SCOPE2 T_out:输入、输出两个设备缓冲的释放;dC_ci/dC_val 是 dC_buffer 别名
++    cudaFree(dC_row_ptr);                                             // 输出行指针的暂存(正式的已拷进 dC_buffer)= 工作缓冲,留在圈内;各 path 的临时数组已在分支内 free
+     cudaFree(d_bnd);                                                  // 动态边界(docs/66;g_dyn=0 时为 null,no-op)
+     cudaFree(d_csc_cp); cudaFree(d_csc_ri); cudaFree(d_csc_val);      // ATT 的 Aᵀ(AA 时 null,no-op)
+ }
