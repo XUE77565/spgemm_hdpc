@@ -35,14 +35,32 @@ def ulp_diff(a, b):
 
 def main():
     # 双文件模式(s2valgate 用):judge a.mtx b.mtx → 单对判定;无参 = 原批量扫目录模式
+    # 12-13 修:按条双尺(ulp≤4 或 相对≤1e-12 任一过)——纯 ulp 尺对大值/cancellation 失真
+    # (bcsstk38 值 1e20,相对 1e-16 的顺序差被算成 1e16 ulp;同态自比已证非确定是既有的)
     if len(sys.argv) == 3:
         (db, rb), (dn, rn) = parse(sys.argv[1]), parse(sys.argv[2])
         if db != dn or len(rb) != len(rn):
             print(f'结构:base{db}n={len(rb)} vs new{dn}n={len(rn)}'); return 1
-        pos_bad = sum(1 for x, y in zip(rb, rn) if x[0] != y[0] or x[1] != y[1])
-        worst = max(ulp_diff(x[2], y[2]) for x, y in zip(rb, rn))
-        print(f'位置错 {pos_bad} 条,最大 {worst:.1f} ulp')
-        return 0 if (pos_bad == 0 and worst <= 4) else 1
+        # 行尺度:cancellation 条目(真和≈0,两序残差±tiny)须用该行最大量级的绝对容差判
+        row_max = {}
+        for x, y in zip(rb, rn):
+            r = x[0]
+            row_max[r] = max(row_max.get(r, 0.0), abs(x[2]), abs(y[2]))
+        gmax = max(row_max.values()) if row_max else 0.0
+        pos_bad = val_bad = worst = 0
+        for x, y in zip(rb, rn):
+            u = ulp_diff(x[2], y[2])
+            m = max(abs(x[2]), abs(y[2]))
+            rel = abs(x[2] - y[2]) / m if m > 0 else 0.0
+            rscale = max(row_max.get(x[0], 0.0), gmax * 1e-30)
+            a3 = abs(x[2] - y[2]) <= 1e-12 * rscale
+            if x[0] != y[0] or x[1] != y[1]:
+                pos_bad += 1
+            elif u > 4 and rel > 1e-12 and not a3:
+                val_bad += 1
+            worst = max(worst, u)
+        print(f'位置错 {pos_bad} 条,三尺不过 {val_bad} 条,最大 {worst:.1f} ulp')
+        return 0 if (pos_bad == 0 and val_bad == 0) else 1
     npass = nfail = 0
     fails = []
     worst_all = 0.0
