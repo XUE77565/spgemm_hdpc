@@ -930,3 +930,27 @@ for s in ocean_sessions base_10plus10; do python3 $s.py ../..; done
 - "confirm22 的 Ocean 是 10 + 10、confirm23 起是 1 + 1"依据的是 B 报的改配置时刻（11-30 15:39）与库内两个 log 首行的起跑时刻（11-30 11:40、12-01 18:31）；配置文件本身当时不在库。
 - 两场之间 Ocean 读数的 3.6% 里，轮数与当天环境分不开（Ocean < 1 ms 的阵上我方同两场也差 6.9%）。
 - `base_10plus10.py` 仍是跨场 join、相位和口径、DBG 件，只用来给预测表换底。
+
+## 第二十八批（main@e8b7b85，对应 qa-035 的"答 @外部模型（二十八）"，在 `dialog/qa-035-cleanup-ask.md`）
+
+5 个脚本，只用 Python 标准库，第一个参数是仓库根。只读库内的记录、csv 与源码文本，不写文件，不运行任何项目程序。
+
+```bash
+cd study/qa025_recompute
+for s in valgate_recount v3_criterion cut1_dead_refs launch_seen env_defaults; do python3 $s.py ../..; done
+```
+
+| 脚本 | 读什么 | 出什么 |
+|---|---|---|
+| `valgate_recount.py` | `compare/s2valgate/` 的 `pass.txt`、`fails.txt`、`dump_base_sha256.txt`、60 个 `.judge` | 电池是 60 个不同的阵（hcircuit 在 fails 里两行）；两段 sha 逐位相同 35 阵、不同 25 阵（= v1 判败的 22 阵 + crystm02、mbeacxc、synv2_N3）；`stage2_rerun.log` 0 字节；60 遍位置错 0、三尺不过 0；解码"最大 ulp"：每遍最差条目的相对差下界最小 0.187，bcsstk38 20 遍、bcsstk15 16 遍读数 ≥ 2^53（必异号），bcsstk12 有 13 遍恰为 2 的幂；这些条目比本行最大值低 11.3 个数量级以上 |
+| `v3_criterion.py` | 不读文件（合成数） | 照 `valgate_judge.py:44–63` 的定义重写三把尺：20 万个随机对里"前两把过、第三把不过"0 个，v3 等价于 \|a − b\| ≤ 1e-12 × 本行最大值；折成归一口径的放行线 = 1e-12 × R ÷ S 的表；合成行（R = 1e20）上八类情形过与不过 |
+| `cut1_dead_refs.py` | `dialog/qa-035-cut1.patch`、`dialog/qa-035-cut1-att-files.patch`、工作树的 `src/ include/ tools/ test/ scripts/ Makefile` | patch 各文件删的行数；被删文本里顶层定义的 75 个名字在删剩下的代码里的引用数，全部为 0 |
+| `launch_seen.py` | `compare/batch437/n1_launches.csv`、`s2_launches.csv`、`nsys20/*.kern.csv`，`src/` 里四个文件的核名 | 哈希、merge3、struct 的每个核在三份发射清单（14 阵、84 件、19 阵）里出现的阵数；出现过 38 个，没出现 68 个 |
+| `env_defaults.py` | `src/` 六个文件的文本 | 每个 `getenv` 读点的文件:行、变量名、同一行里的默认值；`spgemm_kernel_hash.cu` 165 个读点、125 个不同变量；同一变量多处读且默认值不同的（`HASH_LHT23`：`:5732` 默认 0、`:7540` 默认 1） |
+
+### 限定
+
+- `valgate_recount.py` 只能说明库内记录的形状。输入阵与转储都不在库里，行内最大值与条目乘积之和的比（R ÷ S）在这 25 阵上怎么分布，算不了。
+- `launch_seen.py` 的三份清单是 12-07 的件，早于之后的刀（例如 `bin_offsets_kernel`、`int_to_ll_kernel` 当时还不存在）。"出现过"可以当活的证据，"没出现"不能当死的证据。
+- `cut1_dead_refs.py` 是文本层面的核对（去注释后按标识符数），不等于编译通过；它要在 patch 的基 e8b7b85 的工作树上跑。`env_defaults.py` 不含经 `geti(...)` 读的 `HH_BM2` 一族（13 个）；`HASH_EXTRACT` 三处读点里 `:8377` 判的是等于 2，不算默认值冲突。
+- 第一遍数核的引用时把 `scripts/mh_microbench.cu` 里的同名核算成了 `est_fill_kernel` 的引用，漏了它；按编译单元重数是 5 个，与 `src_refcount.py`（12-08）的名单相同。

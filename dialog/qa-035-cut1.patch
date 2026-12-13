@@ -1,0 +1,1773 @@
+diff --git a/Makefile b/Makefile
+index f1efbaa07bc3353334547d4a45fe1c3ced9c423d..a61527f454a6bc3317fd6a4d82bf15c99a4ad49a 100644
+--- a/Makefile
++++ b/Makefile
+@@ -7,7 +7,7 @@ INCLUDES = -Iinclude -I/usr/local/cuda/include
+ LIBS = -lcusparse -lcublas
+ 
+ TARGET = spgemm_test
+-SRCS = src/main.cu src/matrix_utils.cu src/spgemm_kernel_cusparse.cu src/spgemm_kernel_manual.cu src/spgemm_kernel_formulations.cu src/spgemm_kernel_hash.cu src/spgemm_adaptive.cu src/spgemm_merge.cu src/spgemm_kernel_struct.cu src/mempool.cu
++SRCS = src/main.cu src/matrix_utils.cu src/spgemm_kernel_cusparse.cu src/spgemm_kernel_formulations.cu src/spgemm_kernel_hash.cu src/spgemm_adaptive.cu src/spgemm_merge.cu src/spgemm_kernel_struct.cu src/mempool.cu
+ OBJS = $(SRCS:.cu=.o) src/spgemm_kernel_hash_c61.o
+ HEADERS = $(wildcard include/*.h include/*.cuh src/*.cuh src/*.h)   # H9(审码 2026-12-08 二.1):原漏 src/*.cuh——只改 structural_params.cuh/hh_bm2.cuh 等不重编,旧 .o 直链 = 实验自骗
+ 
+diff --git a/include/spgemm.h b/include/spgemm.h
+index 510a66d55ac7bfd9c9ca7e6966b105deff54159d..a9699b05174a8392d2f8dc9c73fb6d0a90b87045 100644
+--- a/include/spgemm.h
++++ b/include/spgemm.h
+@@ -64,23 +64,6 @@ void spgemm_att_hash(void *A_buffer, int A_rows, int A_cols, int A_nnz,
+ // C = A·Aᵀ 上三角(j≥i),【merge3 列域分桶】版:AA merge3 的忠实拷贝(B=Aᵀ/CSC + j≥i)。
+ void spgemm_att_merge3(void *A_buffer, int A_rows, int A_cols, int A_nnz,
+                        void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz);
+-// C = A·Aᵀ 上三角(j≥i),自适应版:同 AA Auto 分流;hash 溢出回退 att_merge3。
+-void spgemm_att_adaptive(void *A_buffer, int A_rows, int A_cols, int A_nnz,
+-                         void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz);
+-
+-void spgemm_transpose_product_manual(void *A_buffer, int A_rows, int A_cols, int A_nnz,
+-                                     void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz);
+-
+-void spgemm_self_product_manual(void *A_buffer, int A_rows, int A_cols, int A_nnz,
+-                        void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz);
+-
+-// C = A × A,Gustavson 行向,串行 k-way merge 版:每行一 block 归并有序列链去重求和。与 manual(ESC)对照。
+-void spgemm_self_product_merge(void *A_buffer, int A_rows, int A_cols, int A_nnz,
+-                        void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz);
+-
+-// C = A × A,并行 k-way merge(v2)版:warp-per-row 协作归并,warp-shuffle min/sum 归约。与 merge 对照。
+-void spgemm_self_product_merge2(void *A_buffer, int A_rows, int A_cols, int A_nnz,
+-                        void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz);
+ 
+ // C = A × A,分块 merge(v3)版:每行列域分 K 桶,每桶一 block warp-merge 治 straggler。与 merge2 对照。
+ void spgemm_self_product_merge3(void *A_buffer, int A_rows, int A_cols, int A_nnz,
+@@ -102,14 +85,4 @@ void build_csc(const int *d_row_ptr, const int *d_col_idx, const double *d_val,
+                int A_rows, int A_nnz,
+                int **col_ptr_out, int **row_idx_out, double **val_out);
+ 
+-// 三种公式对照(均 ESC 合并)。外积(outer, 外层=k):读 A 的列k ⊗ 行k
+-void spgemm_self_product_outer(void *A_buffer, int A_rows, int A_cols, int A_nnz,
+-                               void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz);
+-// 列向(column-wise, 外层=j):读 A 的若干列(作为"内积轴"对照)
+-void spgemm_self_product_colwise(void *A_buffer, int A_rows, int A_cols, int A_nnz,
+-                                 void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz);
+-// 逐元素内积(inner product):C[i,j]=row_i·col_j,数值阶段逐元素归并点积(不走 ESC)
+-void spgemm_self_product_inner(void *A_buffer, int A_rows, int A_cols, int A_nnz,
+-                               void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz);
+-
+ #endif
+\ No newline at end of file
+diff --git a/src/main.cu b/src/main.cu
+index 3d8192eef2448d657088b1f30349e0a9507f40f3..a7580474ae5ce6a4044b9f0421d5f01e84db7a62 100644
+--- a/src/main.cu
++++ b/src/main.cu
+@@ -107,46 +107,6 @@ int main(int argc, char **argv) {
+     }
+ 
+ 
+-    // A·Aᵀ 上三角 profiling 模式 (argv[2]=="att")
+-    if (argc >= 3 && std::string(argv[2]) == "att") {
+-        printf("===============WARMING UP (att)===============");
+-        {
+-            void *wc = nullptr; int wr = 0, wcol = 0, wn = 0;
+-            spgemm_transpose_product(A_buffer, A_rows, A_cols, A_nnz, &wc, &wr, &wcol, &wn);
+-            if (wc) pinned_free(wc);
+-            wc = nullptr;
+-            spgemm_att_hash(A_buffer, A_rows, A_cols, A_nnz, &wc, &wr, &wcol, &wn);
+-            if (wc) pinned_free(wc);
+-            wc = nullptr;
+-            spgemm_att_merge3(A_buffer, A_rows, A_cols, A_nnz, &wc, &wr, &wcol, &wn);
+-            if (wc) pinned_free(wc);
+-            wc = nullptr;
+-            spgemm_att_adaptive(A_buffer, A_rows, A_cols, A_nnz, &wc, &wr, &wcol, &wn);
+-            if (wc) pinned_free(wc);
+-        }
+-        auto att_run = [&](const char *label, const char *kind, auto fn) {
+-            LOG_BOTH("\n=== Computing %s ===\n", label);
+-            void *C_buffer = nullptr; int Cr = 0, Cc = 0, Cn = 0;
+-            auto s = std::chrono::high_resolution_clock::now();
+-            fn(A_buffer, A_rows, A_cols, A_nnz, &C_buffer, &Cr, &Cc, &Cn);
+-            auto e = std::chrono::high_resolution_clock::now();
+-            std::chrono::duration<double, std::milli> el = e - s;
+-            LOG_BOTH("Result C (%s): %d x %d, nnz = %d\n", kind, Cr, Cc, Cn);
+-            LOG_BOTH("Time: %.3f ms\n", el.count());
+-            if (C_buffer) pinned_free(C_buffer);
+-        };
+-        att_run("C = A x A^T (cuSPARSE)", "A·Aᵀ 全量", spgemm_transpose_product);
+-        att_run("C = A x A^T upper (hash)", "A·Aᵀ 上三角", spgemm_att_hash);
+-        att_run("C = A x A^T upper (merge3)", "A·Aᵀ 上三角", spgemm_att_merge3);
+-        att_run("C = A x A^T upper (adaptive)", "A·Aᵀ 上三角", spgemm_att_adaptive);
+-        LOG_BOTH("\n=== All att tests completed ===\n");
+-        fclose(log_file);
+-        host_free(A_buffer);
+-        mempool_destroy();
+-        return 0;
+-    }
+-
+-
+     // ── SCOPE2:整条管线口径的计时场(dialog/qa-032 答二十五;src/scope2.h)────────────────
+     // 开着时只跑这一段,然后正常收尾退出;下面的全局预热与各计时块都不执行。关着时这一段不进入。
+     // 每个方法 10 轮预热 + 10 轮计时,每轮 = 一次完整调用 + 释放输出。全局 WARMUP_N 在这条路径上不起作用。
+@@ -215,9 +175,6 @@ int main(int argc, char **argv) {
+     for (int warmup = 0; warmup < warmup_n; warmup++) {
+         void *wc = nullptr; int wr = 0, wcol = 0, wn = 0;
+         if (should_run_method("cu"))      { spgemm_self_product(A_buffer, A_rows, A_cols, A_nnz, &wc, &wr, &wcol, &wn); if (wc) pinned_free(wc); wc = nullptr; }
+-        if (should_run_method("manual"))  { spgemm_self_product_manual(A_buffer, A_rows, A_cols, A_nnz, &wc, &wr, &wcol, &wn); if (wc) pinned_free(wc); wc = nullptr; }
+-        if (should_run_method("serial"))  { spgemm_self_product_merge(A_buffer, A_rows, A_cols, A_nnz, &wc, &wr, &wcol, &wn); if (wc) pinned_free(wc); wc = nullptr; }
+-        if (should_run_method("merge2"))  { spgemm_self_product_merge2(A_buffer, A_rows, A_cols, A_nnz, &wc, &wr, &wcol, &wn); if (wc) pinned_free(wc); wc = nullptr; }
+         if (should_run_method("merge3"))  { spgemm_self_product_merge3(A_buffer, A_rows, A_cols, A_nnz, &wc, &wr, &wcol, &wn); if (wc) pinned_free(wc); wc = nullptr; }
+         if (should_run_method("hash"))    { spgemm_self_product_hash(A_buffer, A_rows, A_cols, A_nnz, &wc, &wr, &wcol, &wn); if (wc) pinned_free(wc); wc = nullptr; }
+         if (should_run_method("adaptive")){ spgemm_self_product_adaptive(A_buffer, A_rows, A_cols, A_nnz, &wc, &wr, &wcol, &wn); if (wc) pinned_free(wc); wc = nullptr; }
+@@ -273,133 +230,6 @@ int main(int argc, char **argv) {
+     }
+     #endif
+ 
+-    // 测试 4: C = A x A (Gust)
+-    if (should_run_method("manual")) {
+-        LOG_BOTH("\n=== Computing C = A x A (Manual) ===\n");
+-
+-        void *C_buffer = nullptr;
+-        int C_rows = 0, C_cols = 0, C_nnz = 0;
+-
+-        auto start = std::chrono::high_resolution_clock::now();
+-        dbg("T4 manual self_product: start\n");
+-        spgemm_self_product_manual(A_buffer, A_rows, A_cols, A_nnz,
+-                                   &C_buffer, &C_rows, &C_cols, &C_nnz);
+-        dbg("T4 manual self_product: done (C_nnz=%d)\n", C_nnz);
+-        auto end = std::chrono::high_resolution_clock::now();
+-
+-        std::chrono::duration<double, std::milli> elapsed = end - start;
+-        double C_sparsity = 100.0 * (1.0 - (double)C_nnz / ((double)C_rows * C_cols));
+-        LOG_BOTH("Result C: %d x %d, nnz = %d, sparsity = %.2f%%\n",
+-                 C_rows, C_cols, C_nnz, C_sparsity);
+-        LOG_BOTH("Time: %.3f ms\n", elapsed.count());
+-
+-        char *C_base = (char*)C_buffer;
+-        size_t C_row_ptr_size = (C_rows + 1) * sizeof(int);
+-        size_t C_col_idx_size = C_nnz * sizeof(int);
+-        size_t C_row_ptr_size_aligned = ALIGN8(C_row_ptr_size);
+-        size_t C_col_idx_size_aligned = ALIGN8(C_col_idx_size);
+-        
+-        int *C_row_ptr = (int*)C_base;
+-        int *C_col_idx = (int*)(C_base + C_row_ptr_size_aligned);
+-        double *C_val = (double*)(C_base + C_row_ptr_size_aligned + C_col_idx_size_aligned);
+-
+-        #if WRITE_MTX
+-                    std::string output_path = result_dir + "/self_product_manual.mtx";
+-            dbg("T4 writing %s (C_nnz=%d)...\n", output_path.c_str(), C_nnz);
+-            write_matrix_market(output_path.c_str(), C_row_ptr, C_col_idx,
+-                                C_val, C_rows, C_cols, C_nnz);
+-            LOG_BOTH("Saved to %s\n", output_path.c_str());
+-            dbg("T4 write done\n");
+-        #endif
+-
+-
+-        pinned_free(C_buffer);
+-    }
+-
+-    // 测试 4b: C = A x A (串行 k-way merge,与 ESC 对照)
+-    if (should_run_method("serial")) {
+-        LOG_BOTH("\n=== Computing C = A x A (Merge) ===\n");
+-
+-        void *C_buffer = nullptr;
+-        int C_rows = 0, C_cols = 0, C_nnz = 0;
+-
+-        auto start = std::chrono::high_resolution_clock::now();
+-        dbg("T4b merge self_product: start\n");
+-        spgemm_self_product_merge(A_buffer, A_rows, A_cols, A_nnz,
+-                                  &C_buffer, &C_rows, &C_cols, &C_nnz);
+-        dbg("T4b merge self_product: done (C_nnz=%d)\n", C_nnz);
+-        auto end = std::chrono::high_resolution_clock::now();
+-
+-        std::chrono::duration<double, std::milli> elapsed = end - start;
+-        double C_sparsity = 100.0 * (1.0 - (double)C_nnz / ((double)C_rows * C_cols));
+-        LOG_BOTH("Result C: %d x %d, nnz = %d, sparsity = %.2f%%\n",
+-                 C_rows, C_cols, C_nnz, C_sparsity);
+-        LOG_BOTH("Time: %.3f ms\n", elapsed.count());
+-
+-        char *C_base = (char*)C_buffer;
+-        size_t C_row_ptr_size = (C_rows + 1) * sizeof(int);
+-        size_t C_col_idx_size = C_nnz * sizeof(int);
+-        size_t C_row_ptr_size_aligned = ALIGN8(C_row_ptr_size);
+-        size_t C_col_idx_size_aligned = ALIGN8(C_col_idx_size);
+-
+-        int *C_row_ptr = (int*)C_base;
+-        int *C_col_idx = (int*)(C_base + C_row_ptr_size_aligned);
+-        double *C_val = (double*)(C_base + C_row_ptr_size_aligned + C_col_idx_size_aligned);
+-
+-        #if WRITE_MTX
+-            std::string output_path = result_dir + "/self_product_merge.mtx";
+-            dbg("T4b writing %s (C_nnz=%d)...\n", output_path.c_str(), C_nnz);
+-            write_matrix_market(output_path.c_str(), C_row_ptr, C_col_idx,
+-                                C_val, C_rows, C_cols, C_nnz);
+-            LOG_BOTH("Saved to %s\n", output_path.c_str());
+-            dbg("T4b write done\n");
+-        #endif
+-
+-        pinned_free(C_buffer);
+-    }
+-
+-    // 测试 4c: C = A x A (并行 k-way merge v2,与 ESC / serial merge 对照)
+-    if (should_run_method("merge2")) {
+-        LOG_BOTH("\n=== Computing C = A x A (Merge2) ===\n");
+-
+-        void *C_buffer = nullptr;
+-        int C_rows = 0, C_cols = 0, C_nnz = 0;
+-
+-        auto start = std::chrono::high_resolution_clock::now();
+-        dbg("T4c merge2 self_product: start\n");
+-        spgemm_self_product_merge2(A_buffer, A_rows, A_cols, A_nnz,
+-                                   &C_buffer, &C_rows, &C_cols, &C_nnz);
+-        dbg("T4c merge2 self_product: done (C_nnz=%d)\n", C_nnz);
+-        auto end = std::chrono::high_resolution_clock::now();
+-
+-        std::chrono::duration<double, std::milli> elapsed = end - start;
+-        double C_sparsity = 100.0 * (1.0 - (double)C_nnz / ((double)C_rows * C_cols));
+-        LOG_BOTH("Result C: %d x %d, nnz = %d, sparsity = %.2f%%\n",
+-                 C_rows, C_cols, C_nnz, C_sparsity);
+-        LOG_BOTH("Time: %.3f ms\n", elapsed.count());
+-
+-        char *C_base = (char*)C_buffer;
+-        size_t C_row_ptr_size = (C_rows + 1) * sizeof(int);
+-        size_t C_col_idx_size = C_nnz * sizeof(int);
+-        size_t C_row_ptr_size_aligned = ALIGN8(C_row_ptr_size);
+-        size_t C_col_idx_size_aligned = ALIGN8(C_col_idx_size);
+-
+-        int *C_row_ptr = (int*)C_base;
+-        int *C_col_idx = (int*)(C_base + C_row_ptr_size_aligned);
+-        double *C_val = (double*)(C_base + C_row_ptr_size_aligned + C_col_idx_size_aligned);
+-
+-        #if WRITE_MTX
+-            std::string output_path = result_dir + "/self_product_merge2.mtx";
+-            dbg("T4c writing %s (C_nnz=%d)...\n", output_path.c_str(), C_nnz);
+-            write_matrix_market(output_path.c_str(), C_row_ptr, C_col_idx,
+-                                C_val, C_rows, C_cols, C_nnz);
+-            LOG_BOTH("Saved to %s\n", output_path.c_str());
+-            dbg("T4c write done\n");
+-        #endif
+-
+-        pinned_free(C_buffer);
+-    }
+-
+     // 测试 4d: C = A x A (分块 merge v3,与 merge2 对照)
+     if (should_run_method("merge3")) {
+         LOG_BOTH("\n=== Computing C = A x A (Merge3) ===\n");
+diff --git a/src/spgemm_adaptive.cu b/src/spgemm_adaptive.cu
+index 899f5c8d011ec6f534b850ecce18897b22f6bfa4..67c60a01400be8d04b1ac206ec4345c3f6c4442c 100644
+--- a/src/spgemm_adaptive.cu
++++ b/src/spgemm_adaptive.cu
+@@ -23,18 +23,6 @@ bool should_run_method(const char *key) {
+ 
+ // 自适应 dispatcher:C = A·A 的分流。score<0 → hash(大阵/重行/高 skew),否则 merge3;hash 溢出回退 merge3。
+ 
+-// env 读取(分流阈值可被环境变量覆盖)
+-static int env_int(const char *k, int def) {
+-    const char *e = std::getenv(k);
+-    if (e && *e) { int v = std::atoi(e); if (v > 0) return v; }
+-    return def;
+-}
+-static double env_double(const char *k, double def) {
+-    const char *e = std::getenv(k);
+-    if (e && *e) { double v = std::atof(e); if (v > 0) return v; }
+-    return def;
+-}
+-
+ 
+ void spgemm_self_product_adaptive(
+     void *A_buffer, int A_rows, int A_cols, int A_nnz,
+@@ -127,45 +115,3 @@ void spgemm_self_product_adaptive(
+                                    C_buffer_out, C_rows, C_cols, C_nnz);
+     }
+ }
+-
+-// ATT 自适应 dispatcher:C = A·Aᵀ 上三角。复用 AA 分流逻辑,调 att_hash/att_merge3,溢出回退 att_merge3。
+-void spgemm_att_adaptive(
+-    void *A_buffer, int A_rows, int A_cols, int A_nnz,
+-    void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz)
+-{
+-    const int *row_ptr = (const int *)A_buffer;
+-    int max_row_nnz = 0;
+-    const long long s2_s0 = scope2_begin();               // SCOPE2:分发扫描单列
+-    for (int i = 0; i < A_rows; i++) {
+-        int rnz = row_ptr[i + 1] - row_ptr[i];
+-        if (rnz > max_row_nnz) max_row_nnz = rnz;
+-    }
+-    scope2_end(s2_s0, &scope2_acc().t_scan);
+-    double avg  = A_rows > 0 ? (double)A_nnz / A_rows : 0.0;
+-    double skew = avg > 0.0 ? (double)max_row_nnz / avg : 0.0;
+-    double flop_proxy = (double)A_nnz * A_nnz / std::max(A_rows, 1);
+-    double lfp = log10(std::max(flop_proxy, 1.0));
+-    double ln  = log10((double)A_rows);
+-    double lmr = log10((double)std::max(max_row_nnz, 1));
+-    double lsk = log10(std::max(skew, 1.0));
+-    // learned 权重唯一来源 = structural_params DISPATCH_MODEL(disp_synth 标定 + disp_train 拟合,
+-    // 与 ocean337 测试集不相交;方法学见 docs/B 线)
+-    const DispatchModel& DM = DISPATCH_MODEL;
+-    double score = DM.w_flop * lfp + DM.w_n * ln + DM.w_maxrow * lmr + DM.w_skew * lsk + DM.bias;
+-    const char *force = std::getenv("ADAPTIVE_FORCE");
+-    int use_hash;
+-    if (force && force[0]) use_hash = (force[0] == 'h' || force[0] == 'H') ? 1 : 0;
+-    else use_hash = (score < 0.0) ? 1 : 0;
+-    dbg("[att-adapt] n=%d maxrow=%d skew=%.1f → %s (score=%.2f fp=%.0f)\n",
+-        A_rows, max_row_nnz, skew, use_hash ? "att_hash" : "att_merge3", score, flop_proxy);
+-
+-    if (use_hash) {
+-        spgemm_att_hash(A_buffer, A_rows, A_cols, A_nnz, C_buffer_out, C_rows, C_cols, C_nnz);
+-        if (*C_nnz < 0) {                                 // hash 溢出 → 回退 att_merge3
+-            dbg("[att-adapt] att_hash overflow → fallback att_merge3\n");
+-            spgemm_att_merge3(A_buffer, A_rows, A_cols, A_nnz, C_buffer_out, C_rows, C_cols, C_nnz);
+-        }
+-    } else {
+-        spgemm_att_merge3(A_buffer, A_rows, A_cols, A_nnz, C_buffer_out, C_rows, C_cols, C_nnz);
+-    }
+-}
+diff --git a/src/spgemm_kernel_formulations.cu b/src/spgemm_kernel_formulations.cu
+index 442940f79545b691cef425544935740749c703eb..3c144aad2cff4bc6dec1e25c48e4b66a4d50df15 100644
+--- a/src/spgemm_kernel_formulations.cu
++++ b/src/spgemm_kernel_formulations.cu
+@@ -10,7 +10,7 @@
+ #include <cstdlib>
+ #include <vector>
+ 
+-// 三种 SpGEMM 公式(自乘 C=A·A)的 ESC 对照实现:外积/列向/内积,合并阶段共用 esc_merge()。
++// CSR→CSC 构建(build_csc)。哈希与 merge3 管线里的 A·Aᵀ 分支在用(spgemm_kernel_hash.cu、spgemm_merge.cu 各一处调用)。
+ 
+ #define CHECK_CUDA(call) do { \
+     cudaError_t err = call; \
+@@ -110,374 +110,3 @@ void build_csc(const int *d_row_ptr, const int *d_col_idx, const double *d_val,
+     *row_idx_out = d_csc_row;
+     *val_out = d_csc_val;
+ }
+-
+-// 共用:ESC 合并(排序 + 去重求和 → CSR)
+-
+-__global__ void esc_finalize_kernel(
+-    const unsigned long long *red_key, const double *red_val,
+-    int C_nnz, int *C_col_idx, double *C_val, int *C_row_nnz)
+-{
+-    int t = blockIdx.x * blockDim.x + threadIdx.x;
+-    if (t >= C_nnz) return;
+-    unsigned long long k = red_key[t];
+-    C_col_idx[t] = (int)(k & 0xffffffffu);
+-    C_val[t] = red_val[t];
+-    atomicAdd(&C_row_nnz[(int)(k >> 32)], 1);
+-}
+-
+-// ESC 合并:输入 d_key[total]/d_val[total],输出 *dC_col_idx/*dC_val/*dC_row_ptr,返回 Cnnz。
+-static int esc_merge(unsigned long long *d_key, double *d_val, int total, int A_rows,
+-                     int **dC_col_idx, double **dC_val, int **dC_row_ptr)
+-{
+-    thrust::sort_by_key(thrust::device_ptr<unsigned long long>(d_key),
+-                        thrust::device_ptr<unsigned long long>(d_key + total),
+-                        thrust::device_ptr<double>(d_val));
+-    dbg("[%s] sort\n", g_tag);
+-    unsigned long long *d_rk; double *d_rv;
+-    CHECK_CUDA(cudaMalloc(&d_rk, (size_t)total * sizeof(unsigned long long)));
+-    CHECK_CUDA(cudaMalloc(&d_rv, (size_t)total * sizeof(double)));
+-    thrust::pair<thrust::device_ptr<unsigned long long>,
+-                 thrust::device_ptr<double> > e =
+-        thrust::reduce_by_key(
+-            thrust::device_ptr<unsigned long long>(d_key),
+-            thrust::device_ptr<unsigned long long>(d_key + total),
+-            thrust::device_ptr<double>(d_val),
+-            thrust::device_ptr<unsigned long long>(d_rk),
+-            thrust::device_ptr<double>(d_rv));
+-    int Cnnz = (int)(e.first - thrust::device_ptr<unsigned long long>(d_rk));
+-    CHECK_CUDA(cudaDeviceSynchronize());
+-    dbg("[%s] reduce\n", g_tag);
+-
+-    int *c_col; double *c_val; int *c_row_nnz;
+-    CHECK_CUDA(cudaMalloc(&c_col, (size_t)Cnnz * sizeof(int)));
+-    CHECK_CUDA(cudaMalloc(&c_val, (size_t)Cnnz * sizeof(double)));
+-    CHECK_CUDA(cudaMalloc(&c_row_nnz, A_rows * sizeof(int)));
+-    CHECK_CUDA(cudaMemset(c_row_nnz, 0, A_rows * sizeof(int)));
+-    {
+-        esc_finalize_kernel<<<(Cnnz + 255) / 256, 256>>>(
+-            d_rk, d_rv, Cnnz, c_col, c_val, c_row_nnz);
+-    }
+-    CHECK_CUDA(cudaDeviceSynchronize());
+-    cudaFree(d_rk); cudaFree(d_rv);
+-
+-    int *c_row_ptr;
+-    CHECK_CUDA(cudaMalloc(&c_row_ptr, (A_rows + 1) * sizeof(int)));
+-    CHECK_CUDA(cudaMemset(c_row_ptr, 0, sizeof(int)));
+-    thrust::inclusive_scan(thrust::device_ptr<int>(c_row_nnz),
+-                           thrust::device_ptr<int>(c_row_nnz + A_rows),
+-                           thrust::device_ptr<int>(c_row_ptr + 1));
+-    cudaFree(c_row_nnz);
+-    dbg("[%s] final\n", g_tag);
+-    *dC_col_idx = c_col; *dC_val = c_val; *dC_row_ptr = c_row_ptr;
+-    return Cnnz;
+-}
+-
+-// 把 (row_ptr|col_idx|val) 三段打包成单块并 D2H(与 Gustavson 版一致)
+-static void *pack_and_download(int *d_row_ptr, int *d_col_idx, double *d_val,
+-                               int A_rows, int Cnnz)
+-{
+-    size_t rp = (A_rows + 1) * sizeof(int);
+-    size_t ci = (size_t)Cnnz * sizeof(int);
+-    size_t vv = (size_t)Cnnz * sizeof(double);
+-    size_t rp_a = (rp + 3) & ~3;
+-    size_t ci_a = (ci + 3) & ~3;
+-    size_t total = rp_a + ci_a + vv;
+-    void *db;
+-    CHECK_CUDA(cudaMalloc(&db, total));
+-    char *base = (char*)db;
+-    CHECK_CUDA(cudaMemcpy(base, d_row_ptr, rp, cudaMemcpyDeviceToDevice));
+-    CHECK_CUDA(cudaMemcpy(base + rp_a, d_col_idx, ci, cudaMemcpyDeviceToDevice));
+-    CHECK_CUDA(cudaMemcpy(base + rp_a + ci_a, d_val, vv, cudaMemcpyDeviceToDevice));
+-    dbg("[%s] pack\n", g_tag);
+-    void *hb = nullptr;
+-    CHECK_CUDA(pinned_d2h_alloc(&hb, total));
+-    CHECK_CUDA(cudaMemcpy(hb, db, total, cudaMemcpyDeviceToHost));
+-    dbg("[%s] d2h\n", g_tag);
+-    cudaFree(db);
+-    return hb;
+-}
+-
+-// 外积 (outer product, 外层 = k)
+-
+-// 每个收缩维 k 的中间项数 = nnz(列k) * nnz(行k)
+-__global__ void count_outer_kernel(
+-    const int *csr_row_ptr, const int *csc_col_ptr, int A_rows, int *ub)
+-{
+-    int k = blockIdx.x * blockDim.x + threadIdx.x;
+-    if (k >= A_rows) return;
+-    long long r = csr_row_ptr[k + 1] - csr_row_ptr[k];
+-    long long c = csc_col_ptr[k + 1] - csc_col_ptr[k];
+-    ub[k] = (int)(r * c);
+-}
+-
+-// 每个 k 一块:把 (列k 的每个 i) × (行k 的每个 j) 散出去
+-__global__ void expand_outer_kernel(
+-    const int *csr_row_ptr, const int *csr_col_idx, const double *csr_val,
+-    const int *csc_col_ptr, const int *csc_row_idx, const double *csc_val,
+-    int A_rows, const int *off,
+-    unsigned long long *key, double *val)
+-{
+-    int k = blockIdx.x;
+-    if (k >= A_rows) return;
+-    __shared__ int pos;
+-    if (threadIdx.x == 0) pos = off[k];
+-    __syncthreads();
+-
+-    int cs = csc_col_ptr[k], ce = csc_col_ptr[k + 1];   // 列 k 的 i 们
+-    int rs = csr_row_ptr[k], re = csr_row_ptr[k + 1];   // 行 k 的 j 们
+-    for (int pi = cs + threadIdx.x; pi < ce; pi += blockDim.x) {
+-        int i = csc_row_idx[pi];
+-        double a_ik = csc_val[pi];
+-        for (int q = rs; q < re; q++) {
+-            int slot = atomicAdd(&pos, 1);
+-            key[slot] = ((unsigned long long)i << 32) | (unsigned int)csr_col_idx[q];
+-            val[slot] = a_ik * csr_val[q];
+-        }
+-    }
+-}
+-
+-void spgemm_self_product_outer(
+-    void *A_buffer, int A_rows, int A_cols, int A_nnz,
+-    void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz)
+-{
+-    g_tag = "outer"; dbg("[outer] start\n");
+-    size_t rp = (A_rows + 1) * sizeof(int);
+-    size_t ci = A_nnz * sizeof(int);
+-    size_t vv = A_nnz * sizeof(double);
+-    size_t totalA = rp + ci + vv;
+-    void *dA; CHECK_CUDA(cudaMalloc(&dA, totalA));
+-    CHECK_CUDA(cudaMemcpy(dA, A_buffer, totalA, cudaMemcpyHostToDevice));
+-    dbg("[outer] h2d\n");
+-    char *b = (char*)dA;
+-    int *d_rp = (int*)b; int *d_ci = (int*)(b + rp); double *d_v = (double*)(b + rp + ci);
+-
+-    int *d_csc_cp, *d_csc_ri; double *d_csc_v;
+-    build_csc(d_rp, d_ci, d_v, A_rows, A_nnz, &d_csc_cp, &d_csc_ri, &d_csc_v);   // -> [outer] csc
+-
+-    int *d_ub; CHECK_CUDA(cudaMalloc(&d_ub, A_rows * sizeof(int)));
+-    count_outer_kernel<<<(A_rows + 255) / 256, 256>>>(d_rp, d_csc_cp, A_rows, d_ub);
+-    CHECK_CUDA(cudaDeviceSynchronize());
+-    dbg("[outer] count\n");
+-
+-    int *d_off; CHECK_CUDA(cudaMalloc(&d_off, (A_rows + 1) * sizeof(int)));
+-    CHECK_CUDA(cudaMemset(d_off, 0, sizeof(int)));
+-    thrust::inclusive_scan(thrust::device_ptr<int>(d_ub),
+-                           thrust::device_ptr<int>(d_ub + A_rows),
+-                           thrust::device_ptr<int>(d_off + 1));
+-    int total; CHECK_CUDA(cudaMemcpy(&total, d_off + A_rows, sizeof(int), cudaMemcpyDeviceToHost));
+-    dbg("[outer] scan\n");
+-
+-    unsigned long long *d_key; double *d_val;
+-    CHECK_CUDA(cudaMalloc(&d_key, (size_t)total * sizeof(unsigned long long)));
+-    CHECK_CUDA(cudaMalloc(&d_val, (size_t)total * sizeof(double)));
+-    expand_outer_kernel<<<A_rows, 256>>>(d_rp, d_ci, d_v, d_csc_cp, d_csc_ri, d_csc_v,
+-                                         A_rows, d_off, d_key, d_val);
+-    CHECK_CUDA(cudaDeviceSynchronize());
+-    dbg("[outer] expand\n");
+-
+-    int *c_col; double *c_val; int *c_rp;
+-    int Cnnz = esc_merge(d_key, d_val, total, A_rows, &c_col, &c_val, &c_rp);   // -> sort/reduce/final
+-
+-    *C_buffer_out = pack_and_download(c_rp, c_col, c_val, A_rows, Cnnz);        // -> pack/d2h
+-    *C_rows = A_rows; *C_cols = A_cols; *C_nnz = Cnnz;
+-
+-    cudaFree(dA); cudaFree(d_csc_cp); cudaFree(d_csc_ri); cudaFree(d_csc_v);
+-    cudaFree(d_ub); cudaFree(d_off); cudaFree(d_key); cudaFree(d_val);
+-    cudaFree(c_col); cudaFree(c_val); cudaFree(c_rp);
+-}
+-
+-// 列向 (column-wise, 外层 = j):以输出列 j 为外层并行轴,访存全走 CSC。
+-
+-// 每个输出列 j 的中间项数 = Σ_{k ∈ 列j} nnz(列k)
+-__global__ void count_colwise_kernel(
+-    const int *csc_col_ptr, const int *csc_row_idx, int A_rows, int *ub)
+-{
+-    int j = blockIdx.x * blockDim.x + threadIdx.x;
+-    if (j >= A_rows) return;
+-    long long s = 0;
+-    for (int p = csc_col_ptr[j]; p < csc_col_ptr[j + 1]; p++) {
+-        int k = csc_row_idx[p];
+-        s += (long long)(csc_col_ptr[k + 1] - csc_col_ptr[k]);
+-    }
+-    ub[j] = (int)s;
+-}
+-
+-// 每个 j 一块:对 列j 的每个 k,再把 列k 的每个 i 散到 (i,j)
+-__global__ void expand_colwise_kernel(
+-    const int *csc_col_ptr, const int *csc_row_idx, const double *csc_val,
+-    int A_rows, const int *off,
+-    unsigned long long *key, double *val)
+-{
+-    int j = blockIdx.x;
+-    if (j >= A_rows) return;
+-    __shared__ int pos;
+-    if (threadIdx.x == 0) pos = off[j];
+-    __syncthreads();
+-
+-    int js = csc_col_ptr[j], je = csc_col_ptr[j + 1];   // 列 j 的 k 们
+-    for (int p = js + threadIdx.x; p < je; p += blockDim.x) {
+-        int k = csc_row_idx[p];
+-        double a_kj = csc_val[p];
+-        int ks = csc_col_ptr[k], ke = csc_col_ptr[k + 1];   // 列 k 的 i 们
+-        for (int q = ks; q < ke; q++) {
+-            int slot = atomicAdd(&pos, 1);
+-            key[slot] = ((unsigned long long)csc_row_idx[q] << 32) | (unsigned int)j;
+-            val[slot] = csc_val[q] * a_kj;
+-        }
+-    }
+-}
+-
+-void spgemm_self_product_colwise(
+-    void *A_buffer, int A_rows, int A_cols, int A_nnz,
+-    void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz)
+-{
+-    g_tag = "colw"; dbg("[colw] start\n");
+-    size_t rp = (A_rows + 1) * sizeof(int);
+-    size_t ci = A_nnz * sizeof(int);
+-    size_t vv = A_nnz * sizeof(double);
+-    size_t totalA = rp + ci + vv;
+-    void *dA; CHECK_CUDA(cudaMalloc(&dA, totalA));
+-    CHECK_CUDA(cudaMemcpy(dA, A_buffer, totalA, cudaMemcpyHostToDevice));
+-    dbg("[colw] h2d\n");
+-    char *b = (char*)dA;
+-    int *d_rp = (int*)b; int *d_ci = (int*)(b + rp); double *d_v = (double*)(b + rp + ci);
+-
+-    int *d_csc_cp, *d_csc_ri; double *d_csc_v;
+-    build_csc(d_rp, d_ci, d_v, A_rows, A_nnz, &d_csc_cp, &d_csc_ri, &d_csc_v);   // -> [colw] csc
+-
+-    int *d_ub; CHECK_CUDA(cudaMalloc(&d_ub, A_rows * sizeof(int)));
+-    count_colwise_kernel<<<(A_rows + 255) / 256, 256>>>(d_csc_cp, d_csc_ri, A_rows, d_ub);
+-    CHECK_CUDA(cudaDeviceSynchronize());
+-    dbg("[colw] count\n");
+-
+-    int *d_off; CHECK_CUDA(cudaMalloc(&d_off, (A_rows + 1) * sizeof(int)));
+-    CHECK_CUDA(cudaMemset(d_off, 0, sizeof(int)));
+-    thrust::inclusive_scan(thrust::device_ptr<int>(d_ub),
+-                           thrust::device_ptr<int>(d_ub + A_rows),
+-                           thrust::device_ptr<int>(d_off + 1));
+-    int total; CHECK_CUDA(cudaMemcpy(&total, d_off + A_rows, sizeof(int), cudaMemcpyDeviceToHost));
+-    dbg("[colw] scan\n");
+-
+-    unsigned long long *d_key; double *d_val;
+-    CHECK_CUDA(cudaMalloc(&d_key, (size_t)total * sizeof(unsigned long long)));
+-    CHECK_CUDA(cudaMalloc(&d_val, (size_t)total * sizeof(double)));
+-    expand_colwise_kernel<<<A_rows, 256>>>(d_csc_cp, d_csc_ri, d_csc_v, A_rows, d_off, d_key, d_val);
+-    CHECK_CUDA(cudaDeviceSynchronize());
+-    dbg("[colw] expand\n");
+-
+-    int *c_col; double *c_val; int *c_rp;
+-    int Cnnz = esc_merge(d_key, d_val, total, A_rows, &c_col, &c_val, &c_rp);   // -> sort/reduce/final
+-
+-    *C_buffer_out = pack_and_download(c_rp, c_col, c_val, A_rows, Cnnz);        // -> pack/d2h
+-    *C_rows = A_rows; *C_cols = A_cols; *C_nnz = Cnnz;
+-
+-    cudaFree(dA); cudaFree(d_csc_cp); cudaFree(d_csc_ri); cudaFree(d_csc_v);
+-    cudaFree(d_ub); cudaFree(d_off); cudaFree(d_key); cudaFree(d_val);
+-    cudaFree(c_col); cudaFree(c_val); cudaFree(c_rp);
+-}
+-
+-// 逐元素内积 (inner product):符号阶段借用 ESC 拿结构,数值阶段逐元素归并点积重算(比 ESC 多一遍数值归并)。
+-
+-// 复用 manual.cu 里 Gustavson 的符号展开(只取结构,值会被数值阶段覆盖)
+-extern __global__ void count_intermediates_kernel(const int *A_row_ptr,
+-                                                  const int *A_col_idx, int A_rows, int *ub);
+-extern __global__ void expand_intermediates_kernel(const int *A_row_ptr, const int *A_col_idx,
+-                                                   const double *A_val, int A_rows,
+-                                                   const int *row_off,
+-                                                   unsigned long long *key, double *val);
+-
+-// 归并点积:row_i(csr, 按 col 有序) ∩ col_j(csc, 按 row 有序)
+-__device__ __forceinline__ double merge_dot(
+-    const int *csr_ci, const double *csr_v, int rs, int re,
+-    const int *csc_ri, const double *csc_v, int cs, int ce)
+-{
+-    double dot = 0.0f;
+-    int p = rs, q = cs;
+-    while (p < re && q < ce) {
+-        int kp = csr_ci[p];
+-        int kq = csc_ri[q];
+-        if (kp == kq) { dot += csr_v[p] * csc_v[q]; p++; q++; }
+-        else if (kp < kq) p++;
+-        else q++;
+-    }
+-    return dot;
+-}
+-
+-// 数值阶段(内积本体):每个输出元素独立归并 row_i 与 col_j
+-__global__ void inner_numeric_kernel(
+-    const int *csr_rp, const int *csr_ci, const double *csr_v,
+-    const int *csc_cp, const int *csc_ri, const double *csc_v,
+-    int A_rows, const int *C_rp, const int *C_ci, double *C_val)
+-{
+-    int i = blockIdx.x;
+-    if (i >= A_rows) return;
+-    int start = C_rp[i], end = C_rp[i + 1];
+-    int rs = csr_rp[i], re = csr_rp[i + 1];
+-    for (int t = start + threadIdx.x; t < end; t += blockDim.x) {
+-        int j = C_ci[t];
+-        C_val[t] = merge_dot(csr_ci, csr_v, rs, re,
+-                             csc_ri, csc_v, csc_cp[j], csc_cp[j + 1]);
+-    }
+-}
+-
+-void spgemm_self_product_inner(
+-    void *A_buffer, int A_rows, int A_cols, int A_nnz,
+-    void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz)
+-{
+-    g_tag = "inner"; dbg("[inner] start\n");
+-    size_t rp = (A_rows + 1) * sizeof(int);
+-    size_t ci = A_nnz * sizeof(int);
+-    size_t vv = A_nnz * sizeof(double);
+-    size_t totalA = rp + ci + vv;
+-    void *dA; CHECK_CUDA(cudaMalloc(&dA, totalA));
+-    CHECK_CUDA(cudaMemcpy(dA, A_buffer, totalA, cudaMemcpyHostToDevice));
+-    dbg("[inner] h2d\n");
+-    char *b = (char*)dA;
+-    int *d_rp = (int*)b; int *d_ci = (int*)(b + rp); double *d_v = (double*)(b + rp + ci);
+-
+-    int *d_csc_cp, *d_csc_ri; double *d_csc_v;
+-    build_csc(d_rp, d_ci, d_v, A_rows, A_nnz, &d_csc_cp, &d_csc_ri, &d_csc_v);   // -> [inner] csc
+-
+-    // 符号阶段:ESC 展开+排序+去重,只取结构
+-    int *d_ub; CHECK_CUDA(cudaMalloc(&d_ub, A_rows * sizeof(int)));
+-    count_intermediates_kernel<<<(A_rows + 255) / 256, 256>>>(d_rp, d_ci, A_rows, d_ub);
+-    CHECK_CUDA(cudaDeviceSynchronize());
+-    dbg("[inner] count\n");
+-    int *d_off; CHECK_CUDA(cudaMalloc(&d_off, (A_rows + 1) * sizeof(int)));
+-    CHECK_CUDA(cudaMemset(d_off, 0, sizeof(int)));
+-    thrust::inclusive_scan(thrust::device_ptr<int>(d_ub),
+-                           thrust::device_ptr<int>(d_ub + A_rows),
+-                           thrust::device_ptr<int>(d_off + 1));
+-    int total; CHECK_CUDA(cudaMemcpy(&total, d_off + A_rows, sizeof(int), cudaMemcpyDeviceToHost));
+-    dbg("[inner] scan\n");
+-    unsigned long long *d_key; double *d_val;
+-    CHECK_CUDA(cudaMalloc(&d_key, (size_t)total * sizeof(unsigned long long)));
+-    CHECK_CUDA(cudaMalloc(&d_val, (size_t)total * sizeof(double)));
+-    expand_intermediates_kernel<<<A_rows, 256>>>(d_rp, d_ci, d_v, A_rows, d_off, d_key, d_val);
+-    CHECK_CUDA(cudaDeviceSynchronize());
+-    dbg("[inner] expand\n");
+-    int *c_col; double *c_val; int *c_rp;
+-    int Cnnz = esc_merge(d_key, d_val, total, A_rows, &c_col, &c_val, &c_rp);   // -> sort/reduce/final
+-    cudaFree(d_ub); cudaFree(d_off); cudaFree(d_key); cudaFree(d_val);
+-
+-    // 数值阶段(内积本体):逐元素归并 row_i 与 col_j,重算 c_val
+-    inner_numeric_kernel<<<A_rows, 256>>>(d_rp, d_ci, d_v,
+-                                          d_csc_cp, d_csc_ri, d_csc_v,
+-                                          A_rows, c_rp, c_col, c_val);
+-    CHECK_CUDA(cudaDeviceSynchronize());
+-    dbg("[inner] numeric\n");
+-
+-    *C_buffer_out = pack_and_download(c_rp, c_col, c_val, A_rows, Cnnz);        // -> pack/d2h
+-    *C_rows = A_rows; *C_cols = A_cols; *C_nnz = Cnnz;
+-
+-    cudaFree(dA); cudaFree(d_csc_cp); cudaFree(d_csc_ri); cudaFree(d_csc_v);
+-    cudaFree(c_col); cudaFree(c_val); cudaFree(c_rp);
+-}
+-
+-// A·Aᵀ 上三角 SpGEMM(ESC,只算 i≤j,利用对称):4 种公式同一批中间项,合并阶段共用 esc_merge()。
+-
+-// thrust device_ptr 的简写,避免每行都写一长串
+-static inline thrust::device_ptr<int> dpi(int *p) { return thrust::device_ptr<int>(p); }
+-static inline thrust::device_ptr<const int> dcpi(const int *p) {
+-    return thrust::device_ptr<const int>(p);
+-}
+diff --git a/src/spgemm_kernel_hash.cu b/src/spgemm_kernel_hash.cu
+index 2882bcb4fea0d05147fba31115f1b1a4d38c2c86..fba02e1123b5f1a894612c268f56b73f999be8b4 100644
+--- a/src/spgemm_kernel_hash.cu
++++ b/src/spgemm_kernel_hash.cu
+@@ -27,9 +27,6 @@
+     } \
+ } while (0)
+ 
+-extern __global__ void count_intermediates_kernel(
+-    const int *A_row_ptr, const int *A_col_idx, int A_rows, int *ub);
+-
+ // 结构化 dense 内核(docs/72 Phase 1a,spgemm_kernel_struct.cu)
+ extern __global__ void dense_struct_count_kernel(
+     const int *A_rp, const int *A_ci,
+@@ -195,26 +192,6 @@ static __global__ void count_flop_range_kernel(
+     }
+ }
+ 
+-// 重叠管线 tiny 形(avg≤8 矩阵):线程级行 + 行区间(与 COUNT_TINY 正交组合;
+-// H2DOVL 曾旁路 COUNT_TINY → M6/HTC 族 warp 形 count 超窗 +23% 回归,2026-09-04 隔离电池实证)
+-static __global__ void count_flop_range_tiny_kernel(
+-    const int *A_row_ptr, const int *A_col_idx, int r0, int r1,
+-    const int *B_row_ptr, int *ub, int *max_b_len)
+-{
+-    int i = r0 + (blockIdx.x * blockDim.x + threadIdx.x);
+-    if (i >= r1) return;
+-    int rs = A_row_ptr[i], re = A_row_ptr[i + 1];
+-    long long s = 0;   // H8a(审码 2026-12-08 二.1):单行乘积可超 2^31,int 累加 = 有符号溢出 UB;64 位累加,存侧夹紧
+-    int mb = 0;
+-    for (int p = rs; p < re; p++) {
+-        int k = A_col_idx[p];
+-        int b0 = B_row_ptr[k], b1 = B_row_ptr[k + 1];
+-        s += b1 - b0; mb = max(mb, b1 - b0);
+-    }
+-    ub[i] = (int)max(0LL, min(s, (long long)INT_MAX));   // B4:下夹紧(矩形 A·A 内层 k 越界读垃圾→负和;语义修复=矩形走 att)   // H8a:消费侧门限全 ≤ 百万级,夹紧保语义
+-    if (max_b_len) max_b_len[i] = mb;
+-}
+-
+ // span-only 补趟(h2d 重叠管线;A_ci/B_ci 已全量在 device):每 k 只读 B 行首/末 2 元素
+ static __global__ void row_span_only_kernel(
+     const int *A_row_ptr, const int *A_col_idx, int A_rows,
+@@ -476,11 +453,6 @@ __global__ void mh_merge_kernel(
+     }
+ }
+ 
+-static __global__ void est_fill_kernel(const int *row_flop, int n, int *est, int A_rows) {
+-    int i = blockIdx.x * blockDim.x + threadIdx.x;
+-    if (i < A_rows) { int f = row_flop[i]; est[i] = f < n ? f : n; }
+-}
+-
+ // Ocean-C v1(docs/64 机制 C):采样行精确 distinct(SMEM 开放寻址计数)→ est/exact 定点比值。
+ // 一行一块;行太轻(est<512)/太重(distinct 装不下 8192 表)→ 写 0 = 无效样本。
+ // host 取 q05 → 数据驱动 expand 替换手调 1.15/1.4(Ana2 的 safe=avg−z·√var 同哲学)。
+@@ -944,62 +916,6 @@ static __global__ void hash_dense_window_kernel(
+ // 免窗口免每窗 per-k lower_bound 重搜(旧窗式的税 = 窗数×num_k×2×log 探测/行,Ga41 ≈16.5 万/行)。
+ // SMEM = span/32 字(dynamic,~220KB 档位 → span≤1.76M 全覆盖);QUERY_BITMAP 先读后 or
+ // 降争用(gupta3 教训);upper_tri 过滤同口径。BCNT=1 启用,span 超帽回退旧窗式。
+-// docs/70 §6 阶梯②:hash 行(bin 1-10)的位图 count —— 替 D5H 的 MODE=1(hash 表计数)
+-// 为位图置位+popcount(免 CAS 探测),复活 D5H 经济学。行级门 span ≤ 8×est ∧ 位图装得下
+-// (成本律:位图 O(span/32) vs 表 O(est),宽 span 低 est 行位图反亏 38×,in-2004 教训);
+-// 不合格行由 hash_spa<1> 双 launch 各司其职(bcnt_mode=1 只处理合格行,=0 只处理其余)。
+-static __global__ void hash_row_bcnt_kernel(
+-    const int *A_row_ptr, const int *A_col_idx,
+-    const int *B_row_ptr, const int *B_col_idx,
+-    int upper_tri, int A_rows, int n,
+-    const int *bucket_rows, int n_in_bucket,
+-    const int *est, const int *span_lo, const int *span_len,
+-    int *row_nnz,
+-    int bcnt_mode = 0,        // 1=只处理 span≤8×est 行;0=其余(早退)
+-    int smem_words = 0)
+-{
+-    int idx = blockIdx.x;
+-    if (idx >= n_in_bucket) return;
+-    int i = bucket_rows[idx];
+-    int lo0 = span_lo ? span_lo[i] : 0;
+-    int span = span_len ? span_len[i] : (n - lo0);
+-    bool eligible = (8LL * est[i] >= (long long)span) && (span <= (long long)smem_words * 32);
+-    if (bcnt_mode == 1 ? !eligible : eligible) return;
+-    if (bcnt_mode == 0) return;   // 本 launch 只负责位图侧;hash 侧由 hash_spa<1>(带跳过谓词)跑
+-    int tid = threadIdx.x, lane = tid & 31, warp = tid >> 5, nw = blockDim.x >> 5;
+-    extern __shared__ __align__(8) uint32_t bmp[];
+-    int words = (span + 31) >> 5;
+-    for (int w = tid; w < words; w += blockDim.x) bmp[w] = 0;
+-    __syncthreads();
+-    int rs = A_row_ptr[i], re = A_row_ptr[i + 1];
+-    for (int p = rs + warp; p < re; p += nw) {
+-        int k = A_col_idx[p];
+-        int ks = B_row_ptr[k], ke = B_row_ptr[k + 1];
+-        for (int q = ks + lane; q < ke; q += 32) {
+-            int col = B_col_idx[q];
+-            if (col < lo0 || col >= lo0 + span) continue;
+-            if (upper_tri && col < i) continue;
+-            int bit = col - lo0;
+-            uint32_t m = 1u << (bit & 31);
+-            if ((bmp[bit >> 5] & m) == 0) atomicOr(&bmp[bit >> 5], m);
+-        }
+-    }
+-    __syncthreads();
+-    __shared__ int wcnt[32];
+-    int cnt = 0;
+-    int w4 = words & ~3;
+-    const uint4 *b4 = (const uint4*)bmp;
+-    for (int j4 = tid; j4 < (w4 >> 2); j4 += blockDim.x) {
+-        uint4 v = b4[j4];
+-        cnt += __popc(v.x) + __popc(v.y) + __popc(v.z) + __popc(v.w);
+-    }
+-    for (int w = w4 + tid; w < words; w += blockDim.x) cnt += __popc(bmp[w]);
+-    for (int off = 16; off; off >>= 1) cnt += __shfl_down_sync(0xffffffff, cnt, off);
+-    if (lane == 0) wcnt[warp] = cnt;
+-    __syncthreads();
+-    if (tid == 0) { int s = 0; for (int x = 0; x < nw; x++) s += wcnt[x]; row_nnz[i] = s; }
+-}
+-
+ static __global__ void hash_dense_bcnt_kernel(
+     const int *A_row_ptr, const int *A_col_idx,
+     const int *B_row_ptr, const int *B_col_idx,
+@@ -1275,17 +1191,6 @@ static __global__ void span_row_est_gather_kernel(const int *rows, int nr, const
+     }
+ }
+ 
+-// docs/70 §6②:合格行(span≤8×est ∧ ≤cap)的 span,否则 0 —— 供 host 定位图 SMEM 上限
+-static __global__ void elig_span_kernel(const int *rows, int nr, const int *est, const int *span_len,
+-                                 long long cap, int *out) {
+-    int j = blockIdx.x * blockDim.x + threadIdx.x;
+-    if (j < nr) {
+-        int i = rows[j];
+-        long long s = span_len[i];
+-        out[j] = (8LL * est[i] >= s && s <= cap) ? (int)s : 0;
+-    }
+-}
+-
+ static __global__ void alen_gather_kernel(const int *rows, int nr, const int *A_rp, int *alen) {
+     int j = blockIdx.x * blockDim.x + threadIdx.x;
+     if (j < nr) { int r = rows ? rows[j] : j; alen[j] = A_rp[r + 1] - A_rp[r]; }
+@@ -2661,16 +2566,6 @@ static __global__ void tier_est_stat_kernel(const int *est, const int *rows, int
+     if (acc) atomicAdd(sum_est, acc);
+ }
+ 
+-// spec92-A:bin 行群 Σa_len 归约(宽窄判据原料;单块,256 线程 atomic 累加)
+-static __global__ void bin_alen_stat_kernel(const int *A_row_ptr, const int *bucket_rows, int n,
+-                                     unsigned long long *sum_alen) {
+-    int s = threadIdx.x;
+-    unsigned long long acc = 0;
+-    for (int r = blockIdx.x * blockDim.x + s; r < n; r += gridDim.x * blockDim.x)
+-        acc += (unsigned long long)(A_row_ptr[bucket_rows[r] + 1] - A_row_ptr[bucket_rows[r]]);
+-    if (acc) atomicAdd(sum_alen, acc);
+-}
+-
+ static __global__ void margin_kernel(const long long *eoff, const int *crp, int n, long long *marg)
+ {
+     int j = blockIdx.x * blockDim.x + threadIdx.x;
+diff --git a/src/spgemm_kernel_manual.cu b/src/spgemm_kernel_manual.cu
+deleted file mode 100644
+index 7c7519158ab917f8dfab102c2fc5887af1181a00..0000000000000000000000000000000000000000
+--- a/src/spgemm_kernel_manual.cu
++++ /dev/null
+@@ -1,425 +0,0 @@
+-#include "spgemm.h"
+-#include "hash_prof.h"
+-#include <cuda_runtime.h>
+-#include <thrust/scan.h>
+-#include <thrust/sort.h>
+-#include <thrust/reduce.h>
+-#include <thrust/device_ptr.h>
+-#include <cstdio>
+-#include <cstdlib>
+-#include <cmath>
+-
+-#define CHECK_CUDA(call) do { \
+-    cudaError_t err = call; \
+-    if (err != cudaSuccess) { \
+-        fprintf(stderr, "CUDA error at %s:%d: %s\n", \
+-                __FILE__, __LINE__, cudaGetErrorString(err)); \
+-        exit(EXIT_FAILURE); \
+-    } \
+-} while(0)
+-
+-__device__ double row_dot_product(
+-    const int *col_idx, const double *val,
+-    int start_i, int end_i,
+-    int start_j, int end_j)
+-{
+-    double dot = 0.0f;
+-    int pi = start_i, pj = start_j;
+-
+-    while (pi < end_i && pj < end_j) {
+-        int ci = col_idx[pi];
+-        int cj = col_idx[pj];
+-
+-        if (ci == cj) {
+-            dot += val[pi] * val[pj];
+-            pi++;
+-            pj++;
+-        } else if (ci < cj) {
+-            pi++;
+-        } else {
+-            pj++;
+-        }
+-    }
+-
+-    return dot;
+-}
+-
+-// A x A^T
+-
+-__global__ void count_full_nnz_kernel(
+-    const int *A_row_ptr, const int *A_col_idx, const double *A_val,
+-    int A_rows,
+-    int *row_nnz)
+-{
+-    int i = blockIdx.x * blockDim.x + threadIdx.x;
+-    if (i >= A_rows) return;
+-
+-    int A_i_start = A_row_ptr[i];
+-    int A_i_end = A_row_ptr[i + 1];
+-
+-    int count = 0;
+-    for (int j = 0; j < A_rows; j++) {
+-        int A_j_start = A_row_ptr[j];
+-        int A_j_end = A_row_ptr[j + 1];
+-
+-        double dot = row_dot_product(A_col_idx, A_val,
+-                                   A_i_start, A_i_end,
+-                                   A_j_start, A_j_end);
+-
+-        if (fabsf(dot) > 1e-12f) {
+-            count++;
+-        }
+-    }
+-
+-    row_nnz[i] = count;
+-}
+-
+-__global__ void fill_full_result_kernel(
+-    const int *A_row_ptr, const int *A_col_idx, const double *A_val,
+-    int A_rows,
+-    const int *C_row_ptr,
+-    int *C_col_idx, double *C_val)
+-{
+-    int i = blockIdx.x * blockDim.x + threadIdx.x;
+-    if (i >= A_rows) return;
+-
+-    int A_i_start = A_row_ptr[i];
+-    int A_i_end = A_row_ptr[i + 1];
+-
+-    int C_start = C_row_ptr[i];
+-    int write_pos = 0;
+-
+-    for (int j = 0; j < A_rows; j++) {
+-        int A_j_start = A_row_ptr[j];
+-        int A_j_end = A_row_ptr[j + 1];
+-
+-        double dot = row_dot_product(A_col_idx, A_val,
+-                                   A_i_start, A_i_end,
+-                                   A_j_start, A_j_end);
+-
+-        if (fabsf(dot) > 1e-12f) {
+-            C_col_idx[C_start + write_pos] = j;
+-            C_val[C_start + write_pos] = dot;
+-            write_pos++;
+-        }
+-    }
+-}
+-
+-// A x A (self product) — ESC: Expand–Sort–Compress(count 中间项数 → expand 全局 COO → sort → reduce_by_key 去重 → CSR)。
+-
+-// Stage 1: 每行中间乘积数(精确,非上界:每个 a_ik 与 a_kj 各产生一条)。
+-__global__ void count_intermediates_kernel(
+-    const int *A_row_ptr, const int *A_col_idx, int A_rows, int *ub)
+-{
+-    int i = blockIdx.x * blockDim.x + threadIdx.x;
+-    if (i >= A_rows) return;
+-    long long s = 0;
+-    int rs = A_row_ptr[i], re = A_row_ptr[i + 1]; //A的第i行有这么多非0的
+-    for (int p = rs; p < re; p++) {
+-        int k = A_col_idx[p]; // 取列号 k
+-        s += (long long)(A_row_ptr[k + 1] - A_row_ptr[k]);   // nnz(A 的第 k 行)
+-    }
+-    ub[i] = (int)s;
+-}
+-
+-// Stage 2: 唯一的重计算 —— 展开所有中间项到全局 COO。
+-__global__ void expand_intermediates_kernel(
+-    const int *A_row_ptr, const int *A_col_idx, const double *A_val,
+-    int A_rows, const int *row_off,
+-    unsigned long long *key, double *val)
+-{
+-    int i = blockIdx.x;
+-    if (i >= A_rows) return;
+-
+-    __shared__ int pos;
+-    if (threadIdx.x == 0) pos = row_off[i];   // 本行在 COO 里的起始偏移
+-    __syncthreads();
+-
+-    int rs = A_row_ptr[i], re = A_row_ptr[i + 1];
+-    for (int p = rs + threadIdx.x; p < re; p += blockDim.x) {
+-        int k = A_col_idx[p];
+-        double a_ik = A_val[p];
+-        int ks = A_row_ptr[k], ke = A_row_ptr[k + 1];// 找到第k行, 去乘
+-        for (int q = ks; q < ke; q++) {
+-            int slot = atomicAdd(&pos, 1);                 // 领一个写位置(本 block 私有)
+-            key[slot] = ((unsigned long long)i << 32) | (unsigned int)A_col_idx[q];
+-            val[slot] = a_ik * A_val[q];
+-        }
+-    }
+-}
+-
+-// Stage 4: 把压缩后的 key 拆成 col,写 C_col_idx/C_val,并统计每行 nnz。
+-__global__ void finalize_csr_kernel(
+-    const unsigned long long *red_key, const double *red_val,
+-    int C_nnz, int A_rows,
+-    int *C_col_idx, double *C_val, int *C_row_nnz)
+-{
+-    int t = blockIdx.x * blockDim.x + threadIdx.x;
+-    if (t >= C_nnz) return;
+-    unsigned long long k = red_key[t];
+-    C_col_idx[t] = (int)(k & 0xffffffffu);                  // 列号 = key 低 32 位
+-    C_val[t]     = red_val[t];
+-    atomicAdd(&C_row_nnz[(int)(k >> 32)], 1);               // 行号 = key 高 32 位
+-}
+-
+-// A x A^T Host
+-
+-void spgemm_transpose_product_manual(
+-    void *A_buffer, int A_rows, int A_cols, int A_nnz,
+-    void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz)
+-{
+-    size_t A_row_ptr_size = (A_rows + 1) * sizeof(int);
+-    size_t A_col_idx_size = A_nnz * sizeof(int);
+-    size_t A_val_size = A_nnz * sizeof(double);
+-    size_t A_total_size = ALIGN8(A_row_ptr_size + A_col_idx_size) + A_val_size;
+-
+-    void *dA_buffer;
+-    CHECK_CUDA(cudaMalloc(&dA_buffer, A_total_size));
+-    CHECK_CUDA(cudaMemcpy(dA_buffer, A_buffer, A_total_size, cudaMemcpyHostToDevice));
+-
+-    char *dA_base = (char*)dA_buffer;
+-    int *dA_row_ptr = (int*)dA_base;
+-    int *dA_col_idx = (int*)(dA_base + A_row_ptr_size);
+-    double *dA_val = (double*)(dA_base + ALIGN8(A_row_ptr_size + A_col_idx_size));
+-
+-    int *dC_row_nnz;
+-    CHECK_CUDA(cudaMalloc(&dC_row_nnz, A_rows * sizeof(int)));
+-    CHECK_CUDA(cudaMemset(dC_row_nnz, 0, A_rows * sizeof(int)));
+-
+-    int block_size = 256;
+-    int grid_size = (A_rows + block_size - 1) / block_size;
+-
+-    count_full_nnz_kernel<<<grid_size, block_size>>>(
+-        dA_row_ptr, dA_col_idx, dA_val, A_rows, dC_row_nnz);
+-    CHECK_CUDA(cudaDeviceSynchronize());
+-
+-    int *dC_row_ptr;
+-    CHECK_CUDA(cudaMalloc(&dC_row_ptr, (A_rows + 1) * sizeof(int)));
+-    CHECK_CUDA(cudaMemset(dC_row_ptr, 0, sizeof(int)));
+-
+-    thrust::exclusive_scan(
+-        thrust::device_ptr<int>(dC_row_nnz),
+-        thrust::device_ptr<int>(dC_row_nnz + A_rows),
+-        thrust::device_ptr<int>(dC_row_ptr + 1));
+-
+-    int C_nnz_result;
+-    CHECK_CUDA(cudaMemcpy(&C_nnz_result, dC_row_ptr + A_rows,
+-                         sizeof(int), cudaMemcpyDeviceToHost));
+-
+-    int *dC_col_idx;
+-    double *dC_val;
+-    CHECK_CUDA(cudaMalloc(&dC_col_idx, C_nnz_result * sizeof(int)));
+-    CHECK_CUDA(cudaMalloc(&dC_val, C_nnz_result * sizeof(double)));
+-
+-    fill_full_result_kernel<<<grid_size, block_size>>>(
+-        dA_row_ptr, dA_col_idx, dA_val, A_rows,
+-        dC_row_ptr, dC_col_idx, dC_val);
+-    CHECK_CUDA(cudaDeviceSynchronize());
+-
+-    // 结果已按列号递增(j 递增遍历),无需排序
+-
+-    size_t C_row_ptr_size = (A_rows + 1) * sizeof(int);
+-    size_t C_col_idx_size = C_nnz_result * sizeof(int);
+-    size_t C_val_size = C_nnz_result * sizeof(double);
+-    size_t C_row_ptr_aligned = ALIGN8(C_row_ptr_size);
+-    size_t C_col_idx_aligned = ALIGN8(C_col_idx_size);
+-    size_t C_total_size = C_row_ptr_aligned + C_col_idx_aligned + C_val_size;
+-
+-    void *dC_buffer;
+-    CHECK_CUDA(cudaMalloc(&dC_buffer, C_total_size));
+-
+-    char *dC_base = (char*)dC_buffer;
+-    CHECK_CUDA(cudaMemcpy(dC_base, dC_row_ptr, C_row_ptr_size,
+-                         cudaMemcpyDeviceToDevice));
+-    CHECK_CUDA(cudaMemcpy(dC_base + C_row_ptr_aligned, dC_col_idx,
+-                         C_col_idx_size, cudaMemcpyDeviceToDevice));
+-    CHECK_CUDA(cudaMemcpy(dC_base + C_row_ptr_aligned + C_col_idx_aligned,
+-                         dC_val, C_val_size, cudaMemcpyDeviceToDevice));
+-
+-    void *C_buffer = nullptr;
+-    CHECK_CUDA(pinned_d2h_alloc(&C_buffer, C_total_size));
+-
+-    CHECK_CUDA(cudaMemcpy(C_buffer, dC_buffer, C_total_size,
+-                         cudaMemcpyDeviceToHost));
+-
+-    *C_buffer_out = C_buffer;
+-    *C_rows = A_rows;
+-    *C_cols = A_rows;
+-    *C_nnz = C_nnz_result;
+-
+-    cudaFree(dA_buffer);
+-    cudaFree(dC_row_nnz);
+-    cudaFree(dC_row_ptr);
+-    cudaFree(dC_col_idx);
+-    cudaFree(dC_val);
+-    cudaFree(dC_buffer);
+-}
+-
+-// A x A Host (ESC)
+-
+-void spgemm_self_product_manual(
+-    void *A_buffer, int A_rows, int A_cols, int A_nnz,
+-    void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz)
+-{
+-    dbg("[gust] start\n");
+-    // 0. A 上传到 GPU
+-    size_t A_row_ptr_size = (A_rows + 1) * sizeof(int);
+-    size_t A_col_idx_size = A_nnz * sizeof(int);
+-    size_t A_val_size = A_nnz * sizeof(double);
+-    size_t A_total_size = ALIGN8(A_row_ptr_size + A_col_idx_size) + A_val_size;
+-
+-    HashProf prof("esc-prof");
+-    // 把整个A拷贝,gustavson
+-    void *dA_buffer;
+-    CHECK_CUDA(cudaMalloc(&dA_buffer, A_total_size));
+-    prof("h2d", [&] {
+-        CHECK_CUDA(cudaMemcpy(dA_buffer, A_buffer, A_total_size, cudaMemcpyHostToDevice));
+-        dbg("[gust] h2d\n");
+-    });
+-
+-    char *dA_base = (char*)dA_buffer;
+-    int *dA_row_ptr = (int*)dA_base;
+-    int *dA_col_idx = (int*)(dA_base + A_row_ptr_size);
+-    double *dA_val = (double*)(dA_base + ALIGN8(A_row_ptr_size + A_col_idx_size));
+-
+-    const int block = 256;
+-
+-    // Stage 1: 每行中间乘积数(便宜符号阶段,无 hash/原子)
+-    dbg("ESC: count intermediates begin\n");
+-    int *d_ub; //d_ub是每一行的upper_bound
+-    CHECK_CUDA(cudaMalloc(&d_ub, A_rows * sizeof(int)));
+-    prof("count", [&] {
+-        int grid = (A_rows + block - 1) / block;
+-        // 利用每一行的nnz来粗略计算C的nnz的上界
+-        count_intermediates_kernel<<<grid, block>>>(
+-            dA_row_ptr, dA_col_idx, A_rows, d_ub);
+-        CHECK_CUDA(cudaDeviceSynchronize());
+-        dbg("[gust] count\n");
+-    });
+-
+-    // Stage 1b: 前缀和得每行写偏移; off[A_rows] = 总中间项数
+-    int *d_off;
+-    CHECK_CUDA(cudaMalloc(&d_off, (A_rows + 1) * sizeof(int)));
+-    CHECK_CUDA(cudaMemset(d_off, 0, sizeof(int)));                 // off[0] = 0
+-    int total_ub;
+-    prof("scan", [&] {
+-        // inclusive_scan 写到 off+1:得 off=[0, ub0, ub0+ub1, …, total],行偏移正确
+-        thrust::inclusive_scan(thrust::device_ptr<int>(d_ub),
+-                               thrust::device_ptr<int>(d_ub + A_rows),
+-                               thrust::device_ptr<int>(d_off + 1));
+-        CHECK_CUDA(cudaMemcpy(&total_ub, d_off + A_rows, sizeof(int), cudaMemcpyDeviceToHost));
+-        dbg("[gust] scan\n");
+-    });
+-
+-    // Stage 2: 展开(唯一的重计算)写全局 COO(key, val)
+-    unsigned long long *d_key;
+-    double *d_val;
+-    CHECK_CUDA(cudaMalloc(&d_key, (size_t)total_ub * sizeof(unsigned long long)));
+-    CHECK_CUDA(cudaMalloc(&d_val, (size_t)total_ub * sizeof(double)));
+-    prof("expand", [&] {
+-        dbg("ESC: expand begin (%d intermediates)\n", total_ub);
+-        expand_intermediates_kernel<<<A_rows, block>>>(
+-            dA_row_ptr, dA_col_idx, dA_val, A_rows, d_off, d_key, d_val);
+-        CHECK_CUDA(cudaDeviceSynchronize());
+-        dbg("[gust] expand\n");
+-    });
+-
+-    // Stage 3: 按 key=(row<<32|col) 全局排序
+-    prof("sort", [&] {
+-        dbg("ESC: sort_by_key begin\n");
+-        thrust::sort_by_key(thrust::device_ptr<unsigned long long>(d_key),
+-                            thrust::device_ptr<unsigned long long>(d_key + total_ub),
+-                            thrust::device_ptr<double>(d_val));
+-        CHECK_CUDA(cudaDeviceSynchronize());
+-        dbg("[gust] sort\n");
+-    });
+-
+-    // Stage 3b: 相邻同 key 求和去重 → (red_key, red_val)
+-    unsigned long long *d_rk;
+-    double *d_rv;
+-    CHECK_CUDA(cudaMalloc(&d_rk, (size_t)total_ub * sizeof(unsigned long long)));
+-    CHECK_CUDA(cudaMalloc(&d_rv, (size_t)total_ub * sizeof(double)));
+-    int C_nnz_result;
+-    prof("reduce", [&] {
+-        dbg("ESC: reduce_by_key begin\n");
+-        thrust::pair<thrust::device_ptr<unsigned long long>,
+-                     thrust::device_ptr<double> > red_end =
+-            thrust::reduce_by_key(
+-                thrust::device_ptr<unsigned long long>(d_key),
+-                thrust::device_ptr<unsigned long long>(d_key + total_ub),
+-                thrust::device_ptr<double>(d_val),
+-                thrust::device_ptr<unsigned long long>(d_rk),
+-                thrust::device_ptr<double>(d_rv));
+-        C_nnz_result = (int)(red_end.first - thrust::device_ptr<unsigned long long>(d_rk));
+-        CHECK_CUDA(cudaDeviceSynchronize());
+-        dbg("[gust] reduce\n");
+-    });
+-    cudaFree(d_key);          // COO 不再需要
+-    cudaFree(d_val);
+-
+-    // Stage 4: 拆 key→col 写 C_col_idx/C_val,统计每行 nnz
+-    int *dC_col_idx;
+-    double *dC_val;
+-    int *dC_row_nnz;
+-    CHECK_CUDA(cudaMalloc(&dC_col_idx, (size_t)C_nnz_result * sizeof(int)));
+-    CHECK_CUDA(cudaMalloc(&dC_val, (size_t)C_nnz_result * sizeof(double)));
+-    CHECK_CUDA(cudaMalloc(&dC_row_nnz, A_rows * sizeof(int)));
+-    CHECK_CUDA(cudaMemset(dC_row_nnz, 0, A_rows * sizeof(int)));
+-    // Stage 4b: 每行 nnz → C_row_ptr
+-    int *dC_row_ptr;
+-    CHECK_CUDA(cudaMalloc(&dC_row_ptr, (A_rows + 1) * sizeof(int)));
+-    CHECK_CUDA(cudaMemset(dC_row_ptr, 0, sizeof(int)));
+-    prof("final", [&] {
+-        int grid = (C_nnz_result + block - 1) / block;
+-        finalize_csr_kernel<<<grid, block>>>(
+-            d_rk, d_rv, C_nnz_result, A_rows, dC_col_idx, dC_val, dC_row_nnz);
+-        CHECK_CUDA(cudaDeviceSynchronize());
+-        thrust::inclusive_scan(thrust::device_ptr<int>(dC_row_nnz),
+-                               thrust::device_ptr<int>(dC_row_nnz + A_rows),
+-                               thrust::device_ptr<int>(dC_row_ptr + 1));
+-        dbg("[gust] final\n");
+-    });
+-    cudaFree(d_rk);
+-    cudaFree(d_rv);
+-
+-    // 打包成单块 + D2H
+-    size_t C_row_ptr_size = (A_rows + 1) * sizeof(int);
+-    size_t C_col_idx_size = (size_t)C_nnz_result * sizeof(int);
+-    size_t C_val_size = (size_t)C_nnz_result * sizeof(double);
+-    size_t C_row_ptr_aligned = ALIGN8(C_row_ptr_size);
+-    size_t C_col_idx_aligned = ALIGN8(C_col_idx_size);
+-    size_t C_total_size = C_row_ptr_aligned + C_col_idx_aligned + C_val_size;
+-
+-    void *dC_buffer;
+-    CHECK_CUDA(cudaMalloc(&dC_buffer, C_total_size));
+-    char *dC_base = (char*)dC_buffer;
+-    prof("pack", [&] {
+-        CHECK_CUDA(cudaMemcpy(dC_base, dC_row_ptr, C_row_ptr_size, cudaMemcpyDeviceToDevice));
+-        CHECK_CUDA(cudaMemcpy(dC_base + C_row_ptr_aligned, dC_col_idx,
+-                              C_col_idx_size, cudaMemcpyDeviceToDevice));
+-        CHECK_CUDA(cudaMemcpy(dC_base + C_row_ptr_aligned + C_col_idx_aligned,
+-                              dC_val, C_val_size, cudaMemcpyDeviceToDevice));
+-        dbg("[gust] pack\n");
+-    });
+-
+-    void *C_buffer = nullptr;
+-    CHECK_CUDA(pinned_d2h_alloc(&C_buffer, C_total_size));
+-    prof("d2h", [&] {
+-        CHECK_CUDA(cudaMemcpy(C_buffer, dC_buffer, C_total_size, cudaMemcpyDeviceToHost));
+-        dbg("[gust] d2h\n");
+-    });
+-
+-    *C_buffer_out = C_buffer;
+-    *C_rows = A_rows;
+-    *C_cols = A_cols;
+-    *C_nnz = C_nnz_result;
+-
+-    cudaFree(dA_buffer);
+-    cudaFree(d_ub);
+-    cudaFree(d_off);
+-    cudaFree(dC_col_idx);
+-    cudaFree(dC_val);
+-    cudaFree(dC_row_nnz);
+-    cudaFree(dC_row_ptr);
+-    cudaFree(dC_buffer);
+-}
+diff --git a/src/spgemm_merge.cu b/src/spgemm_merge.cu
+index 20563f51a70b1edbd70c9e37c95312272a48e847..cacb24227b0311327f129c70dac4d9bfc40e0ec6 100644
+--- a/src/spgemm_merge.cu
++++ b/src/spgemm_merge.cu
+@@ -11,8 +11,6 @@
+ #include <cstdlib>
+ #include <vector>
+ 
+-// Serial k-way Merge 版自乘 C=A·A:对行内有序列链做 merge,省掉 sort+reduce。
+-
+ // DEFENSE(2026-08-25,GPU wedge 三连教训):warp-merge 主循环硬上界。
+ // 每次迭代至少消费 1 个中间积 ⇒ 合法迭代数 ≤ 行 flop,远低于此 cap;
+ // 不变量破坏时输出错误而非挂死 —— 保证 kernel 必然终止(同 att_tiered 的 ATT_LOOP_CAP 手法)。
+@@ -27,468 +25,6 @@
+     } \
+ } while(0)
+ 
+-// 复用 manual.cu 的 count kernel(只数每行中间项数,无 hash/原子)
+-extern __global__ void count_intermediates_kernel(
+-    const int *A_row_ptr, const int *A_col_idx, int A_rows, int *ub);
+-
+-// Stage 2(串行):中间项写全局 COO,key=(row<<32|col);每个 k 是一段连续 col-有序段供 merge 归并。
+-__global__ void expand_serial_kernel(
+-    const int *A_row_ptr, const int *A_col_idx, const double *A_val,
+-    int A_rows, const int *row_off,
+-    unsigned long long *key, double *val)
+-{
+-    int i = blockIdx.x;            // 每行一个 block
+-    if (i >= A_rows) return;       // blockDim = 1,只有 thread 0
+-    int rs = A_row_ptr[i], re = A_row_ptr[i + 1];
+-    int slot = row_off[i];
+-    for (int p = rs; p < re; p++) {
+-        int k = A_col_idx[p];
+-        double a_ik = A_val[p];
+-        int ks = A_row_ptr[k], ke = A_row_ptr[k + 1];   // A 的第 k 行(列有序)
+-        for (int q = ks; q < ke; q++) {
+-            key[slot] = ((unsigned long long)i << 32) | (unsigned int)A_col_idx[q];
+-            val[slot] = a_ik * A_val[q];
+-            slot++;
+-        }
+-    }
+-}
+-
+-// Stage 3(串行 k-way merge + dedup + sum):thread 0 归并 num_k 条有序链 → 去重有序 (col,val) + per-row nnz。
+-__global__ void merge_serial_kernel(
+-    const int *A_row_ptr, const int *A_col_idx,
+-    int A_rows, const int *row_off,
+-    const unsigned long long *key, const double *val,
+-    int *out_col, double *out_val, int *row_nnz)
+-{
+-    int i = blockIdx.x;            // 每行一个 block
+-    if (i >= A_rows) return;       // blockDim = 1,thread 0
+-    int rs = A_row_ptr[i], re = A_row_ptr[i + 1];
+-    int num_k = re - rs;           // 要归并的列链数
+-    int base = row_off[i];
+-
+-    extern __shared__ __align__(8) int smem[];
+-    int *seg_cur = smem;           // [num_k] 每条链当前读位置
+-    int *seg_end = smem + num_k;   // [num_k] 每条链结束位置
+-
+-    // 初始化 num_k 条链的边界:第 p 段 = A[k_p,:],k_p=A_col_idx[rs+p],长=nnz(A[k_p,:])
+-    int cum = base;
+-    for (int p = 0; p < num_k; p++) {
+-        int k = A_col_idx[rs + p];
+-        seg_cur[p] = cum;
+-        cum += A_row_ptr[k + 1] - A_row_ptr[k];
+-        seg_end[p] = cum;
+-    }
+-    // 此处 cum == row_off[i] + d_ub[i] == row_off[i+1]
+-
+-    int out_idx = 0;
+-    while (true) {
+-        // 1) 扫所有链头部取最小 col
+-        int min_col = 0x7fffffff;
+-        for (int p = 0; p < num_k; p++) {
+-            int pos = seg_cur[p];
+-            if (pos < seg_end[p]) {
+-                int col = (int)(key[pos] & 0xffffffffu);
+-                if (col < min_col) min_col = col;
+-            }
+-        }
+-        if (min_col == 0x7fffffff) break;          // 所有链耗尽
+-
+-        // 2) 求和所有头部 == min_col 的链,并前进
+-        double sum = 0.0f;
+-        for (int p = 0; p < num_k; p++) {
+-            int pos = seg_cur[p];
+-            if (pos < seg_end[p] && (int)(key[pos] & 0xffffffffu) == min_col) {
+-                sum += val[pos];
+-                seg_cur[p] = pos + 1;
+-            }
+-        }
+-
+-        // 3) 输出(写到本行的 upper-bound slot,行内有间隙,之后 compact 压紧)
+-        out_col[base + out_idx] = min_col;
+-        out_val[base + out_idx] = sum;
+-        out_idx++;
+-    }
+-    row_nnz[i] = out_idx;
+-}
+-
+-// Stage 3b(compact):merge 输出在 upper-bound slot(行间有间隙),按 C_row_ptr 压成连续 CSR。
+-__global__ void compact_kernel(
+-    const int *row_off, const int *row_nnz, const int *C_row_ptr,
+-    const int *in_col, const double *in_val,
+-    int *out_col, double *out_val, int A_rows)
+-{
+-    int i = blockIdx.x;
+-    if (i >= A_rows) return;
+-    int src = row_off[i];
+-    int dst = C_row_ptr[i];
+-    int n = row_nnz[i];
+-    for (int t = threadIdx.x; t < n; t += blockDim.x) {
+-        out_col[dst + t] = in_col[src + t];
+-        out_val[dst + t] = in_val[src + t];
+-    }
+-}
+-
+-// Host
+-
+-void spgemm_self_product_merge(
+-    void *A_buffer, int A_rows, int A_cols, int A_nnz,
+-    void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz)
+-{
+-    dbg("[merge] start\n");
+-
+-    size_t A_row_ptr_size = (A_rows + 1) * sizeof(int);
+-    size_t A_col_idx_size = A_nnz * sizeof(int);
+-    size_t A_val_size = A_nnz * sizeof(double);
+-    size_t A_total_size = ALIGN8(A_row_ptr_size + A_col_idx_size) + A_val_size;
+-
+-    void *dA_buffer;
+-    CHECK_CUDA(cudaMalloc(&dA_buffer, A_total_size));
+-    CHECK_CUDA(cudaMemcpy(dA_buffer, A_buffer, A_total_size, cudaMemcpyHostToDevice));
+-    dbg("[merge] h2d\n");
+-
+-    char *dA_base = (char*)dA_buffer;
+-    int *dA_row_ptr = (int*)dA_base;
+-    int *dA_col_idx = (int*)(dA_base + A_row_ptr_size);
+-    double *dA_val = (double*)(dA_base + ALIGN8(A_row_ptr_size + A_col_idx_size));
+-
+-    const int block = HASH_BLOCK_STRUCT;
+-
+-    // host 扫 pinned A_row_ptr 得 max_row_nnz → merge kernel 的 shared mem(seg_cur+seg_end)
+-    const int *h_row_ptr = (const int*)A_buffer;
+-    int max_row_nnz = 0;
+-    for (int i = 0; i < A_rows; i++) {
+-        int nn = h_row_ptr[i + 1] - h_row_ptr[i];
+-        if (nn > max_row_nnz) max_row_nnz = nn;
+-    }
+-    size_t merge_smem = (size_t)max_row_nnz * 2 * sizeof(int);
+-    // 动态 shared > 48KB 时需显式 opt-in(H100 上限 ~228KB);本数据集 max_row_nnz 很小,留防御
+-    if (merge_smem > SMEM_DEFAULT_MAX - SMEM_STATIC_HEADROOM) {
+-        CHECK_CUDA(cudaFuncSetAttribute(merge_serial_kernel,
+-            cudaFuncAttributeMaxDynamicSharedMemorySize, (int)merge_smem));
+-    }
+-
+-    // Stage 1: 每行中间项数(复用 count kernel)
+-    dbg("merge: count begin\n");
+-    int *d_ub;
+-    CHECK_CUDA(cudaMalloc(&d_ub, A_rows * sizeof(int)));
+-    {
+-        int grid = (A_rows + block - 1) / block;
+-        count_intermediates_kernel<<<grid, block>>>(
+-            dA_row_ptr, dA_col_idx, A_rows, d_ub);
+-    }
+-    CHECK_CUDA(cudaDeviceSynchronize());
+-    dbg("[merge] count\n");
+-
+-    // Stage 1b: 前缀和得每行写偏移;off[A_rows]=总中间项数
+-    int *d_off;
+-    CHECK_CUDA(cudaMalloc(&d_off, (A_rows + 1) * sizeof(int)));
+-    CHECK_CUDA(cudaMemset(d_off, 0, sizeof(int)));
+-    thrust::inclusive_scan(thrust::device_ptr<int>(d_ub),
+-                           thrust::device_ptr<int>(d_ub + A_rows),
+-                           thrust::device_ptr<int>(d_off + 1));
+-    int total_ub;
+-    CHECK_CUDA(cudaMemcpy(&total_ub, d_off + A_rows, sizeof(int), cudaMemcpyDeviceToHost));
+-    dbg("[merge] scan\n");
+-
+-    // Stage 2: 串行展开(每 k 连续有序段)写全局 COO(key,val)
+-    unsigned long long *d_key;
+-    double *d_val;
+-    CHECK_CUDA(cudaMalloc(&d_key, (size_t)total_ub * sizeof(unsigned long long)));
+-    CHECK_CUDA(cudaMalloc(&d_val, (size_t)total_ub * sizeof(double)));
+-    dbg("merge: expand_serial begin (%d intermediates)\n", total_ub);
+-    expand_serial_kernel<<<A_rows, 1>>>(
+-        dA_row_ptr, dA_col_idx, dA_val, A_rows, d_off, d_key, d_val);
+-    CHECK_CUDA(cudaDeviceSynchronize());
+-    dbg("[merge] expand\n");
+-
+-    // Stage 3: 串行 k-way merge + dedup + sum → (out_col,out_val),row_nnz
+-    int *d_out_col;
+-    double *d_out_val;
+-    int *d_row_nnz;
+-    CHECK_CUDA(cudaMalloc(&d_out_col, (size_t)total_ub * sizeof(int)));
+-    CHECK_CUDA(cudaMalloc(&d_out_val, (size_t)total_ub * sizeof(double)));
+-    CHECK_CUDA(cudaMalloc(&d_row_nnz, A_rows * sizeof(int)));
+-    dbg("merge: merge_serial begin\n");
+-    merge_serial_kernel<<<A_rows, 1, merge_smem>>>(
+-        dA_row_ptr, dA_col_idx, A_rows, d_off, d_key, d_val,
+-        d_out_col, d_out_val, d_row_nnz);
+-    CHECK_CUDA(cudaDeviceSynchronize());
+-    dbg("[merge] merge\n");
+-    cudaFree(d_key);
+-    cudaFree(d_val);
+-
+-    // Stage 3b: scan row_nnz → C_row_ptr;读 C_nnz
+-    int *dC_row_ptr;
+-    CHECK_CUDA(cudaMalloc(&dC_row_ptr, (A_rows + 1) * sizeof(int)));
+-    CHECK_CUDA(cudaMemset(dC_row_ptr, 0, sizeof(int)));
+-    thrust::inclusive_scan(thrust::device_ptr<int>(d_row_nnz),
+-                           thrust::device_ptr<int>(d_row_nnz + A_rows),
+-                           thrust::device_ptr<int>(dC_row_ptr + 1));
+-    int C_nnz_result;
+-    CHECK_CUDA(cudaMemcpy(&C_nnz_result, dC_row_ptr + A_rows,
+-                         sizeof(int), cudaMemcpyDeviceToHost));
+-    dbg("[merge] final\n");
+-
+-    // Stage 3c: compact 到连续 CSR
+-    int *dC_col_idx;
+-    double *dC_val;
+-    CHECK_CUDA(cudaMalloc(&dC_col_idx, (size_t)C_nnz_result * sizeof(int)));
+-    CHECK_CUDA(cudaMalloc(&dC_val, (size_t)C_nnz_result * sizeof(double)));
+-    compact_kernel<<<A_rows, block>>>(
+-        d_off, d_row_nnz, dC_row_ptr, d_out_col, d_out_val, dC_col_idx, dC_val, A_rows);
+-    CHECK_CUDA(cudaDeviceSynchronize());
+-    cudaFree(d_out_col);
+-    cudaFree(d_out_val);
+-    cudaFree(d_row_nnz);
+-    dbg("[merge] compact\n");
+-
+-    // 打包成单块 + D2H(与 manual 相同)
+-    size_t C_row_ptr_size = (A_rows + 1) * sizeof(int);
+-    size_t C_col_idx_size = (size_t)C_nnz_result * sizeof(int);
+-    size_t C_val_size = (size_t)C_nnz_result * sizeof(double);
+-    size_t C_row_ptr_aligned = ALIGN8(C_row_ptr_size);
+-    size_t C_col_idx_aligned = ALIGN8(C_col_idx_size);
+-    size_t C_total_size = C_row_ptr_aligned + C_col_idx_aligned + C_val_size;
+-
+-    void *dC_buffer;
+-    CHECK_CUDA(cudaMalloc(&dC_buffer, C_total_size));
+-    char *dC_base = (char*)dC_buffer;
+-    CHECK_CUDA(cudaMemcpy(dC_base, dC_row_ptr, C_row_ptr_size, cudaMemcpyDeviceToDevice));
+-    CHECK_CUDA(cudaMemcpy(dC_base + C_row_ptr_aligned, dC_col_idx,
+-                          C_col_idx_size, cudaMemcpyDeviceToDevice));
+-    CHECK_CUDA(cudaMemcpy(dC_base + C_row_ptr_aligned + C_col_idx_aligned,
+-                          dC_val, C_val_size, cudaMemcpyDeviceToDevice));
+-    dbg("[merge] pack\n");
+-
+-    void *C_buffer = nullptr;
+-    CHECK_CUDA(pinned_d2h_alloc(&C_buffer, C_total_size));
+-    CHECK_CUDA(cudaMemcpy(C_buffer, dC_buffer, C_total_size, cudaMemcpyDeviceToHost));
+-    dbg("[merge] d2h\n");
+-
+-    *C_buffer_out = C_buffer;
+-    *C_rows = A_rows;
+-    *C_cols = A_cols;
+-    *C_nnz = C_nnz_result;
+-
+-    cudaFree(dA_buffer);
+-    cudaFree(d_ub);
+-    cudaFree(d_off);
+-    cudaFree(dC_row_ptr);
+-    cudaFree(dC_col_idx);
+-    cudaFree(dC_val);
+-    cudaFree(dC_buffer);
+-}
+-
+-// v2:并行 k-way merge(warp-per-row 协作,直接读 A 无 expand;warp-shuffle min/sum 归约治重行 straggler)。
+-__global__ void merge_warp_kernel(
+-    const int *A_row_ptr, const int *A_col_idx, const double *A_val,
+-    int A_rows, const int *row_off,
+-    int *out_col, double *out_val, int *row_nnz)
+-{
+-    int i = blockIdx.x;                 // 每行一个 block
+-    if (i >= A_rows) return;
+-    int lane = threadIdx.x;             // blockDim = 32(1 warp)
+-
+-    int rs = A_row_ptr[i], re = A_row_ptr[i + 1];
+-    int num_k = re - rs;                // 要归并的列链数
+-    int base = row_off[i];
+-
+-    extern __shared__ __align__(8) int smem[];
+-    int   *seg_ptr = smem;                  // [num_k] 每条链当前读位置(指向 A)
+-    int   *seg_end = smem + num_k;          // [num_k] 每条链结束位置
+-    double *weight  = (double*)(smem + 2*num_k); // [num_k] a_{i,k_p}
+-
+-    // (装载)每个 lane 认领 ⌈num_k/32⌉ 条链的描述符:k_p=A_col_idx[rs+p]
+-    for (int p = lane; p < num_k; p += 32) {
+-        int k = A_col_idx[rs + p];
+-        seg_ptr[p] = A_row_ptr[k];
+-        seg_end[p] = A_row_ptr[k + 1];
+-        weight[p]  = A_val[rs + p];
+-    }
+-    __syncwarp();
+-
+-    int out_idx = 0;
+-    while (true) {
+-        // (1) 每个 lane 在自己持有的链里找局部最小头列(直接读 A,32 路并发隐藏延迟)
+-        int mymin = 0x7fffffff;
+-        for (int p = lane; p < num_k; p += 32) {
+-            int pos = seg_ptr[p];
+-            if (pos < seg_end[p]) {
+-                int col = A_col_idx[pos];
+-                if (col < mymin) mymin = col;
+-            }
+-        }
+-        // (2) warp shuffle min-归约 → wmin(全 warp 一致)
+-        int wmin = mymin;
+-        for (int off = 16; off > 0; off >>= 1) {
+-            int v = __shfl_xor_sync(0xffffffff, wmin, off);
+-            if (v < wmin) wmin = v;
+-        }
+-        if (wmin == 0x7fffffff) break;       // 所有链耗尽
+-
+-        // (3) 每个 lane:头部==wmin 的链,累加 weight*A_val 并前进
+-        double mysum = 0.0f;
+-        for (int p = lane; p < num_k; p += 32) {
+-            int pos = seg_ptr[p];
+-            if (pos < seg_end[p] && A_col_idx[pos] == wmin) {
+-                mysum += weight[p] * A_val[pos];
+-                seg_ptr[p] = pos + 1;
+-            }
+-        }
+-        // (4) warp shuffle sum-归约 → 全 warp 都拿到总和
+-        for (int off = 16; off > 0; off >>= 1)
+-            mysum += __shfl_xor_sync(0xffffffff, mysum, off);
+-
+-        // (5) lane0 输出(out_idx 全 warp 同步递增)
+-        if (lane == 0) {
+-            out_col[base + out_idx] = wmin;
+-            out_val[base + out_idx] = mysum;
+-        }
+-        out_idx++;
+-    }
+-    if (lane == 0) row_nnz[i] = out_idx;
+-}
+-
+-// v2 Host
+-
+-void spgemm_self_product_merge2(
+-    void *A_buffer, int A_rows, int A_cols, int A_nnz,
+-    void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz)
+-{
+-    dbg("[mrg2] start\n");
+-    HashProf prof("mrg2-prof");
+-
+-    size_t A_row_ptr_size = (A_rows + 1) * sizeof(int);
+-    size_t A_col_idx_size = A_nnz * sizeof(int);
+-    size_t A_val_size = A_nnz * sizeof(double);
+-    size_t A_total_size = ALIGN8(A_row_ptr_size + A_col_idx_size) + A_val_size;
+-
+-    void *dA_buffer;
+-    CHECK_CUDA(cudaMalloc(&dA_buffer, A_total_size));
+-    prof("h2d", [&]{ CHECK_CUDA(cudaMemcpy(dA_buffer, A_buffer, A_total_size, cudaMemcpyHostToDevice)); });
+-    dbg("[mrg2] h2d\n");
+-
+-    char *dA_base = (char*)dA_buffer;
+-    int *dA_row_ptr = (int*)dA_base;
+-    int *dA_col_idx = (int*)(dA_base + A_row_ptr_size);
+-    double *dA_val = (double*)(dA_base + ALIGN8(A_row_ptr_size + A_col_idx_size));
+-
+-    const int block = HASH_BLOCK_STRUCT;
+-
+-    const int *h_row_ptr = (const int*)A_buffer;
+-    int max_row_nnz = 0;
+-    for (int i = 0; i < A_rows; i++) {
+-        int nn = h_row_ptr[i + 1] - h_row_ptr[i];
+-        if (nn > max_row_nnz) max_row_nnz = nn;
+-    }
+-    size_t merge_smem = (size_t)max_row_nnz * (2 * sizeof(int) + sizeof(double));   // seg_ptr+seg_end[int]+weight[double]
+-    if (merge_smem > SMEM_DEFAULT_MAX - SMEM_STATIC_HEADROOM) {
+-        CHECK_CUDA(cudaFuncSetAttribute(merge_warp_kernel,
+-            cudaFuncAttributeMaxDynamicSharedMemorySize, (int)merge_smem));
+-    }
+-
+-    // Stage 1: 每行中间项数(复用 count kernel)
+-    int *d_ub;
+-    CHECK_CUDA(cudaMalloc(&d_ub, A_rows * sizeof(int)));
+-    prof("count", [&]{
+-        int grid = (A_rows + block - 1) / block;
+-        count_intermediates_kernel<<<grid, block>>>(
+-            dA_row_ptr, dA_col_idx, A_rows, d_ub);
+-    });
+-    dbg("[mrg2] count\n");
+-
+-    // Stage 1b: 前缀和得每行写偏移;off[A_rows]=总中间项数(=输出上界)
+-    int *d_off;
+-    CHECK_CUDA(cudaMalloc(&d_off, (A_rows + 1) * sizeof(int)));
+-    CHECK_CUDA(cudaMemset(d_off, 0, sizeof(int)));
+-    int total_ub;
+-    prof("scan", [&]{
+-        thrust::inclusive_scan(thrust::device_ptr<int>(d_ub),
+-                               thrust::device_ptr<int>(d_ub + A_rows),
+-                               thrust::device_ptr<int>(d_off + 1));
+-        CHECK_CUDA(cudaMemcpy(&total_ub, d_off + A_rows, sizeof(int), cudaMemcpyDeviceToHost));
+-    });
+-    dbg("[mrg2] scan\n");
+-
+-    // Stage 2: 并行 k-way merge(1 warp/row)→ out_col/out_val + row_nnz
+-    int *d_out_col;
+-    double *d_out_val;
+-    int *d_row_nnz;
+-    CHECK_CUDA(cudaMalloc(&d_out_col, (size_t)total_ub * sizeof(int)));
+-    CHECK_CUDA(cudaMalloc(&d_out_val, (size_t)total_ub * sizeof(double)));
+-    CHECK_CUDA(cudaMalloc(&d_row_nnz, A_rows * sizeof(int)));
+-    prof("merge", [&]{
+-        merge_warp_kernel<<<A_rows, 32, merge_smem>>>(
+-            dA_row_ptr, dA_col_idx, dA_val, A_rows, d_off,
+-            d_out_col, d_out_val, d_row_nnz);
+-    });
+-    dbg("[mrg2] merge\n");
+-
+-    // Stage 2b: scan row_nnz → C_row_ptr;读 C_nnz
+-    int *dC_row_ptr;
+-    CHECK_CUDA(cudaMalloc(&dC_row_ptr, (A_rows + 1) * sizeof(int)));
+-    CHECK_CUDA(cudaMemset(dC_row_ptr, 0, sizeof(int)));
+-    int C_nnz_result;
+-    prof("final", [&]{
+-        thrust::inclusive_scan(thrust::device_ptr<int>(d_row_nnz),
+-                               thrust::device_ptr<int>(d_row_nnz + A_rows),
+-                               thrust::device_ptr<int>(dC_row_ptr + 1));
+-        CHECK_CUDA(cudaMemcpy(&C_nnz_result, dC_row_ptr + A_rows,
+-                             sizeof(int), cudaMemcpyDeviceToHost));
+-    });
+-    dbg("[mrg2] final\n");
+-
+-    // Stage 2c: compact 到连续 CSR(复用 compact_kernel)
+-    int *dC_col_idx;
+-    double *dC_val;
+-    CHECK_CUDA(cudaMalloc(&dC_col_idx, (size_t)C_nnz_result * sizeof(int)));
+-    CHECK_CUDA(cudaMalloc(&dC_val, (size_t)C_nnz_result * sizeof(double)));
+-    prof("compact", [&]{
+-        compact_kernel<<<A_rows, block>>>(
+-            d_off, d_row_nnz, dC_row_ptr, d_out_col, d_out_val, dC_col_idx, dC_val, A_rows);
+-    });
+-    cudaFree(d_out_col);
+-    cudaFree(d_out_val);
+-    cudaFree(d_row_nnz);
+-    dbg("[mrg2] compact\n");
+-
+-    // 打包成单块 + D2H(pack D2D 归入 d2h,不计 compute)
+-    size_t C_row_ptr_size = (A_rows + 1) * sizeof(int);
+-    size_t C_col_idx_size = (size_t)C_nnz_result * sizeof(int);
+-    size_t C_val_size = (size_t)C_nnz_result * sizeof(double);
+-    size_t C_row_ptr_aligned = ALIGN8(C_row_ptr_size);
+-    size_t C_col_idx_aligned = ALIGN8(C_col_idx_size);
+-    size_t C_total_size = C_row_ptr_aligned + C_col_idx_aligned + C_val_size;
+-
+-    void *dC_buffer;
+-    CHECK_CUDA(cudaMalloc(&dC_buffer, C_total_size));
+-    char *dC_base = (char*)dC_buffer;
+-    void *C_buffer = nullptr;
+-    CHECK_CUDA(pinned_d2h_alloc(&C_buffer, C_total_size));
+-    prof("d2h", [&]{
+-        CHECK_CUDA(cudaMemcpy(dC_base, dC_row_ptr, C_row_ptr_size, cudaMemcpyDeviceToDevice));
+-        CHECK_CUDA(cudaMemcpy(dC_base + C_row_ptr_aligned, dC_col_idx,
+-                              C_col_idx_size, cudaMemcpyDeviceToDevice));
+-        CHECK_CUDA(cudaMemcpy(dC_base + C_row_ptr_aligned + C_col_idx_aligned,
+-                              dC_val, C_val_size, cudaMemcpyDeviceToDevice));
+-        CHECK_CUDA(cudaMemcpy(C_buffer, dC_buffer, C_total_size, cudaMemcpyDeviceToHost));
+-    });
+-    dbg("[mrg2] d2h\n");
+-
+-    *C_buffer_out = C_buffer;
+-    *C_rows = A_rows;
+-    *C_cols = A_cols;
+-    *C_nnz = C_nnz_result;
+-
+-    cudaFree(dA_buffer);
+-    cudaFree(d_ub);
+-    cudaFree(d_off);
+-    cudaFree(dC_row_ptr);
+-    cudaFree(dC_col_idx);
+-    cudaFree(dC_val);
+-    cudaFree(dC_buffer);
+-}
+-
+ // merge3:列域分 K 桶 × (row,bucket) 一块 warp-merge,把重行串行链切 K 段并行治 straggler。
+ 
+ // 二分:返回 [lo,hi) 内第一个 arr[idx] >= val 的下标(都 < val 则返回 hi)
