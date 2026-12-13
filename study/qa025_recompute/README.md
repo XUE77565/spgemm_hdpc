@@ -890,3 +890,23 @@ for s in wall_scope ocean_phase_sum midband_decomp output_roof; do python3 $s.py
 - `wall_scope.py` 与 `ocean_phase_sum.py` 用的是 10-15 的件，且我方的墙钟取自 DBG 件：剖析器每个相位边界要同步一次并打一行（1138_bus 的时间线上约 8 µs），所以"墙钟对墙钟"是上界；"相位和对相位和"把两边相位之外的时间都扔掉，对我方偏宽。两个数把真值夹在中间。log 的相位和与 `batch_437.csv` 的 ADPT 列有 359/433 阵在 0.2% 内相同，其余（多为 bcsstk 族）csv 的值更大，原因没有查；两个脚本里我方一侧都只用 log 内的数。
 - `midband_decomp.py` 两边不同场：我方是夜 1 的 c23 臂，Ocean 各阶段是 10-15 的份额乘 confirm23 的 total。相位表只记了 11 个相位，所以只留"九个计算相位之和 ÷ confirm23 的我方一栏"在 0.93–1.07 的 298 阵。
 - `output_roof.py` 的带宽 1.5 TB/s 是答二十三由 est_scan 斜率折算的数，不是量出来的；屋顶不含排序、行指针与发射开销。我方对 Ocean 的 1.60 倍不依赖这个取值。
+
+## 第二十六批（main@ec09579，对应 qa-032 的"答 @外部模型（二十五）"，在 `dialog/qa-032-scope2-ask.md`）
+
+2 个脚本，只用 Python 标准库，第一个参数是仓库根。都不 import、不运行任何项目程序；只读库内的 log、json 与 csv，不写文件。
+
+```bash
+cd study/qa025_recompute
+for s in scope_refine scope_tail; do python3 $s.py ../..; done
+```
+
+| 脚本 | 读什么 | 出什么 |
+|---|---|---|
+| `scope_refine.py` | `compare/batch437/prof/*__ADPT.log`（10-15 批）、`compare/batch437/ocn_stats/*.json`、`compare/l0_337/b_337.csv` | 按"输入在设备上 → 输出在设备上"把计时轮重切：圈 A（扫描 + 管线）÷ Ocean = 1.373，每个相位边界扣 8 µs 后 1.290，圈 B（再加释放）1.582；337 清单 1.559 / 1.538 / 1.745；其余 91 阵 0.858 / 0.674 / 1.101；七个带各一行；"输出段"（回传之前的宿主缓冲分配）超过 100 ms 的 10 阵 |
+| `scope_tail.py` | 同上，加 `batch_437.csv`、`features.csv` | 相位之外的时间落在哪一段：相位之间 53%、释放 34%、上传之前 7%、宿主扫描 2%（行数 ≥ 100 万的阵 24%）；外溢倍数的分布与最大的 12 阵 |
+
+### 限定与更正
+
+- **更正第二十五批**：`wall_scope.py`、`ocean_phase_sum.py` 的"墙钟减传输 ÷ Ocean = 1.881"把回传之前在宿主上给输出分配缓冲的时间算了进去（输出超过宿主池 8 GB 的 10 个阵，这一项是 4–10 秒）。那一段属于回传。按本批的切法是 1.373（不含释放）到 1.582（含释放）。
+- 仍是 10-15 的件、DBG 件，两种圈都是上界。圈 B 的释放段含输入输出两个缓冲的释放；merge3 的工作缓冲释放在回传之前，被划到了圈外。
+- "扣剖析器"用的 8 µs 出自 1138_bus 时间线上 flop 与 fscan 两个相位之间的间隔，是一个阵上的读数。
