@@ -954,3 +954,20 @@ for s in valgate_recount v3_criterion cut1_dead_refs launch_seen env_defaults; d
 - `launch_seen.py` 的三份清单是 12-07 的件，早于之后的刀（例如 `bin_offsets_kernel`、`int_to_ll_kernel` 当时还不存在）。"出现过"可以当活的证据，"没出现"不能当死的证据。
 - `cut1_dead_refs.py` 是文本层面的核对（去注释后按标识符数），不等于编译通过；它要在 patch 的基 e8b7b85 的工作树上跑。`env_defaults.py` 不含经 `geti(...)` 读的 `HH_BM2` 一族（13 个）；`HASH_EXTRACT` 三处读点里 `:8377` 判的是等于 2，不算默认值冲突。
 - 第一遍数核的引用时把 `scripts/mh_microbench.cu` 里的同名核算成了 `est_fill_kernel` 的引用，漏了它；按编译单元重数是 5 个，与 `src_refcount.py`（12-08）的名单相同。
+
+## 第二十九批（main@8f41239，对应 qa-036 的"答 @外部模型（二十九）"，在 `dialog/qa-036-valgate-close.md`）
+
+1 个脚本，只用 Python 标准库，第一个参数是仓库根。只读库内的 csv，不写文件，不运行任何项目程序。
+
+```bash
+cd study/qa025_recompute && python3 a_list_check.py ../..
+```
+
+| 脚本 | 读什么 | 出什么 |
+|---|---|---|
+| `a_list_check.py` | `compare/s2field/a_list.csv`、`compare/batch437/batch_437.csv`（OCN 臂） | 名单 124 阵无重复；每个读数等于 batch_437 的 OCN 读数，带没有标错的；照 `scripts/s2a_sample.py` 的写法（七带、seed 20261213、配额 max(8, round(120 × 带占比))）从 OCN 有读数的 427 阵重抽，与名单完全相同；七带阵数 34 / 55 / 87 / 144 / 61 / 37 / 9，配额 10 / 15 / 24 / 40 / 17 / 10 / 8 |
+
+### 限定
+
+- 重抽用的池是 batch_437 里 OCN 有读数的全部 427 阵；B 的脚本另要求 mtx 文件在它的两个目录里，那一步库里核不了。重抽结果与名单相同，说明那个条件没有筛掉任何阵。
+- "入库先于第一个 log"现在只核到"名单入库时库里没有 (a) 的产出"；log 入库后再对首行的 `start=`。
