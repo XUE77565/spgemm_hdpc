@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
-"""s2_verdict.py —— (a)(b)(c) 场判法(答二十五§四 + 答二十九 spECK 同款;数据之前入库)。
+"""s2_verdict.py —— (a)(b)(c) 场判法 v2(答三十§一改三处,数据之前入库)。
 
-d = ln(我方 our_mean ÷ 基线),两家读数都有效的阵。
-带按【当场 Ocean 耗时】分七档(判法规定,不按我方时间)。
-(a) 单场只报读数不下判词;判词要 (b)(c) 两场同向(mean±2se)。
-对账 Fable 预测(答二十七更新版):全集 1.13–1.34;<0.3ms 带 0.63–0.93;其余带 ±0.02。
+d = ln(our_mean ÷ 基线);带按当场 Ocean 耗时七档;(a) 单场只报读数。
+v2 改动:①预测表换答三十重算版(1-3ms 带 1.31-1.57)②全集按人口分层加权(配额非比例,
+≥100ms 带样本 6.5% vs 人口 2.1%,与 1.13-1.34 对的是加权行)③排除行计数打印,
+spECK 分带改用名单里 10-15 批的 Ocean 耗时。
 """
 import csv, math, sys
 
 CSV_PATH = sys.argv[1] if len(sys.argv) > 1 else \
     "/home/xueyizhou/spgemm-challenge/compare/s2field/a_run1.csv"
+LIST_PATH = "/home/xueyizhou/spgemm-challenge/compare/s2field/a_list.csv"
 BANDS = [(0.0, 0.3), (0.3, 1.0), (1.0, 3.0), (3.0, 10.0), (10.0, 30.0),
          (30.0, 100.0), (100.0, float("inf"))]
-# Fable 答二十七更新后的预测区间(比值,非 ln)
-PRED = {("ocn", 0): (0.63, 0.93), ("ocn", 1): (0.59, 0.80), ("ocn", 2): (1.25, 1.51),
-        ("ocn", 3): (1.42, 1.62), ("ocn", 4): (1.36, 1.48), ("ocn", 5): (1.10, 1.22),
-        ("ocn", 6): (0.77, 0.79), ("ocn", "all"): (1.13, 1.34)}
+POP = [34, 55, 87, 144, 61, 37, 9]   # 名单底(答二十九核过)
+# 答三十 pred_table.py 重算的预测(比值)
+PRED = {0: (0.63, 0.93), 1: (0.59, 0.81), 2: (1.31, 1.57), 3: (1.43, 1.63),
+        4: (1.36, 1.48), 5: (1.09, 1.21), 6: (0.77, 0.80), "all": (1.13, 1.34)}
 
 
 def band_of(ms):
@@ -31,51 +32,67 @@ def stats(ds):
         return None
     m = sum(ds) / n
     var = sum((x - m) ** 2 for x in ds) / max(n - 1, 1)
-    se = math.sqrt(var / n) if n > 1 else 0.0
-    return n, m, se
+    return n, m, math.sqrt(var / n) if n > 1 else 0.0
 
 
-def report(base_col, base_status, label):
-    rows = list(csv.DictReader(open(CSV_PATH)))
-    per = {i: [] for i in range(7)}
-    alld, b337, rest = [], [], []
-    o337 = None  # 337 名单来源:当场跑的阵里带判可用即可,(a) 124 阵为分层样本
-    for r in rows:
+def main():
+    ocn_1015 = {}
+    for r in csv.DictReader(open(LIST_PATH)):
         try:
-            ours = float(r["our_mean"]); base = float(r[base_col])
-        except (ValueError, KeyError, TypeError):
-            continue
-        if r.get("our_status") not in ("OK",) or r.get(base_status) not in ("OK", ""):
-            continue
-        if base <= 0 or ours <= 0:
-            continue
-        d = math.log(ours / base)
-        b = band_of(base) if base_col == "ocn_ms" else band_of(float(r["ocn_ms"] or 0) or base)
-        if b is not None:
-            per[b].append(d)
-        alld.append(d)
-    print(f"\n===== 对 {label} =====")
-    for i, (lo, hi) in enumerate(BANDS):
-        s = stats(per[i])
-        if not s:
-            continue
-        n, m, se = s
-        gm = math.exp(m)
-        lo90, hi90 = math.exp(m - 2 * se), math.exp(m + 2 * se)
-        pv = PRED.get(("ocn", i)) if label == "Ocean" else None
-        ptxt = f" 预测{pv[0]:.2f}-{pv[1]:.2f} " + ("命中" if pv[0] <= gm <= pv[1] else "**未命中**") if pv else ""
-        print(f"  带[{lo},{hi if hi != float('inf') else '∞'})ms n={n:3d}  GM={gm:.3f}  "
-              f"({lo90:.3f},{hi90:.3f}){ptxt}")
-    if alld:
-        n, m, se = stats(alld)
-        gm = math.exp(m)
-        pv = PRED.get(("ocn", "all")) if label == "Ocean" else None
-        ptxt = f" 预测{pv[0]:.2f}-{pv[1]:.2f} " + ("命中" if pv[0] <= gm <= pv[1] else "**未命中**") if pv else ""
-        print(f"  全集 n={n} GM={gm:.3f} ({math.exp(m-2*se):.3f},{math.exp(m+2*se):.3f}){ptxt}")
-        print(f"  (单场读数;判词按答二十五§四需 (b)(c) 两场 mean±2se 同向)")
+            ocn_1015[r["mat"]] = float(r["ocn_1015_ms"])
+        except (ValueError, KeyError):
+            pass
+    rows = list(csv.DictReader(open(CSV_PATH)))
+    print(f"# 判法 s2_verdict.py v2(答三十);数据={CSV_PATH};读 {len(rows)} 行")
+
+    for base_col, base_status, label in (("ocn_ms", "ocn_status", "Ocean"),
+                                         ("speck_ms", "speck_status", "spECK")):
+        per = {i: [] for i in range(7)}
+        used = excl = 0
+        why = {}
+        for r in rows:
+            st_our = r.get("our_status"); st_b = r.get(base_status)
+            try:
+                ours = float(r["our_mean"]); base = float(r[base_col])
+            except (ValueError, KeyError, TypeError):
+                excl += 1; why[r.get("our_status") or "NOPARSE"] = why.get(r.get("our_status") or "NOPARSE", 0) + 1
+                continue
+            if st_our not in ("OK",) or st_b not in ("OK", ""):
+                excl += 1
+                k = f"our={st_our},base={st_b}"
+                why[k] = why.get(k, 0) + 1
+                continue
+            used += 1
+            d = math.log(ours / base)
+            # 分带:Ocean 表按当场;spECK 表按名单里 10-15 批 Ocean 耗时(答三十§一.3)
+            b = band_of(base) if base_col == "ocn_ms" else band_of(ocn_1015.get(r["mat"], base))
+            if b is not None:
+                per[b].append(d)
+        print(f"\n===== 对 {label}:用 {used} 行,排除 {excl} 行({why}) =====")
+        strat = []
+        for i, (lo, hi) in enumerate(BANDS):
+            s = stats(per[i])
+            if not s:
+                continue
+            n, m, se = s
+            strat.append((POP[i], m, se))
+            gm = math.exp(m)
+            pv = PRED.get(i) if label == "Ocean" else None
+            ptxt = ""
+            if pv:
+                ptxt = f" 预测{pv[0]:.2f}-{pv[1]:.2f} " + ("命中" if pv[0] <= gm <= pv[1] else "**未命中**")
+            print(f"  带[{lo},{hi if hi != float('inf') else '∞'})ms n={n:3d}  GM={gm:.3f}  "
+                  f"({math.exp(m-2*se):.3f},{math.exp(m+2*se):.3f}){ptxt}")
+        # 全集:人口分层加权(答三十§一.2;与 1.13-1.34 对的是这一行)
+        N = sum(p for p, _, _ in strat)
+        wm = sum(p * m_ for p, m_, _ in strat) / N
+        wvar = sum(p * p * se_ * se_ for p, _, se_ in strat) ** 0.5 / N
+        print(f"  全集(人口分层加权) GM={math.exp(wm):.3f} "
+              f"({math.exp(wm-2*wvar):.3f},{math.exp(wm+2*wvar):.3f})"
+              + (f" 预测1.13-1.34 " + ("命中" if 1.13 <= math.exp(wm) <= 1.34 else "**未命中**")
+                 if label == "Ocean" else ""))
+        print("  (单场读数;判词按答二十五§四需 (b)(c) 两场 mean±2se 同向)")
 
 
 if __name__ == "__main__":
-    print(f"# 判法脚本 s2_verdict.py(判据先于数据入库);数据={CSV_PATH}")
-    report("ocn_ms", "ocn_status", "Ocean")
-    report("speck_ms", "speck_status", "spECK")
+    main()
