@@ -1,0 +1,81 @@
+# S2RUN meta run_id=s1-on drv_blob=752e296ecbebf413 card_blob=250681842342bab1 kind=dev start=2026-12-14 19:09:50 +0800 root=/tmp/mainwt head=40b9ed2e1c8c9893e235c83e7fcb11b70946cea4 list=dialog/qa-041-screen-list.csv list_blob=bf2ec745080ebe53a9a030a95064aa97d892d91e rows=33 order=k>on rotate=True quiet=load1<=5.0,foreign_cpu<=50.0%,gpu_apps=0 small=<1.0ms→5proc timeout=1500s env_base={'CUDA_VISIBLE_DEVICES': '0', 'USE_MEMPOOL': '1', 'MP_HOST_MB': '8192', 'D6EXP': '0', 'SCOPE2': '1', 'METHOD': 'adaptive'} banned=('ADAPT_EXPAND', 'H2DOVL', 'USE_DEV_POOL', 'HASH_EXPAND') user=xueyizhou pid=841839 python=3.12.3 arms={"k": {"env": {}, "path": "/home/xueyizhou/spgemm-certified/spgemm_k1", "sha256": "f52cc3f89f35a09aedc2710cea7bd8786e6ce08420e232a1cdc3d80a9bd9682e", "type": "ours"}, "on": {"env": {"MALLOC_ASYNC": "1"}, "path": "/home/xueyizhou/spgemm-certified/spgemm_k1", "sha256": "f52cc3f89f35a09aedc2710cea7bd8786e6ce08420e232a1cdc3d80a9bd9682e", "type": "ours"}}
+# snapshot:
+$ date
+2026-12-14 19:09:50 +0800
+$ uptime
+ 19:09:50 up 33 days,  2:25, 35 users,  load average: 1.17, 1.51, 1.41
+$ who
+yuanbo   pts/0        2026-11-24 16:33 (tmux(3017565).%0)
+xuejing  pts/1        2026-12-14 11:11 (10.102.1.30)
+yuanbo   pts/2        2026-11-24 22:11 (tmux(3285050).%0)
+yuanbo   pts/3        2026-11-23 15:51 (tmux(1935451).%0)
+xueyizhou pts/9        2026-12-13 17:00 (tmux(572104).%0)
+tangshengzhong pts/8        2026-11-14 19:18 (tmux(1319428).%0)
+tangshengzhong pts/4        2026-11-17 00:55 (tmux(1319428).%1)
+xueyizhou pts/5        2026-12-13 17:04 (10.102.1.195)
+yuanbo   pts/6        2026-11-18 17:44 (tmux(3579981).%0)
+yuanbo   pts/11       2026-11-24 14:29 (tmux(2879002).%0)
+yuanbo   pts/17       2026-11-18 22:38 (tmux(3751926).%0)
+yuanbo   pts/20       2026-11-19 02:42 (tmux(3719281).%8)
+xueyizhou pts/7        2026-12-14 11:14 (10.102.1.195)
+root     pts/16       2026-11-26 19:56 (tmux(1797840).%0)
+$ ps (not xueyizhou, top 15 by cpu)
+USER                     PID %CPU %MEM     ELAPSED COMMAND
+xuejing              3513646  4.8  0.0    07:57:51 htop
+xuejing              2557808  2.3  0.0    13:33:41 /home/xuejing/opt/miniforge3/bin/python3 sim/verilator/workloads/runner.py --workload am-microbench-train --run-id 20261213T213609Z-2557805-a728d809 --out-dir build/workloads/runs/am-microbench-train/20261213T213609Z-2557805-a728d809 --verilate-jobs 16 --build-jobs 16 --threads 16 --runtime-threads 16 --rv64gc
+root                    3584  1.8  0.0 33-02:24:12 /usr/bin/kubelet --bootstrap-kubeconfig=/etc/kubernetes/bootstrap-kubelet.conf --kubeconfig=/etc/kubernetes/kubelet.conf --config=/var/lib/kubelet/config.yaml --container-runtime-endpoint=unix:///var/run/containerd/containerd.sock --pod-infra-container-image=registry.aliyuncs.com/google_containers/pause:3.9
+root                    2464  0.8  0.0 33-02:24:19 /usr/bin/containerd
+xuejing              2120115  0.7  0.0  2-00:33:08 /home/xuejing/.nvm/versions/node/v26.3.0/lib/node_modules/@openai/codex/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex -c features.code_mode_host=true app-server --listen unix://
+xuejing              2961981  0.6  0.0 20-03:22:53 [codex] <defunct>
+root                     224  0.2  0.0 33-02:25:25 [kcompactd1]
+root                    4140  0.2  0.0 33-02:24:09 /opt/bin/flanneld --ip-masq --kube-subnet-mgr --healthz-port=8081
+root                     226  0.2  0.0 33-02:25:25 [kcompactd3]
+root                     225  0.1  0.0 33-02:25:25 [kcompactd2]
+root                     223  0.1  0.0 33-02:25:25 [kcompactd0]
+gdm                     2674  0.1  0.0 33-02:24:19 /usr/bin/gnome-shell
+polkitd                 1431  0.1  0.0 33-02:24:32 /usr/lib/polkit-1/polkitd --no-debug
+root                     615  0.1  0.0 33-02:25:20 /usr/lib/systemd/systemd-journald
+tangshengzhong       2550960  0.1  0.0 27-18:14:00 /home/tangshengzhong/pyenv/GNN/lib/python3.12/site-packages/tensorboard_data_server/bin/server --logdir=/home/tangshengzhong/Work/cgra-me-2/DL/RLMap/artifacts/train-logs/logs --reload=5 --samples-per-plugin= --port=0 --port-file=/tmp/tensorboard_data_server_pfcef2bm/port --die-after-stdin --error-file=/tmp/tensorboard_data_server_pfcef2bm/startup_error
+$ nvidia-smi gpu
+index, name, driver_version, temperature.gpu, utilization.gpu [%], memory.used [MiB], power.draw [W]
+0, NVIDIA H100 PCIe, 570.195.03, 50, 0 %, 14 MiB, 53.36 W
+1, NVIDIA H100 PCIe, 570.195.03, 38, 0 %, 14 MiB, 48.59 W
+$ nvidia-smi compute-apps
+gpu_uuid, pid, process_name, used_gpu_memory [MiB]
+$ leftover timing processes (must be empty)
+(empty)
+
+[1/33 bcsstm25] order=k>on k=0.3605 on=0.2333
+[2/33 bcsstm22] order=on>k k=0.1669 on=0.0878
+[3/33 bcsstm11] order=k>on k=0.1511 on=0.1177
+[4/33 bcsstk21] order=on>k k=0.2542 on=0.1696
+[5/33 bcspwr03] order=k>on k=0.1748 on=0.0921
+[6/33 can_268] order=on>k k=0.1979 on=0.1240
+[7/33 bcsstk23] order=k>on k=0.8801 on=0.3529
+[8/33 bcsstk02] order=on>k k=0.2652 on=0.1066
+[9/33 bcsstk35] order=k>on k=1.7994 on=1.1500
+[10/33 nemeth23] order=on>k k=2.4963 on=1.6181
+[11/33 FEM_3D_thermal2] order=k>on k=7.2861 on=5.0900
+[12/33 std1_Jac2] order=on>k k=4.0543 on=2.6579
+[13/33 atmosmodm] order=k>on k=7.6164 on=5.2398
+[14/33 Zd_Jac6] order=on>k k=4.0759 on=2.9604
+[15/33 case9] order=k>on k=9.9278 on=8.3479
+[16/33 sme3Dc] order=on>k k=6.3687 on=5.0858
+[17/33 c-58] order=k>on k=7.8370 on=6.6667
+[18/33 AS365] order=on>k k=19.0435 on=16.2814
+[19/33 x104] order=k>on k=10.7498 on=9.3367
+[20/33 circuit_4] order=on>k k=13.5799 on=12.3414
+[21/33 nd6k] order=k>on k=22.8576 on=22.2389
+[22/33 HTC_336_4438] order=on>k k=21.7757 on=18.8329
+[23/33 Fault_639] order=k>on k=27.4232 on=23.5206
+[24/33 dielFilterV2clx] order=on>k k=32.3342 on=26.7710
+[25/33 case39] order=k>on k=39.6030 on=38.8777
+[26/33 dielFilterV2real] order=on>k k=56.0291 on=50.2127
+[27/33 bone010] order=k>on k=68.7403 on=62.3272
+[28/33 audikw_1] order=on>k k=213.7111 on=100.6655
+[29/33 Flan_1565] order=k>on k=165.9336 on=104.9583
+[30/33 Stanford_Berkeley] order=on>k k=219.8996 on=211.0601
+[31/33 dielFilterV3real] order=k>on k=231.4541 on=110.8840
+[32/33 TSOPF_FS_b300_c2] order=on>k k=309.7832 on=308.5845
+[33/33 brainpc2] order=k>on k=13.0645 on=12.5022
+S2RUN_DONE run_id=s1-on drv_blob=752e296ecbebf413 card_blob=250681842342bab1 rows=33 end=2026-12-14 19:33:41 +0800 leftover=(empty)
