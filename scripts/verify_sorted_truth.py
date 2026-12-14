@@ -104,7 +104,11 @@ def main():
                 continue
             rel = abs(v - ref) / max(abs(ref), 1e-300)
             max_rel = max(max_rel, rel)
-            if rel > tol:
+            if not np.isfinite(got) or not np.isfinite(want):
+                L3_bad += 1
+                if L3_bad <= 3:
+                    print(f"  例: (行, 'L3-非有限值', 'got=%r want=%r' % (got, want))")
+            elif rel > tol:
                 row_bad = True
                 if len(examples) < 5:
                     examples.append((i, "L3-数值", f"col{j}: got {v:.6e} want {ref:.6e} rel={rel:.2e}"))

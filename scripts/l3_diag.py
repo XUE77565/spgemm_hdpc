@@ -112,6 +112,9 @@ def main():
         bad = hit & (rel > tol)
         with np.errstate(divide="ignore", invalid="ignore"):
             nerr = np.where(scale > 0, diff / np.where(scale > 0, scale, 1.0), np.where(diff > 0, np.inf, 0.0))
+            # 有限性(qa-039/答三十三§四):got/want/diff 任一非有限 → nerr=inf(NaN 的比较不触发,显式封死)
+            nonfin = ~(np.isfinite(dv) & np.isfinite(want))
+            nerr = np.where(nonfin, np.inf, nerr)
         _, hit_rev = lookup(dk, dv, tk)
         bad_rows = int(np.unique(dk[bad] // ncol).size)
         nb = int(np.count_nonzero(bad))
