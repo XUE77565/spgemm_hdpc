@@ -136,9 +136,12 @@ def run_ocn(mtx, m):
                            env=child_env())
         with open(os.path.join(OUT, f"{m}.ocn.log"), "wb") as lf:
             lf.write((meta_line(DRV_BLOB) + "\n").encode() + (r.stdout or b"") + (r.stderr or b""))
-        if not os.path.exists(stats):
-            return None, "NOPROF"
-        return float(json.load(open(stats))["total_time"]), ""
+        if os.path.exists(stats):
+            return float(json.load(open(stats))["total_time"]), ""
+        # bench.json(track=false)不写 stats.json → 从 stdout 抓 Average 行(variants40 同款)
+        mo = re.search(r"Average SpGEMM time over \d+ iters:\s*([\d.eE+-]+)\s*ms",
+                       (r.stdout or b"").decode(errors="replace"))
+        return (float(mo.group(1)), "") if mo else (None, "NOPROF")
     except subprocess.TimeoutExpired:
         return None, "TIMEOUT"
     except Exception as e:
