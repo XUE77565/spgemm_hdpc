@@ -1,0 +1,194 @@
+qa-041 修订 2026-12-14b 附:初筛判法 screen、终场列序修正、自测与清单脚本跟上。只改三个已有文件,不新增文件。
+基 = main 上 s2judge.py 等于 D2(186ad929)的任何提交。
+应用后三个 blob(git hash-object)应为:
+  scripts/s2judge.py                      058cf737177276addd304b865f86c4edaef51fce
+  study/qa025_recompute/test_s2judge.py   96d327eb7140fc7f081c746a44aeb161003a696c
+  study/qa025_recompute/make_manifest.py  75fb1cab6e17256e73886b966a41f8c33c9c3569
+patch-id(git patch-id --stable):0ce55c2ab3e1db65d8c28051af38c1b9167272a2
+s2judge.py        新增 screen 一档(初筛:DROP / PASS-TO-CONFIRM,不出采纳)。final 的"两场臂名相同"改成不计次序:
+                  原来按列的次序比,而 s2run.py 按 order 写列,(b)(c) 臂序相反,真实的两场一定 REFUSE;
+                  旧自测造的两场列序相同,所以没测出来。
+test_s2judge.py   加 5 项(终场两场列序不同 1 项,初筛 4 项),共 17 项。
+make_manifest.py  C16 另核 L4、T2 与 s2judge.py 的现行 blob(取自本补丁头部)。
+三个文件都没有在我方机器上运行过,也没有做语法检查(本轮我方机器不跑仓库里的脚本);只核了 git apply --check。
+头一次跑:C11 应为 17 行 TEST PASS。不是 17:把输出原样发来,不改补丁。
+
+diff --git a/scripts/s2judge.py b/scripts/s2judge.py
+index 186ad92..058cf73 100644
+--- a/scripts/s2judge.py
++++ b/scripts/s2judge.py
+@@ -4,6 +4,7 @@
+   python3 scripts/s2judge.py check <run.csv> <list.csv>
+   python3 scripts/s2judge.py dev   <run.csv> <list.csv> [NUM DEN]        # 默认 new old
+   python3 scripts/s2judge.py final <b.csv> <c.csv> <list.csv> [NUM DEN]  # 默认 new ocn
++  python3 scripts/s2judge.py screen <run.csv> <list.csv> NUM DEN         # 初筛(协议修订 2026-12-14b),NUM DEN 必填
+ 
+ csv 由 scripts/s2run.py 写:run_id,drv_blob,card_blob,row,mat,start_ts,order,再每臂 <臂>_status,<臂>_ms,<臂>_nproc,<臂>_r1,…
+ 名单(dialog/qa-041-*-list.csv):mat,mtx_path,role(sample|watch),ocn_1015_ms,band(0–6 或空),band_pop,subset。
+@@ -14,6 +15,8 @@ dev  :role=sample 的行按带求 mean(d)±2se,全集按 band_pop 分层加权
+ final:两场各自按带与全集(全集对全部有效行、不加权)求 mean(d)±2se。
+        赢 = 两场都 mean+2se<0;输 = 两场都 mean−2se>0;其余持平。(答二十五四节)
+        互证 = 两场全集 mean(d) 之差 ≤ 2×合并标准误;不成立则不出判词。
++screen:只淘汰明显变差的刀,不出采纳。全集估计同 dev。
++       DROP = NUM 臂失败而 DEN 臂正常的行至少一行,或全集 mean−2se>0;其余 PASS-TO-CONFIRM(进确认轮)。
+ 缺带不出数:某带没有有效行,或被排除的行超过该带名单行数的一成 → 该带与全集都不出数。
+ 任何一条 CHECK 是 FAIL → 不出数,退出码 2。
+ """
+@@ -210,6 +213,57 @@ def dev(run_path, list_path, num, den):
+     return 2 if refuse else 0
+ 
+ 
++def screen(run_path, list_path, num, den):
++    """初筛:两臂、L4 名单。只淘汰明显变差的刀;不出采纳。"""
++    lst, rows = load_list(list_path), load_run(run_path)
++    ok, arms = check(rows, lst, 'run')
++    if not ok or num not in arms or den not in arms:
++        print('REFUSE 记录不合格或臂名不在 csv 里,不出数')
++        print(f'SCREEN {num}/{den}: REFUSE')
++        return 2
++    broke = [r['mat'] for r in rows if r.get(den + '_status') == 'OK' and r.get(num + '_status') != 'OK']
++    pop = {e['band']: e['band_pop'] for e in lst if e['band'] is not None}
++    per, _ = band_table(rows, lst, num, den, lambda e: e['role'] == 'sample')
++    print(f'\n== 初筛: d = ln({num} ÷ {den}),role=sample,按名单的带')
++    strat, missing = [], False
++    for b in range(7):
++        nl, ds = per[b]
++        if nl == 0:
++            continue
++        if not band_ok(nl, ds):
++            print(f'  带 {BANDS[b]:7s} 名单 {nl:3d} 有效 {len(ds):3d}  不出数(缺带或排除超过一成)')
++            missing = True
++            continue
++        n, m, se = stats(ds)
++        strat.append((pop[b], m, se))
++        print(f'  带 {BANDS[b]:7s} 名单 {nl:3d} 排除 {nl - n:2d}  {fmt(n, m, se)}')
++    wm = wse = None
++    if strat and not missing:
++        P = sum(p for p, _, _ in strat)
++        wm = sum(p * m for p, m, _ in strat) / P
++        wse = math.sqrt(sum(p * p * se * se for p, _, se in strat)) / P
++        print(f'  全集(按 band_pop 分层加权,ΣP={P})  GM={math.exp(wm):.4f}  ({math.exp(wm - 2 * wse):.4f},{math.exp(wm + 2 * wse):.4f})  mean(d)={wm:+.4f} 2se={2 * wse:.4f}')
++    L = {e['mat']: e for e in lst}
++    big = []
++    for x in rows:
++        d = valid_d(x, num, den)
++        if d is not None and (abs(d) > math.log(1.05) or L[x['mat']]['role'] != 'sample'):
++            big.append((d, x['mat'], L[x['mat']]['role']))
++    print(f'\n== 逐阵 |d| > 5% 的行与 watch 行({len(big)} 行;只列出,不进判定)')
++    for d, m, role in sorted(big, reverse=True):
++        print(f'  {m:24s} {role:6s} {num}÷{den} = {math.exp(d):.4f}')
++    print('\n初筛不出采纳;PASS-TO-CONFIRM 只表示这把刀进确认轮')
++    if broke:
++        print(f'SCREEN {num}/{den}: DROP  {num} 臂失败而 {den} 臂正常的行 {len(broke)}: {broke}')
++        return 0
++    if wm is None:
++        print(f'SCREEN {num}/{den}: REFUSE  有带不出数')
++        return 2
++    dec = 'DROP' if wm - 2 * wse > 0 else 'PASS-TO-CONFIRM'
++    print(f'SCREEN {num}/{den}: {dec}  全集 mean(d)={wm:+.4f} 2se={2 * wse:.4f}')
++    return 0
++
++
+ def final(b_path, c_path, list_path, num, den):
+     lst = load_list(list_path)
+     B, C = load_run(b_path), load_run(c_path)
+@@ -222,7 +276,7 @@ def final(b_path, c_path, list_path, num, den):
+     idb, idc = {r.get('run_id') for r in B}, {r.get('run_id') for r in C}
+     dist = idb.isdisjoint(idc)
+     print(f'CHECK pair run_id: {"PASS" if dist else "FAIL"} {sorted(idb)} {sorted(idc)}')
+-    same = all({r.get(k) for r in B} == {r.get(k) for r in C} for k in ('drv_blob',)) and arms_b == arms_c
++    same = all({r.get(k) for r in B} == {r.get(k) for r in C} for k in ('drv_blob',)) and sorted(arms_b) == sorted(arms_c)
+     print(f'CHECK pair driver: {"PASS" if same else "FAIL"} 两场的 drv_blob 与臂名相同')
+     if not (ok and rev and dist and same) or num not in arms_b or den not in arms_b:
+         print('REFUSE 记录不合格,不出判词')
+@@ -303,6 +357,8 @@ def main(argv):
+     if len(argv) >= 5 and argv[1] == 'final':
+         num, den = (argv[5], argv[6]) if len(argv) >= 7 else ('new', 'ocn')
+         return final(argv[2], argv[3], argv[4], num, den)
++    if len(argv) >= 6 and argv[1] == 'screen':
++        return screen(argv[2], argv[3], argv[4], argv[5])
+     print(__doc__)
+     return 1
+ 
+diff --git a/study/qa025_recompute/make_manifest.py b/study/qa025_recompute/make_manifest.py
+index dc16fa5..75fb1ca 100644
+--- a/study/qa025_recompute/make_manifest.py
++++ b/study/qa025_recompute/make_manifest.py
+@@ -47,6 +47,11 @@ def values():
+     for key, path in (('KS1', 'include/mempool.h'), ('KS2', 'src/mempool.cu'), ('KS3', 'src/spgemm_kernel_hash.cu'),
+                       ('KS4', 'src/spgemm_merge.cu')):
+         v[key] = git('rev-parse', f'3250ab1:{path}')
++    # 修订 2026-12-14b:初筛名单 L4、补丁 T2;s2judge.py 的现行 blob 改由 T2 的头部给出
++    head2 = open('dialog/qa-041-screen.patch', encoding='utf-8').read().split('diff --git')[0]
++    v['S2JUDGE2'] = re.search(r'scripts/s2judge\.py\s+([0-9a-f]{40})', head2).group(1)
++    v['SCREENPATCH'] = hobj('dialog/qa-041-screen.patch')
++    v['SCREENLIST'] = hobj('dialog/qa-041-screen-list.csv')
+     return v
+ 
+ 
+@@ -59,7 +64,7 @@ def main(argv):
+             ok = v[k] in text
+             bad += not ok
+             print(f'{"ok  " if ok else "BAD "} {k} {v[k]}')
+-        for name, key in (('scripts/s2run.py', 'S2RUN'), ('scripts/s2judge.py', 'S2JUDGE'), ('scripts/s2_valgate_supp.py', 'SUPP')):
++        for name, key in (('scripts/s2run.py', 'S2RUN'), ('scripts/s2judge.py', 'S2JUDGE2'), ('scripts/s2_valgate_supp.py', 'SUPP')):
+             try:                                  # 补丁应用之后,树里的文件也要是这个 blob
+                 got = hobj(name)
+             except subprocess.CalledProcessError:
+diff --git a/study/qa025_recompute/test_s2judge.py b/study/qa025_recompute/test_s2judge.py
+index d602594..96d327e 100644
+--- a/study/qa025_recompute/test_s2judge.py
++++ b/study/qa025_recompute/test_s2judge.py
+@@ -12,9 +12,9 @@ for a in ARMS:
+     HDR += [f'{a}_status', f'{a}_ms', f'{a}_nproc', f'{a}_r1', f'{a}_min']
+ HDR += ['ocn_N', 'ocn_iterlines']
+ 
+-def make(path, run_id, order, f_new, mutate=None):
++def make(path, run_id, order, f_new, mutate=None, lst=None, hdr=None):
+     rows = []
+-    for i, e in enumerate(L):
++    for i, e in enumerate(lst or L):
+         m = e['mat']
+         if m in A:
+             old = float(A[m]['our_mean']); ocn = float(A[m]['ocn_ms'])
+@@ -30,7 +30,7 @@ def make(path, run_id, order, f_new, mutate=None):
+     if mutate:
+         mutate(rows)
+     with open(path, 'w', newline='') as f:
+-        w = csv.DictWriter(f, fieldnames=HDR); w.writeheader(); w.writerows(rows)
++        w = csv.DictWriter(f, fieldnames=hdr or HDR); w.writeheader(); w.writerows(rows)
+ 
+ def run(*args):
+     p = subprocess.run([sys.executable, '-I', judge, *args], capture_output=True, text=True)
+@@ -52,6 +52,19 @@ def bad5(rows): rows[0]['old_nproc'] = 1
+ make(t('bad5.csv'), 'bad3', 'old>new>ocn', noise, bad5)
+ def badn(rows): rows[7]['ocn_N'] = 1
+ make(t('badn.csv'), 'bad4', 'old>new>ocn', noise, badn)
++# 修订 2026-12-14b:终场两场的列序随臂序不同(s2run.py 按 order 写列);初筛 screen 用 L4 名单
++HDR_REV = HDR[:7]
++for a in ['ocn', 'new', 'old']:
++    HDR_REV += [f'{a}_status', f'{a}_ms', f'{a}_nproc', f'{a}_r1', f'{a}_min']
++HDR_REV += ['ocn_N', 'ocn_iterlines']
++make(t('c_rev.csv'), 'fincr', 'ocn>new', noise, hdr=HDR_REV)
++screenlist = f'{repo}/dialog/qa-041-screen-list.csv'
++SL = list(csv.DictReader(open(screenlist)))
++make(t('s_aa.csv'), 'scrAA', 'old>new', noise, lst=SL)
++make(t('s_w5.csv'), 'scrW5', 'old>new', lambda i: 1.05 * noise(i), lst=SL)
++make(t('s_k5.csv'), 'scrK5', 'old>new', lambda i: 0.95 * noise(i), lst=SL)
++def brk(rows): rows[1]['new_status'] = 'TIMEOUT'; rows[1]['new_ms'] = ''
++make(t('s_brk.csv'), 'scrBRK', 'old>new', noise, brk, lst=SL)
+ 
+ res = []
+ rc, o = run('dev', t('aa.csv'), devlist, 'old', 'ocn'); print(o)
+@@ -69,6 +82,11 @@ rc, o = run('check', t('aa.csv'), devlist); res.append(('合格记录 check →
+ rc, o = run('final', t('b.csv'), t('c.csv'), devlist); print(o); res.append(('终场 → 判词', rc == 0 and 'VERDICT 全集: 输' in o and '互证' in o))
+ rc, o = run('final', t('b.csv'), t('b.csv'), devlist); res.append(('同一场当两场 → REFUSE', rc == 2 and 'pair run_id: FAIL' in o))
+ rc, o = run('final', t('b.csv'), t('k5.csv'), devlist); res.append(('臂序不相反 → REFUSE', rc == 2 and 'pair order: FAIL' in o))
++rc, o = run('final', t('b.csv'), t('c_rev.csv'), devlist); res.append(('两场列序不同 → 照常出判词', rc == 0 and 'pair driver: PASS' in o and 'VERDICT 全集: 输' in o))
++rc, o = run('screen', t('s_aa.csv'), screenlist, 'new', 'old'); res.append(('初筛 A/A → PASS-TO-CONFIRM', rc == 0 and 'SCREEN new/old: PASS-TO-CONFIRM' in o)); print('\n'.join(l for l in o.splitlines() if 'SCREEN' in l or '全集' in l))
++rc, o = run('screen', t('s_w5.csv'), screenlist, 'new', 'old'); res.append(('初筛 +5% → DROP', rc == 0 and 'SCREEN new/old: DROP' in o))
++rc, o = run('screen', t('s_k5.csv'), screenlist, 'new', 'old'); res.append(('初筛 −5% → PASS-TO-CONFIRM,不出 ADOPT', rc == 0 and 'SCREEN new/old: PASS-TO-CONFIRM' in o and 'ADOPT' not in o))
++rc, o = run('screen', t('s_brk.csv'), screenlist, 'new', 'old'); res.append(('初筛 改之后一臂失败 → DROP', rc == 0 and 'SCREEN new/old: DROP' in o))
+ print()
+ for name, ok in res:
+     print('TEST', 'PASS' if ok else 'FAIL', name)
