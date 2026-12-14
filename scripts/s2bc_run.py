@@ -96,13 +96,13 @@ def meta_line(drv_blob):
             f"drv_blob={drv_blob} child_env={child_env()} banned={BANNED} note=双臂无spECK(用户令)")
 
 
-def run_our(mtx, m):
+def run_our_once(mtx, m, tag):
     try:
         r = subprocess.run([OURS, mtx], capture_output=True, timeout=1500, env=child_env(), cwd=OUT)
     except subprocess.TimeoutExpired:
         return None, "TIMEOUT", {}
     out = (r.stdout or b"").decode(errors="replace")
-    with open(os.path.join(OUT, f"{m}.our.log"), "w") as lf:
+    with open(os.path.join(OUT, f"{m}.our.{tag}.log"), "w") as lf:
         lf.write(meta_line(DRV_BLOB) + "\n[stdout]\n" + out + "\n[stderr]\n" + (r.stderr or b"").decode(errors="replace"))
     if r.returncode != 0:
         return None, f"RC={r.returncode}", {}
@@ -120,6 +120,21 @@ def run_our(mtx, m):
     return {"mean": g[0], "median": g[1], "min": g[2], "in": g[3], "out": g[4],
             "scan": g[5], "call": g[6], "C_nnz": g[7],
             "uploads": max(int(u) for u in up) if up else ""}, "", {}
+
+
+def run_our(mtx, m):
+    # 小阵 5 进程取中位(答二十五四节的场;入库 v2 blob f9da3c5e 的 run_our 末 10 行原样,once→run_our_once)
+    d, st, _ = run_our_once(mtx, m, "r1")
+    if d and d["mean"] < 1.0:
+        meds = [d["mean"]]
+        for k in range(2, 6):
+            d2, _, _ = run_our_once(mtx, m, f"r{k}")
+            if d2:
+                meds.append(d2["mean"])
+        srt = sorted(meds)
+        d["mean"] = srt[len(srt) // 2]
+        d["min"] = min(meds)
+    return d, st, {}
 
 
 def run_ocn(mtx, m):
@@ -146,6 +161,20 @@ def run_ocn(mtx, m):
         return None, "TIMEOUT"
     except Exception as e:
         return None, f"ERR:{type(e).__name__}"
+
+
+def median5(fn, mtx, m):
+    # 入库 v2 blob f9da3c5e 的 median5 原样:读数 < 1 ms 的阵,这一臂 5 进程取中位
+    v, st = fn(mtx, m)
+    if v is not None and v < 1.0:
+        vs = [v]
+        for k in range(2, 6):
+            v2, _ = fn(mtx, m)
+            if v2 is not None:
+                vs.append(v2)
+        srt = sorted(vs)
+        v = srt[len(srt) // 2]
+    return v, st
 
 
 def main():
@@ -184,9 +213,9 @@ def main():
             sys.exit(f"FATAL: ours sha drifted mid-field: {got[:16]}")
         if FIELD == "b":
             d, st, _ = run_our(p, m)
-            o, ost = run_ocn(p, m) if st != "NA-non-square" else (None, "NA-non-square")
+            o, ost = median5(run_ocn, p, m) if st != "NA-non-square" else (None, "NA-non-square")
         else:
-            o, ost = run_ocn(p, m)
+            o, ost = median5(run_ocn, p, m)
             d, st, _ = run_our(p, m) if ost != "NA-non-square" else (None, "NA-non-square")
         w.writerow([m, ts, st or "OK",
                     "" if not d else f"{d['mean']:.4f}", "" if not d else f"{d['median']:.4f}",
