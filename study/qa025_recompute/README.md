@@ -1107,3 +1107,25 @@ for s in ocn_scope_check small_5proc; do python3 -I $s.py ../.. /tmp/a_raw/s2a; 
 - 协议里"一轮多久""一场多久"是由 (a) 的 `start_ts` 间隔与两个 commit 的时刻推的，算法写在协议八、九节，不是实测。
 - 旁路记录、遗留进程的 ps / awk 命令只用 `sleep` 与空转的 python 试过，没有在有 GPU 作业的机器上试过。
 - `test_s2judge.py` 的输入是由 (a) 的读数加人工扰动造的，不是任何一场的数据。
+
+## 第三十六批（main@8ccc3f6，对应 `dialog/qa-042-knife2-design.md`：刀② 的设计）
+
+只读库内文件；sqlite 用 `mode=ro` 打开。输出在 `data/k2/`。原始 log 取自 `compare/s2field/a_run1_rawlogs.tar.gz` 与 `k1_gate2_logs.tar.gz`，解包到库外。
+
+| 文件 | 做什么 | 结果 |
+|---|---|---|
+| `k2_a_offphase.py` | (a) 的 124 阵：主口径 = 相位和（预演夜 m3 臂）+ 相位之外；宿主扫描单列；走哈希还是 merge3 取自原始 log 的 `[adapt]` 行。另写出 `a_rows.json` 给后两个脚本 | 相位之外占我方时间 44% / 48% / 38% / 28% / 19% / 21% / 18%（七带）；扫描整项归零全集 ×0.983 |
+| `k2_nsys_phase.py` | nsys sqlite（DBG 件）：用成对的 `cudaEventRecord` 把第二次乘法切成相位内与相位间，相位间的每一刻归给 GPU 在跑的核 / memset，或宿主所在的 API | nsys20 的 19 阵：相位间中位 2.2 ms；`cudaMalloc` 38.5%、上传后的停顿 17.6%、大块 memset 14.6%、`cudaFree` 11.4%、交织核 5.6% |
+| `k2_nsys_gap.py` | 同一个窗口里 GPU 闲的时间归给宿主的 API；各 API 的次数与总时长 | 中带 GPU 闲 9%–43%；train_nsys19 的小阵 76%–90% |
+| `k2_nsys_timeline.py` | 一份轨迹的事件时间线（相对上传结束） | para-9、b_dyn 两份用来读单次调用的时长 |
+| `k2_battery_gaps.py` | 刀①件（开关不设、DBG）60 阵电池：相邻两条相位行之间的间隔 | 哈希 33 阵：窗口 0.843 = 相位和 0.381 + 相位间 0.464 ms；merge3 27 阵：0.220 = 0.109 + 0.114 |
+| `k2_memset_model.py` | 标定大块 memset 的带宽；估暂存区值数组整块清零占我方时间的份额 | 18 阵里 17 阵最大的一块 = est × 8 B；带宽中位 2.01 TB/s；清零整项归零全集 ×0.976（未乘 0.9） |
+| `k2_predict.py` | 刀② 三样的逐带预估，分配单价取三档 | 设计稿三节的表 |
+| `k2_gate2_sorted.py` | 刀② 开关打开一态的 dbg 行核对：行的集合相同、次序可以不同 | 用 `k1_gate2_logs` 试过三样：清理件对刀①件相同；人工挪 20 阵的 `[adapt]` 行仍相同；改一个 C_nnz 报 DIFF |
+
+### 限定
+
+- nsys 的两组轨迹是 12 月初的 DBG 件，不是现役件：分配与释放的次数、相位边界的事件同步都与 release 件不同。单次 API 的时长取自它们，当作驱动的性质用。
+- 相位和取自预演夜（DBG 件），主口径取自 (a)（release 件），不是同一夜。
+- 分配单价"开池 2.0 µs、0.8 µs"是假设，没有读数。
+- `k2_nsys_gap.py` 没有在 20 轮的 release 轨迹上跑过。
