@@ -31,6 +31,14 @@ void  dev_pool_reset();                 // 新一次调用前 reset(bump=0)
 void* dev_alloc(size_t bytes);          // 池:bump 指针步进;legacy:cudaMalloc
 void  dev_free(void* p);                // 池:no-op(arena 由 reset 回收);legacy:cudaFree
 
+// 刀①(qa-038):驱动侧的分配与释放收到一处,哈希管线(经 dev_alloc/dev_free 的 legacy 分支)与 merge3 共用。
+//   MALLOC_ASYNC=1 → 默认内存池上的流序分配(cudaMallocAsync / cudaFreeAsync,都记在默认流上;池的释放阈值设成最大,
+//                    轮间同尺寸的申请直接命中池);不设 / 0 → cudaMalloc / cudaFree(原行为)。
+//   不经过自制的设备 arena(USE_DEV_POOL 与它无关)。drv_free(nullptr) 是空操作。
+//   DRV_POISON=1(只用于验收):新分到的块写满 0xFF,依赖"新页恰为零"的代码会当场出错。
+void* drv_alloc(size_t bytes);
+void  drv_free(void* p);
+
 // 调试/观察用。
 size_t mempool_cap();
 size_t mempool_used();

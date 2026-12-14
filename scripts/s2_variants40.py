@@ -41,13 +41,15 @@ def run_variant(tag, binp, cfg, csr, m):
     if os.path.exists(stats):
         os.remove(stats)
     try:
-        subprocess.run([binp, csr, cfg], cwd=os.path.join(REPO, "ocean"), capture_output=True,
-                       timeout=1500, env=dict(os.environ, CUDA_VISIBLE_DEVICES="0"))
+        r = subprocess.run([binp, csr, cfg], cwd=os.path.join(REPO, "ocean"), capture_output=True,
+                           timeout=1500, env=dict(os.environ, CUDA_VISIBLE_DEVICES="0"))
     except subprocess.TimeoutExpired:
         return None
-    if not os.path.exists(stats):
-        return None
-    return json.load(open(stats))["total_time"]
+    if os.path.exists(stats):
+        return json.load(open(stats))["total_time"]
+    import re as _re
+    m = _re.search(r"Average SpGEMM time over \d+ iters:\s*([\d.eE+-]+)\s*ms", (r.stdout or b"").decode(errors="replace"))
+    return float(m.group(1)) if m else None
 
 
 def main():
