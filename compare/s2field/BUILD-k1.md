@@ -4,3 +4,4 @@
 sha256: f52cc3f89f35a09aedc2710cea7bd8786e6ce08420e232a1cdc3d80a9bd9682e
 位置: ~/spgemm-certified/spgemm_k1 (444)
 内容: 刀一(159→113)+刀①(pool/fix2/m3span,+83-54),MALLOC_ASYNC 默认关
+444→555 修正(444无x位致PermissionError,B0同款555;无w合规)
