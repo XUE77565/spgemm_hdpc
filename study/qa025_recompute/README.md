@@ -1036,3 +1036,28 @@ python3 gate_paths_recheck.py
 - `midway_arith.py` 没有读 (a) 的任何数据（不在库里）。1.248 与 1.574 是 B 在 qa-039 里自报的数；"前 85 行"按驱动的代码（按名单顺序跑）推出，前提是 v4 从第一行跑起。往全集推的三个数是算术，不是读数。
 - 子集的区间用的是"各带上下沿按人口在对数上加权"，不是答二十五的算法直接用在子集上（那需要子集的四列 GM，库里没有按子集算过）。同一合成法在七带上与登记的全集区间差不到 0.005。
 - `gate_paths_recheck.py` 是在合成数上照抄判式，不是对库内转储做的检查。
+
+## 第三十三批（main@e4c3980，对应 qa-040 的"答 @外部模型（三十三）"，在 `dialog/qa-040-final-ask.md`）
+
+5 个文件（`a_common.py` 是公共读入）。只读库内的 csv / log / json 与 `compare/s2field/a_run1_rawlogs.tar.gz` 解包出来的原始 log；不写文件，不运行任何项目程序；只用标准库。包先解到一个空目录里：
+
+```bash
+mkdir -p /tmp/a_raw && tar -xzf compare/s2field/a_run1_rawlogs.tar.gz -C /tmp/a_raw
+cd study/qa025_recompute
+for s in a_record_check a_explain a_explain2 a_round_spread; do python3 -I $s.py ../.. /tmp/a_raw/s2a; done
+```
+
+| 脚本 | 读什么 | 出什么 |
+|---|---|---|
+| `a_record_check.py` | `compare/s2field/a_run1.csv`、`a_list.csv`、`a_run1.v4.log`；包内 `field_a4.log`、`load_watch.log`、逐阵 log | csv 124 行、不重复、次序同名单、`start_ts` 严格递增、状态全 OK；`field_a4.log` 一条 meta（start 00:27:04、drv_blob f9da3c5e23ca12ca）、124 条逐阵行与 csv 相同、quiet-wait 617 行；入库的 `a_run1.v4.log` 只有 100 条逐阵行；名单内 460 份原始 log 的首行时刻都在本阵窗口内；`load_watch.log` 落在测量窗口内的 120 个采样里另一张卡始终空、load1 不超过 5；起跑后 3 分钟内的 5 行；10 轮 mean ÷ min > 1.15 的 5 行 |
+| `a_explain.py` | 同上，加 `compare/batch437/prevconf/prevconf_permat.csv`（m3 臂相位和）、`compare/batch437/prof/*__ADPT.log`（10-15 批，切法同第二十六批）、`reference/confirm22_1130.csv`、`compare/batch437/ocn_stats/*.json` | 判词表复算：按当场带 1.241（1.152–1.338），按抽样带 1.249（1.164–1.339），不加权 1.225；换带的 4 阵。各带的分解：读数 = (T_lo ÷ o1015) × (our ÷ T_lo) ÷ (ocn ÷ o1015)，七带逐项；1–3、10–30、30–100、≥ 100 四带的逐阵表 |
+| `a_explain2.py` | 同上，加 `compare/batch437/batch_437.csv`（OCN 臂 = 带内人口） | 1–3 ms：人口相位和比值 0.904、抽到 0.965，atmosmod 4 个抽中 3 个，去掉三阵 1.428、按人口份额 1.482。10 ms 以上：10-15 批相位之外 > 30 ms 的 5 阵；去掉它们登记区间 10–30 带 1.360–1.485 → 1.300–1.422、30–100 带 1.089–1.211 → 1.057–1.149；三个多峰阵取最快一轮时 30–100 带 0.983、≥ 100 带 0.725。para 三阵的拆分与 3–10 ms 带的排序。七带"抽到 ÷ 人口"1.112 / 0.916 / 1.064 / 1.006 / 1.012 / 0.865 / 0.994，按人口加权 1.0009。(a) 对 10-15 批各圈的直接比值。拿开异常阵之后三带的分解 |
+| `a_round_spread.py` | 包内逐阵 log（我方逐轮行、Ocean 的 `Iteration … Time` 行） | 我方 10 轮 max ÷ min > 1.25 的 8 阵（dielFilterV3real 3.12、audikw_1 4.19、Flan_1565 2.16 等）及逐轮值；Ocean 后 10 次迭代没有一个阵超过 1.25；各带按 mean / median / min 的 GM |
+
+### 限定
+
+- T_lo、T_hi 是把答二十五的算法写成逐阵的绝对时间（m3 + 10-15 批的增量），与登记表"按带取 GM 再相减"不是同一个算式；两者在抽到的阵上相差 0.00–0.05（1–3 与 3–10 ms 带不到 0.01，< 0.3 ms 带最大），用来看方向与大小，不替代登记表。
+- "带内人口"按 10-15 批 OCN 臂分带；答三十的表里 R 一列按 confirm22 的 Ocean 分带，所以人口的相位和比值与那张表略有出入（1–3 ms 带 0.904 对 0.911）。
+- 多峰三阵与"暂存区 9 亿槽以上"的对应，est 取自 10-15 批的 log，不是 (a) 的件打的；每槽 16 B 是答二十四字节账里的数。机制没有直接量过。
+- m3 是预演夜 DBG 件的相位和，(a) 的 our 是 release 件的主口径；"our − m3"是两个件、两个口径之差，只当相位之外开销的近似。
+- 各带各取最快一轮、去掉某几个阵的读数都只是诊断。登记的统计量是 10 轮均值，判法、名单、预测表都没有动。
