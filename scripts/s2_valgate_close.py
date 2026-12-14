@@ -16,7 +16,7 @@ NERR_MAX_LINE = 1e-10
 
 
 def find_mtx(m):
-    for d in ("data/ocean/square", "data/first100", "data/train_disp", "data/test_428"):
+    for d in ("data/ocean/square", "data/first100", "data/train_disp", "data/test_428", "/tmp/mainwt/data/synth_v2"):
         p = os.path.join(REPO, d, m + ".mtx")
         if os.path.exists(p):
             return p
