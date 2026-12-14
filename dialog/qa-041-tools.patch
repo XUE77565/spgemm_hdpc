@@ -1,0 +1,917 @@
+qa-041 协议附:三个新文件(只新增,不改任何已有文件)。基 = main 上任何含 5e360af 的提交。
+应用后三个 blob(git hash-object)应为:
+  scripts/s2run.py            752e296ecbebf41344c8f5c7a2818e5c2b3e4323
+  scripts/s2judge.py          186ad929265ceefe73d0bb4d0e75dc35f2b038c0
+  scripts/s2_valgate_supp.py  28060191cf80fb6b3c901fa94a3a569b438b7330
+s2run.py           计时驱动。没有在我方机器上运行过,也没有做语法检查(我方机器不跑项目程序)。其中几段不依赖 GPU 的代码
+                   (两个解析函数、遗留进程的查法、子进程随父进程退出、臂序轮换)原样抄出来单独试过,见
+                   study/qa025_recompute/test_snippets.py(18 项)。头一次用先跑协议四节的冒烟卡。
+s2judge.py         记录检查与判法。在我方机器上对 (a) 场入库的 csv 造的样例跑过,见 study/qa025_recompute/test_s2judge.py(12 项;
+                   其中一项 = 复现 (a) 的 1.249(1.164–1.339))。
+s2_valgate_supp.py 值级门的补充判。--selftest 在我方机器上跑过(19 例,numpy 2.3.5 / scipy 1.16.3);读真实转储的那一段
+                   (judge_files / table)没有跑过。
+
+diff --git a/scripts/s2run.py b/scripts/s2run.py
+new file mode 100644
+index 0000000..752e296
+--- /dev/null
++++ b/scripts/s2run.py
+@@ -0,0 +1,336 @@
++#!/usr/bin/env python3
++"""s2run.py —— S2 计时驱动(协议 dialog/qa-041-protocol.md)。一张运行卡 = 一次起跑 = 一个 csv;不续跑。
++
++用法(在仓库树的根目录,由 flock 包着起;stdout 就是驱动 log):
++  flock -n /tmp/s2field.lock python3 scripts/s2run.py compare/s2field/cards/<run_id>.json \
++        > compare/s2field/<run_id>.log 2>&1
++
++运行卡(json,先入库;二进制的 sha256 由 sha256sum 的输出程序化填入,不手抄):
++  {"run_id": "dev0", "kind": "dev", "list": "dialog/qa-041-dev-list.csv", "list_blob": "<git blob>",
++   "order": ["old", "new", "ocn"], "rotate": true,
++   "arms": {"old": {"type": "ours", "path": "/abs/spgemm_s2cand", "sha256": "…", "env": {}},
++            "new": {"type": "ours", "path": "/abs/cand", "sha256": "…", "env": {"MALLOC_ASYNC": "1"}},
++            "ocn": {"type": "ocean", "path": "/abs/spgemm_ocean_upstream", "sha256": "…",
++                    "cfg": "/abs/ocean_bench_upstream.json", "cfg_sha256": "…",
++                    "convert": "/abs/ocean/convert", "convert_sha256": "…", "cwd": "/abs/ocean"}}}
++
++起跑前自己核(任何一条不成立即退出,不写任何行):本文件、运行卡、名单都等于 HEAD 里的 blob;已跟踪的文件没有改动;
++各臂文件的 sha256 等于运行卡;输出 csv 与原始 log 目录不存在;本用户名下没有别的计时进程;父环境没有禁用的开关。
++每阵之前:安静门(load1 ≤ 5、无外人 > 50% CPU 的进程、两卡零计算进程;读不到 = 不安静),再核一遍各臂文件的 sha256。
++每臂:首个进程的读数 < 1 ms 就再跑 4 个进程取中位;5 个里有一个失败,这一臂记失败,不拿少于 5 个的中位顶替。
++我方臂:只认 "[SCOPE2] cfg warmup=10 bench=10 build=release" 的件;读数 = SUMMARY 行的 mean。
++Ocean 臂:读数 = stdout 的 "Average SpGEMM time over 10 iters";N ≠ 10 记 BADN。不读 stats.json。
++rotate=true 时各臂的先后按行号在全部排列里轮换;false 时每行都按 order。
++"""
++import csv, ctypes, hashlib, itertools, json, os, pwd, re, signal, subprocess, sys, time
++
++ENV_BASE = {"CUDA_VISIBLE_DEVICES": "0", "USE_MEMPOOL": "1", "MP_HOST_MB": "8192",
++            "D6EXP": "0", "SCOPE2": "1", "METHOD": "adaptive"}
++BANNED = ("ADAPT_EXPAND", "H2DOVL", "USE_DEV_POOL", "HASH_EXPAND")
++QUIET_LOAD1 = 5.0
++QUIET_FOREIGN_CPU = 50.0
++SMALL_MS = 1.0
++NPROC = 5
++TIMEOUT_S = 1500
++DRIVER_NAMES = (b"s2run.py", b"s2bc_run.py", b"s2a_run.py", b"s2_variants40.py")
++ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
++ME = pwd.getpwuid(os.getuid()).pw_name
++_LIBC = ctypes.CDLL("libc.so.6", use_errno=True)
++
++
++def _pdeathsig():
++    _LIBC.prctl(1, signal.SIGKILL)      # PR_SET_PDEATHSIG:驱动一死,子进程跟着死
++
++
++def die(msg):
++    sys.exit("FATAL: " + msg)
++
++
++def git(*args):
++    r = subprocess.run(["git", "-C", ROOT] + list(args), capture_output=True, text=True)
++    return r.returncode, r.stdout.strip()
++
++
++def blob_check(path):
++    """文件必须等于 HEAD 里的同名 blob。返回 40 位 blob。"""
++    rel = os.path.relpath(os.path.realpath(path), ROOT)
++    if rel.startswith(".."):
++        die(f"{path} is outside the repo tree {ROOT}")
++    rc1, h1 = git("hash-object", os.path.realpath(path))
++    rc2, h2 = git("rev-parse", f"HEAD:{rel}")
++    if rc1 != 0 or rc2 != 0 or len(h1) != 40 or len(h2) != 40 or h1 != h2:
++        die(f"{rel} != HEAD blob ({h1[:12]} vs {h2[:12]}) — commit first")
++    return h1
++
++
++def sha256(p):
++    h = hashlib.sha256()
++    with open(p, "rb") as f:
++        for chunk in iter(lambda: f.read(1 << 20), b""):
++            h.update(chunk)
++    return h.hexdigest()
++
++
++def child_env(extra):
++    e = {k: os.environ[k] for k in ("PATH", "HOME", "LD_LIBRARY_PATH") if k in os.environ}
++    e.update(ENV_BASE)
++    for b in BANNED:
++        if b in os.environ or (extra and b in extra):
++            die(f"banned env {b} is set")
++    if extra:
++        if any(k in ENV_BASE for k in extra):
++            die("arm env may not override the base env")
++        e.update({str(k): str(v) for k, v in extra.items()})
++    return e
++
++
++def quiet():
++    try:
++        l1 = float(open("/proc/loadavg").read().split()[0])
++        ps = subprocess.run(["ps", "-eo", "user:20=,pcpu="], capture_output=True, text=True).stdout.splitlines()
++        fg = sum(1 for l in ps if l.strip() and not l.strip().startswith(ME)
++                 and float(l.split()[-1]) > QUIET_FOREIGN_CPU)
++        gp = len([l for l in subprocess.run(["nvidia-smi", "--query-compute-apps=pid", "--format=csv,noheader"],
++                                            capture_output=True, text=True, check=True).stdout.splitlines() if l.strip()])
++        return l1 <= QUIET_LOAD1 and fg == 0 and gp == 0
++    except Exception:
++        return False
++
++
++def wait_quiet(tag):
++    while not quiet():
++        print(f"[quiet-wait {tag}] load={open('/proc/loadavg').read().split()[0]} {time.strftime('%F %T')}", flush=True)
++        time.sleep(60)
++
++
++def arm_files(spec):
++    if spec["type"] == "ours":
++        return [("path", "sha256")]
++    return [("path", "sha256"), ("cfg", "cfg_sha256"), ("convert", "convert_sha256")]
++
++
++def check_shas(arms, when):
++    for name, spec in arms.items():
++        for pk, sk in arm_files(spec):
++            got = sha256(spec[pk])
++            if got != spec[sk]:
++                die(f"sha256 mismatch {when}: arm {name} {pk}={spec[pk]} got {got} card {spec[sk]}")
++
++
++def leftover(arms):
++    """本用户名下的别的计时进程:exe 是某一臂的二进制,或是另一个计时驱动。"""
++    bins = {os.path.realpath(spec["path"]) for spec in arms.values()}
++    found = []
++    for d in os.listdir("/proc"):
++        if not d.isdigit() or int(d) == os.getpid():
++            continue
++        try:
++            exe = os.readlink(f"/proc/{d}/exe")
++            argv = open(f"/proc/{d}/cmdline", "rb").read().split(b"\0")
++        except OSError:
++            continue
++        if exe in bins:
++            found.append(f"{d}:{exe}")
++        elif os.path.basename(argv[0]).startswith(b"python") and any(os.path.basename(a) in DRIVER_NAMES for a in argv[1:]):
++            found.append(f"{d}:" + b" ".join(argv).decode(errors="replace").strip())
++    return found
++
++
++def cmd_out(args):
++    try:
++        r = subprocess.run(args, capture_output=True, text=True, timeout=60)
++        return r.stdout + r.stderr
++    except Exception as e:
++        return f"({args[0]} failed: {type(e).__name__})\n"
++
++
++def snapshot(arms):
++    out = ["$ date\n" + cmd_out(["date", "+%F %T %z"]), "$ uptime\n" + cmd_out(["uptime"]), "$ who\n" + cmd_out(["who"])]
++    ps = cmd_out(["ps", "-eo", "user:20,pid,pcpu,pmem,etime,args", "--sort=-pcpu"]).splitlines()
++    foreign = ps[:1] + [l for l in ps[1:] if l.split() and l.split()[0] != ME][:15]
++    out.append("$ ps (not %s, top 15 by cpu)\n" % ME + "\n".join(foreign) + "\n")
++    out.append("$ nvidia-smi gpu\n" + cmd_out(["nvidia-smi", "--query-gpu=index,name,driver_version,temperature.gpu,utilization.gpu,memory.used,power.draw", "--format=csv"]))
++    out.append("$ nvidia-smi compute-apps\n" + cmd_out(["nvidia-smi", "--query-compute-apps=gpu_uuid,pid,process_name,used_memory", "--format=csv"]))
++    out.append("$ leftover timing processes (must be empty)\n" + ("\n".join(leftover(arms)) or "(empty)") + "\n")
++    return "".join(out)
++
++
++SUMMARY = re.compile(r"\[SCOPE2\] adaptive SUMMARY N=10 mean=([\d.]+) median=([\d.]+) "
++                     r"min=([\d.]+) in_mean=([\d.]+) out_mean=([\d.]+) scan_mean=([\d.]+) "
++                     r"call_mean=([\d.]+) C_nnz=(-?\d+)")
++CFG = re.compile(r"\[SCOPE2\] cfg warmup=(\d+) bench=(\d+) build=(\w+)")
++AVG = re.compile(r"Average SpGEMM time over (\d+) iters:\s*([\d.eE+-]+)\s*ms")
++ITER = re.compile(r"^Iteration \d+ done", re.M)
++
++
++def parse_ours(out):
++    """返回 (读数或 None, 状态, 附加列)。"""
++    if "[SCOPE2] NA non-square" in out:
++        return None, "NA-non-square", {}
++    c = CFG.search(out)
++    if not c or c.groups() != ("10", "10", "release"):
++        return None, "BADCFG", {}
++    mt = SUMMARY.search(out)
++    if not mt:
++        return None, "NOPARSE", {}
++    g = [float(x) for x in mt.groups()[:-1]] + [int(mt.groups()[-1])]
++    if g[7] < 0:
++        return None, "OVERFLOW", {}
++    up = re.findall(r"uploads=(\d+)", out)
++    return g[0], "", {"median": g[1], "call": g[6], "in": g[3], "out": g[4], "scan": g[5],
++                      "uploads": max(int(u) for u in up) if up else "", "C_nnz": g[7]}
++
++
++def parse_ocean(out):
++    mo = AVG.search(out)
++    n_iter = len(ITER.findall(out))
++    if not mo:
++        return None, "NOPROF", {"N": "", "iterlines": n_iter}
++    if mo.group(1) != "10":
++        return None, "BADN", {"N": mo.group(1), "iterlines": n_iter}
++    return float(mo.group(2)), "", {"N": mo.group(1), "iterlines": n_iter}
++
++
++def run_once(spec, args, cwd, logpath, header):
++    try:
++        r = subprocess.run(args, capture_output=True, timeout=TIMEOUT_S, env=child_env(spec.get("env")),
++                           cwd=cwd, preexec_fn=_pdeathsig)
++    except subprocess.TimeoutExpired:
++        with open(logpath, "w") as lf:
++            lf.write(header + "\nTIMEOUT\n")
++        return None, "TIMEOUT", {}
++    out = (r.stdout or b"").decode(errors="replace")
++    with open(logpath, "w") as lf:
++        lf.write(header + "\n[stdout]\n" + out + "\n[stderr]\n" + (r.stderr or b"").decode(errors="replace")
++                 + f"\n[rc] {r.returncode}\n")
++    if spec["type"] == "ours":
++        if r.returncode != 0:
++            return None, f"RC={r.returncode}", {}
++        return parse_ours(out)
++    return parse_ocean(out)
++
++
++EXTRA = {"ours": ["median", "call", "in", "out", "scan", "uploads", "C_nnz"], "ocean": ["N", "iterlines"]}
++
++
++def measure(name, spec, mtx, m, row, out_dir, header):
++    """一臂在一个阵上的读数:首个进程 < 1 ms 则共 5 个进程取中位。"""
++    res = {"status": "", "ms": "", "nproc": 0, "r1": "", "min": ""}
++    res.update({k: "" for k in EXTRA[spec["type"]]})
++    if spec["type"] == "ours":
++        args, cwd = [spec["path"], mtx], out_dir
++    else:
++        csr = os.path.join(out_dir, "csr", m + ".csr")
++        try:
++            subprocess.run([spec["convert"], mtx, csr], capture_output=True, timeout=600, check=True,
++                           preexec_fn=_pdeathsig)
++        except Exception as e:
++            res["status"] = f"ERR:CONVERT:{type(e).__name__}"
++            return res
++        args, cwd = [spec["path"], csr, spec["cfg"]], spec["cwd"]
++    vals = []
++    for k in range(1, NPROC + 1):
++        v, st, info = run_once(spec, args, cwd, os.path.join(out_dir, f"{row:03d}_{m}.{name}.r{k}.log"),
++                               header + f" arm={name} proc=r{k} t={time.strftime('%F %T')}")
++        if k == 1:
++            res.update(info)
++        if v is None:
++            res["status"] = st if k == 1 else f"PROC{k}:{st}"
++            res["nproc"] = len(vals)
++            return res
++        vals.append(v)
++        if k == 1:
++            res["r1"] = f"{v:.6f}"        # 原样记:小阵规则的判定用的就是这个数
++            if v >= SMALL_MS:
++                break
++    srt = sorted(vals)
++    res.update(status="OK", ms=f"{srt[len(srt) // 2]:.4f}", nproc=len(vals), min=f"{srt[0]:.4f}")
++    return res
++
++
++def main():
++    if len(sys.argv) != 2:
++        die("usage: s2run.py <card.json>")
++    rc, top = git("rev-parse", "--show-toplevel")
++    if rc != 0 or os.path.realpath(top) != ROOT:
++        die(f"{ROOT} is not the top of a git work tree")
++    rc, head = git("rev-parse", "HEAD")
++    rc2, dirty = git("status", "--porcelain", "--untracked-files=no")
++    if rc != 0 or rc2 != 0 or dirty:
++        die("tracked files differ from HEAD:\n" + dirty)
++    drv_blob = blob_check(__file__)
++    card_path = sys.argv[1]
++    card_blob = blob_check(card_path)
++    card = json.load(open(card_path))
++    for k in ("run_id", "kind", "list", "list_blob", "order", "rotate", "arms"):
++        if k not in card:
++            die(f"card lacks {k}")
++    run_id, arms, base = card["run_id"], card["arms"], card["order"]
++    if not re.fullmatch(r"[A-Za-z0-9._-]+", run_id) or card["kind"] not in ("dev", "final") or card["rotate"] not in (True, False):
++        die("bad run_id, kind or rotate")
++    if sorted(base) != sorted(arms) or len(arms) < 2 or not all(re.fullmatch(r"[a-z][a-z0-9]*", a) for a in arms):
++        die("order must list every arm once; arm names are [a-z][a-z0-9]*")
++    for name, spec in arms.items():
++        if spec.get("type") not in EXTRA:
++            die(f"arm {name}: unknown type")
++        need = [k for pair in arm_files(spec) for k in pair] + (["cwd"] if spec["type"] == "ocean" else [])
++        for k in need:
++            if k not in spec or (not k.endswith("sha256") and not os.path.isabs(spec[k])):
++                die(f"arm {name}: {k} missing or not an absolute path")
++    list_path = os.path.join(ROOT, card["list"])
++    list_blob = blob_check(list_path)
++    if list_blob != card["list_blob"]:
++        die(f"list blob {list_blob} != card {card['list_blob']}")
++    check_shas(arms, "at start")
++    for spec in arms.values():
++        child_env(spec.get("env"))
++    out_dir = f"/tmp/s2run_{run_id}"
++    csv_path = os.path.join(ROOT, "compare", "s2field", f"{run_id}.csv")
++    if os.path.exists(out_dir) or os.path.exists(csv_path):
++        die(f"{out_dir} or {csv_path} exists — one card = one start; archive the old files under another name")
++    lo = leftover(arms)
++    if lo:
++        die("other timing processes are alive: " + "; ".join(lo))
++    os.makedirs(os.path.join(out_dir, "csr"))
++    mats = list(csv.DictReader(open(list_path, newline="")))
++    perms = [list(p) for p in itertools.permutations(base)] if card["rotate"] else [list(base)]
++    tag = f"run_id={run_id} drv_blob={drv_blob[:16]} card_blob={card_blob[:16]}"
++    print(f"# S2RUN meta {tag} kind={card['kind']} start={time.strftime('%F %T %z')} root={ROOT} head={head} "
++          f"list={card['list']} list_blob={list_blob} rows={len(mats)} order={'>'.join(base)} rotate={card['rotate']} "
++          f"quiet=load1<={QUIET_LOAD1},foreign_cpu<={QUIET_FOREIGN_CPU}%,gpu_apps=0 small=<{SMALL_MS}ms→{NPROC}proc "
++          f"timeout={TIMEOUT_S}s env_base={ENV_BASE} banned={BANNED} user={ME} pid={os.getpid()} "
++          f"python={sys.version.split()[0]} arms={json.dumps(arms, sort_keys=True)}", flush=True)
++    snap = snapshot(arms)
++    with open(os.path.join(out_dir, "prerun_snapshot.txt"), "w") as f:
++        f.write(snap)
++    print("# snapshot:\n" + snap, flush=True)
++    names = list(base)
++    hdr = ["run_id", "drv_blob", "card_blob", "row", "mat", "start_ts", "order"]
++    for a in names:
++        hdr += [f"{a}_{k}" for k in ["status", "ms", "nproc", "r1", "min"] + EXTRA[arms[a]["type"]]]
++    f = open(csv_path, "w", newline="")
++    w = csv.writer(f)
++    w.writerow(hdr)
++    f.flush()
++    for row, r in enumerate(mats):
++        m, mtx = r["mat"], r["mtx_path"]
++        wait_quiet(m)
++        check_shas(arms, f"before row {row} {m}")
++        ts = time.strftime("%F %T")
++        order = perms[row % len(perms)]
++        res = {}
++        for a in order:
++            res[a] = measure(a, arms[a], mtx, m, row, out_dir, f"# S2RUN {tag} row={row} mat={m} order={'>'.join(order)}")
++        line = [run_id, drv_blob[:16], card_blob[:16], row, m, ts, ">".join(order)]
++        for a in names:
++            line += [res[a][k] for k in ["status", "ms", "nproc", "r1", "min"] + EXTRA[arms[a]["type"]]]
++        w.writerow(line)
++        f.flush()
++        print(f"[{row + 1}/{len(mats)} {m}] order={'>'.join(order)} " +
++              " ".join(f"{a}={res[a]['ms'] or res[a]['status']}" for a in names), flush=True)
++    f.close()
++    print(f"S2RUN_DONE {tag} rows={len(mats)} end={time.strftime('%F %T %z')} leftover={leftover(arms) or '(empty)'}", flush=True)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/scripts/s2judge.py b/scripts/s2judge.py
+new file mode 100644
+index 0000000..186ad92
+--- /dev/null
++++ b/scripts/s2judge.py
+@@ -0,0 +1,311 @@
++#!/usr/bin/env python3
++"""s2judge.py —— S2 计时的记录检查与判法(协议 dialog/qa-041-protocol.md;规则先于数据)。只读 csv,只用标准库。
++
++  python3 scripts/s2judge.py check <run.csv> <list.csv>
++  python3 scripts/s2judge.py dev   <run.csv> <list.csv> [NUM DEN]        # 默认 new old
++  python3 scripts/s2judge.py final <b.csv> <c.csv> <list.csv> [NUM DEN]  # 默认 new ocn
++
++csv 由 scripts/s2run.py 写:run_id,drv_blob,card_blob,row,mat,start_ts,order,再每臂 <臂>_status,<臂>_ms,<臂>_nproc,<臂>_r1,…
++名单(dialog/qa-041-*-list.csv):mat,mtx_path,role(sample|watch),ocn_1015_ms,band(0–6 或空),band_pop,subset。
++带的定义只有一个:名单里的 band 一列(10-15 批 Ocean 读数分七档,数据之前入库)。
++d = ln(NUM ÷ DEN);有效行 = 两臂状态都是 OK 且读数 > 0;不事后剔阵。
++dev  :role=sample 的行按带求 mean(d)±2se,全集按 band_pop 分层加权。
++       采纳 ADOPT = 全集 mean+2se<0 且没有哪个带 mean−2se>0;WORSE = 全集 mean−2se>0;其余 NODIFF。(答三十一四节第 5 条)
++final:两场各自按带与全集(全集对全部有效行、不加权)求 mean(d)±2se。
++       赢 = 两场都 mean+2se<0;输 = 两场都 mean−2se>0;其余持平。(答二十五四节)
++       互证 = 两场全集 mean(d) 之差 ≤ 2×合并标准误;不成立则不出判词。
++缺带不出数:某带没有有效行,或被排除的行超过该带名单行数的一成 → 该带与全集都不出数。
++任何一条 CHECK 是 FAIL → 不出数,退出码 2。
++"""
++import csv, math, sys
++
++BANDS = ['<0.3', '0.3-1', '1-3', '3-10', '10-30', '30-100', '>=100']
++META = ['run_id', 'drv_blob', 'card_blob']
++
++
++def load_list(path):
++    rows = list(csv.DictReader(open(path, newline='')))
++    for r in rows:
++        r['band'] = int(r['band']) if r.get('band', '') != '' else None
++        r['band_pop'] = int(r['band_pop']) if r.get('band_pop', '') != '' else None
++        r['role'] = r.get('role') or 'sample'
++    return rows
++
++
++def load_run(path):
++    return list(csv.DictReader(open(path, newline='')))
++
++
++def arms_of(rows):
++    return [k[:-7] for k in rows[0].keys() if k.endswith('_status')] if rows else []
++
++
++def fnum(x):
++    try:
++        v = float(x)
++        return v if math.isfinite(v) else None
++    except (TypeError, ValueError):
++        return None
++
++
++def check(rows, lst, label):
++    """记录的机械检查。返回 (全部通过?, 臂名列表)。"""
++    res = []
++
++    def add(name, ok, detail=''):
++        res.append(ok)
++        print(f'CHECK {label} {name}: {"PASS" if ok else "FAIL"} {detail}')
++
++    add('rows', len(rows) == len(lst), f'csv {len(rows)} 行,名单 {len(lst)} 行')
++    mats = [r.get('mat') for r in rows]
++    add('order', mats == [r['mat'] for r in lst], '次序与名单逐行相同' if mats == [r['mat'] for r in lst] else '次序或成员与名单不同')
++    add('unique', len(set(mats)) == len(mats), f'不重复 {len(set(mats))}')
++    for k in META:
++        vals = {r.get(k, '') for r in rows}
++        add(k, len(vals) == 1 and '' not in vals, f'{sorted(vals)[:3]}')
++    add('rowidx', [r.get('row') for r in rows] == [str(i) for i in range(len(rows))], '')
++    ts = [r.get('start_ts', '') for r in rows]
++    add('start_ts', all(ts[i] < ts[i + 1] for i in range(len(ts) - 1)) and '' not in ts, f'{ts[0] if ts else ""} … {ts[-1] if ts else ""}')
++    arms = arms_of(rows)
++    add('arms', len(arms) >= 2, f'{arms}')
++    for a in arms:
++        st = {}
++        bad5 = 0
++        badn = 0
++        for r in rows:
++            s = r.get(a + '_status', '')
++            st[s] = st.get(s, 0) + 1
++            if s != 'OK':
++                continue
++            r1 = fnum(r.get(a + '_r1'))
++            ms = fnum(r.get(a + '_ms'))
++            npr = r.get(a + '_nproc', '')
++            if r1 is None or ms is None or ms <= 0:
++                bad5 += 1
++            elif (r1 < 1.0) != (npr == '5') or (r1 >= 1.0 and npr != '1'):
++                bad5 += 1                      # 小阵规则:首个进程读数 < 1 ms ⇔ 5 个进程取中位
++            if (a + '_N') in r and r[a + '_N'] != '10':
++                badn += 1                      # Ocean:Average 行必须是 over 10 iters
++        add(f'{a}.status', True, f'{st}')
++        add(f'{a}.5proc', bad5 == 0, f'不合小阵规则的行 {bad5}')
++        if (a + '_N') in rows[0]:
++            add(f'{a}.N10', badn == 0, f'N≠10 的行 {badn}')
++    return all(res), arms
++
++
++def valid_d(r, num, den):
++    if r.get(num + '_status') != 'OK' or r.get(den + '_status') != 'OK':
++        return None
++    a, b = fnum(r.get(num + '_ms')), fnum(r.get(den + '_ms'))
++    if a is None or b is None or a <= 0 or b <= 0:
++        return None
++    return math.log(a / b)
++
++
++def stats(ds):
++    n = len(ds)
++    if n == 0:
++        return 0, None, None
++    m = sum(ds) / n
++    se = math.sqrt(sum((x - m) ** 2 for x in ds) / (n - 1) / n) if n > 1 else float('inf')
++    return n, m, se
++
++
++def fmt(n, m, se):
++    if not n:
++        return 'n=  0  不出数'
++    if not math.isfinite(se):
++        return f'n={n:3d}  GM={math.exp(m):.4f}  (单阵,无区间)'
++    return f'n={n:3d}  GM={math.exp(m):.4f}  ({math.exp(m - 2 * se):.4f},{math.exp(m + 2 * se):.4f})  mean(d)={m:+.4f} 2se={2 * se:.4f}'
++
++
++def band_table(rows, lst, num, den, use):
++    """按名单的带分组。返回 {band: (名单行数, 有效 d 列表)},以及没有带的行的 d 列表。"""
++    L = {r['mat']: r for r in lst}
++    per = {b: [0, []] for b in range(7)}
++    nob = [0, []]
++    for r in rows:
++        e = L[r['mat']]
++        if not use(e):
++            continue
++        slot = per[e['band']] if e['band'] is not None else nob
++        slot[0] += 1
++        d = valid_d(r, num, den)
++        if d is not None:
++            slot[1].append(d)
++    return per, nob
++
++
++def band_ok(nlist, ds):
++    return len(ds) > 0 and (nlist - len(ds)) <= 0.1 * nlist
++
++
++def dev(run_path, list_path, num, den):
++    lst, rows = load_list(list_path), load_run(run_path)
++    ok, arms = check(rows, lst, 'run')
++    if not ok or num not in arms or den not in arms:
++        print('REFUSE 记录不合格或臂名不在 csv 里,不出数')
++        return 2
++    pop = {}
++    for e in lst:
++        if e['band'] is not None:
++            pop[e['band']] = e['band_pop']
++    refuse = False
++
++    def table(n_, d_, title):
++        nonlocal refuse
++        per, _ = band_table(rows, lst, n_, d_, lambda e: e['role'] == 'sample')
++        print(f'\n== {title}: d = ln({n_} ÷ {d_}),role=sample,按名单的带')
++        strat = []
++        missing = False
++        for b in range(7):
++            nl, ds = per[b]
++            if nl == 0:
++                continue
++            if not band_ok(nl, ds):
++                print(f'  带 {BANDS[b]:7s} 名单 {nl:3d} 有效 {len(ds):3d}  不出数(缺带或排除超过一成)')
++                missing = True
++                continue
++            n, m, se = stats(ds)
++            strat.append((b, pop[b], m, se))
++            print(f'  带 {BANDS[b]:7s} 名单 {nl:3d} 排除 {nl - n:2d}  {fmt(n, m, se)}')
++        if missing or not strat:
++            refuse = True
++            print('  全集 不出数(有带不出数)')
++            return None
++        P = sum(p for _, p, _, _ in strat)
++        wm = sum(p * m for _, p, m, _ in strat) / P
++        wse = math.sqrt(sum(p * p * se * se for _, p, _, se in strat)) / P
++        print(f'  全集(按 band_pop 分层加权,ΣP={P})  GM={math.exp(wm):.4f}  ({math.exp(wm - 2 * wse):.4f},{math.exp(wm + 2 * wse):.4f})  mean(d)={wm:+.4f} 2se={2 * wse:.4f}')
++        return wm, wse, strat
++
++    r = table(num, den, '配对判定')
++    if r is None:
++        print(f'DECISION {num}/{den}: REFUSE')
++    else:
++        wm, wse, strat = r
++        worse_bands = [BANDS[b] for b, _, m, se in strat if m - 2 * se > 0]
++        if wm + 2 * wse < 0 and not worse_bands:
++            dec = 'ADOPT'
++        elif wm - 2 * wse > 0:
++            dec = 'WORSE'
++        else:
++            dec = 'NODIFF'
++        print(f'DECISION {num}/{den}: {dec}  全集 mean(d)={wm:+.4f} 2se={2 * wse:.4f}  mean−2se>0 的带={worse_bands}')
++    # 逐阵:|d| 超过 5% 的行与 watch 行(只列出,不进判定)
++    L = {e['mat']: e for e in lst}
++    big = []
++    for x in rows:
++        d = valid_d(x, num, den)
++        if d is not None and (abs(d) > math.log(1.05) or L[x['mat']]['role'] != 'sample'):
++            big.append((d, x['mat'], L[x['mat']]['role']))
++    print(f'\n== 逐阵 |d| > 5% 的行与 watch 行({len(big)} 行;只列出,不进判定)')
++    for d, m, role in sorted(big, reverse=True):
++        print(f'  {m:24s} {role:6s} {num}÷{den} = {math.exp(d):.4f}')
++    # 位置读数:各臂 ÷ ocn(不是判词)
++    if 'ocn' in arms:
++        for a in arms:
++            if a != 'ocn':
++                table(a, 'ocn', '位置读数(不是判词)')
++    return 2 if refuse else 0
++
++
++def final(b_path, c_path, list_path, num, den):
++    lst = load_list(list_path)
++    B, C = load_run(b_path), load_run(c_path)
++    okb, arms_b = check(B, lst, 'b')
++    okc, arms_c = check(C, lst, 'c')
++    ok = okb and okc
++    ob, oc = {r.get('order') for r in B}, {r.get('order') for r in C}
++    rev = len(ob) == 1 and len(oc) == 1 and list(ob)[0].split('>') == list(oc)[0].split('>')[::-1]
++    print(f'CHECK pair order: {"PASS" if rev else "FAIL"} b={sorted(ob)} c={sorted(oc)}(两场臂序应相反)')
++    idb, idc = {r.get('run_id') for r in B}, {r.get('run_id') for r in C}
++    dist = idb.isdisjoint(idc)
++    print(f'CHECK pair run_id: {"PASS" if dist else "FAIL"} {sorted(idb)} {sorted(idc)}')
++    same = all({r.get(k) for r in B} == {r.get(k) for r in C} for k in ('drv_blob',)) and arms_b == arms_c
++    print(f'CHECK pair driver: {"PASS" if same else "FAIL"} 两场的 drv_blob 与臂名相同')
++    if not (ok and rev and dist and same) or num not in arms_b or den not in arms_b:
++        print('REFUSE 记录不合格,不出判词')
++        return 2
++    allrows = lambda e: True
++    groups = []          # (名字, 名单行数, 筛选)
++    for b in range(7):
++        groups.append((f'带 {BANDS[b]}', lambda e, b=b: e['band'] == b))
++    groups.append(('无 10-15 读数', lambda e: e['band'] is None))
++    groups.append(('ocean337', lambda e: e.get('subset') == 'ocean337'))
++    groups.append(('其余', lambda e: e.get('subset') != 'ocean337'))
++    groups.append(('全集', allrows))
++    L = {e['mat']: e for e in lst}
++    out = {}
++    print(f'\n== 终场: d = ln({num} ÷ {den});全集对全部有效行,不加权')
++    refuse_all = False
++    for name, sel in groups:
++        line = [name]
++        cell = []
++        for tag, rows in (('b', B), ('c', C)):
++            sub = [r for r in rows if sel(L[r['mat']])]
++            ds = [d for d in (valid_d(r, num, den) for r in sub) if d is not None]
++            if not sub:
++                cell.append(None)
++                line.append(f'{tag}: 名单 0')
++            elif not band_ok(len(sub), ds):
++                cell.append('X')
++                line.append(f'{tag}: 名单 {len(sub)} 有效 {len(ds)} 不出数')
++            else:
++                n, m, se = stats(ds)
++                cell.append((n, m, se))
++                line.append(f'{tag}: 排除 {len(sub) - n} {fmt(n, m, se)}')
++        out[name] = cell
++        print('  ' + ' | '.join(line))
++        if 'X' in cell and (name.startswith('带') or name == '全集'):
++            refuse_all = True
++    full = out['全集']
++    if refuse_all or 'X' in full or None in full:
++        print('VERDICT REFUSE 有带不出数')
++        return 2
++    (nb, mb, sb), (nc, mc, sc) = full
++    cross = abs(mb - mc) <= 2 * math.sqrt(sb * sb + sc * sc)
++    print(f'\n互证(全集):|mean_b − mean_c| = {abs(mb - mc):.4f},2×合并标准误 = {2 * math.sqrt(sb * sb + sc * sc):.4f} → {"成立" if cross else "不成立"}')
++    cb = {r['mat']: valid_d(r, num, den) for r in B}
++    cc = {r['mat']: valid_d(r, num, den) for r in C}
++    pd = [cb[m] - cc[m] for m in cb if cb[m] is not None and cc.get(m) is not None]
++    n, m, se = stats(pd)
++    print(f'逐阵配对 d_b − d_c(只作描述):n={n} mean={m:+.4f} 2se={2 * se:.4f}')
++    if not cross:
++        print('VERDICT REFUSE 两场不互证,不出判词')
++        return 2
++    print('\n== 判词(赢 = 两场都 mean+2se<0;输 = 两场都 mean−2se>0;其余持平)')
++    for name, _ in groups:
++        cell = out[name]
++        if None in cell or 'X' in cell:
++            print(f'VERDICT {name}: 不出数')
++            continue
++        (n1, m1, s1), (n2, m2, s2) = cell
++        if not (math.isfinite(s1) and math.isfinite(s2)):
++            v = '不出数(单阵)'
++        elif m1 + 2 * s1 < 0 and m2 + 2 * s2 < 0:
++            v = '赢'
++        elif m1 - 2 * s1 > 0 and m2 - 2 * s2 > 0:
++            v = '输'
++        else:
++            v = '持平'
++        print(f'VERDICT {name}: {v}  b GM={math.exp(m1):.4f} c GM={math.exp(m2):.4f}')
++    return 0
++
++
++def main(argv):
++    if len(argv) >= 4 and argv[1] == 'check':
++        ok, _ = check(load_run(argv[2]), load_list(argv[3]), 'run')
++        return 0 if ok else 2
++    if len(argv) >= 4 and argv[1] == 'dev':
++        num, den = (argv[4], argv[5]) if len(argv) >= 6 else ('new', 'old')
++        return dev(argv[2], argv[3], num, den)
++    if len(argv) >= 5 and argv[1] == 'final':
++        num, den = (argv[5], argv[6]) if len(argv) >= 7 else ('new', 'ocn')
++        return final(argv[2], argv[3], argv[4], num, den)
++    print(__doc__)
++    return 1
++
++
++if __name__ == '__main__':
++    sys.exit(main(sys.argv))
+diff --git a/scripts/s2_valgate_supp.py b/scripts/s2_valgate_supp.py
+new file mode 100644
+index 0000000..2806019
+--- /dev/null
++++ b/scripts/s2_valgate_supp.py
+@@ -0,0 +1,239 @@
++#!/usr/bin/env python3
++"""s2_valgate_supp.py —— 值级门的补充判(协议 dialog/qa-041-protocol.md 三节;判据 = 答三十一五节 + 答三十二四节)。
++
++在 close_table.csv(L1 = L2 = 0、NERR_MAX ≤ 1e-10)之上再加,不放宽任何一条。一份转储 PASS 当且仅当:
++  1 转储、真值 T、乘积绝对值之和 S 里没有非有限值;
++  2 转储按行主序、行内列号严格递增(不许重复键);
++  3 nerr 的最大值是有限数且 ≤ 1e-10。nerr 在三类条目上算:
++      转储与真值都有的:|got − want| ÷ S
++      转储有而真值没有的:|got| ÷ S(S 的结构之外:got ≠ 0 即 inf)
++      真值有而转储缺的:|want| ÷ S        ← close_table.csv 没有判的那一类
++T = A@A,S = |A|@|A|,A 的读法与 l3_diag.py 相同(verify_sorted_truth.load_A_full,再 sum_duplicates)。
++scipy 的乘法会丢掉恰好为 0 的和,所以条目"个数"只记录;判的是值(S 的结构之外的非零条目 → inf)。
++
++  python3 scripts/s2_valgate_supp.py --selftest
++  python3 scripts/s2_valgate_supp.py pair <A.mtx> <dump.mtx>
++  python3 scripts/s2_valgate_supp.py table <close_table.csv> [--out supp.csv] [--expect 183]
++          [--repo DIR] [--dump DIR] [--st2 DIR]
++table:逐行(mat, arm)判;arm = base|new → <dump>/<arm>/<mat>.mtx;arm = s2rK → <st2>/<mat>.rK.mtx(同 s2_valgate_close.py)。
++终行 VALGATE_SUPP_DONE expect=N judged=M pass=K;三个数相等退出码才是 0。先跑自检,自检有一例判错就退出、不出表。
++"""
++import csv, os, sys
++
++import numpy as np
++
++LINE = 1e-10
++COLS = ['n_dump', 'hdr_nnz', 'n_truth', 'n_S', 'n_extra', 'n_outside_S', 'n_missing',
++        'nonfinite_dump', 'nonfinite_truth', 'nonfinite_S', 'order_ok',
++        'nerr_present_max', 'nerr_missing_max', 'nerr_max']
++
++
++def keys_of(M):
++    M = M.tocsr()
++    M.sort_indices()
++    n, ncol = M.shape
++    rows = np.repeat(np.arange(n, dtype=np.int64), np.diff(M.indptr))
++    return rows * np.int64(ncol) + M.indices.astype(np.int64), np.asarray(M.data, dtype=np.float64)
++
++
++def lookup(keys_sorted, data, q):
++    if keys_sorted.size == 0:
++        return np.zeros(q.shape, dtype=np.float64), np.zeros(q.shape, dtype=bool)
++    idx = np.minimum(np.searchsorted(keys_sorted, q), keys_sorted.size - 1)
++    hit = keys_sorted[idx] == q
++    return np.where(hit, data[idx], 0.0), hit
++
++
++def nerr_of(diff, scale):
++    with np.errstate(divide='ignore', invalid='ignore'):
++        e = np.where(scale > 0, diff / np.where(scale > 0, scale, 1.0), np.where(diff > 0, np.inf, 0.0))
++    return np.where(np.isfinite(diff) & np.isfinite(scale), e, np.inf)
++
++
++def judge(T, S, di, dj, dv, hdr_nnz=-1):
++    """T、S:scipy 稀疏阵;转储三元组 0 基。返回 (PASS?, 各列的值)。"""
++    ncol = np.int64(T.shape[1])
++    tk, td = keys_of(T)
++    sk, sd = keys_of(S)
++    di = np.asarray(di, dtype=np.int64)
++    dj = np.asarray(dj, dtype=np.int64)
++    dv = np.asarray(dv, dtype=np.float64)
++    dk = di * ncol + dj
++    order_ok = bool(np.all(dk[1:] > dk[:-1])) if dk.size > 1 else True
++    if not order_ok:
++        o = np.argsort(dk, kind='stable')
++        dk, dv = dk[o], dv[o]
++    want, hit = lookup(tk, td, dk)
++    scale, in_s = lookup(sk, sd, dk)
++    with np.errstate(invalid='ignore'):
++        e_present = nerr_of(np.abs(dv - want), scale)
++    _, hit_rev = lookup(dk, dv, tk)
++    miss = ~hit_rev
++    s_m, _ = lookup(sk, sd, tk[miss])
++    e_missing = nerr_of(np.abs(td[miss]), s_m)
++    r = {
++        'n_dump': int(dk.size), 'hdr_nnz': int(hdr_nnz), 'n_truth': int(tk.size), 'n_S': int(sk.size),
++        'n_extra': int(np.count_nonzero(~hit)), 'n_outside_S': int(np.count_nonzero(~in_s)),
++        'n_missing': int(np.count_nonzero(miss)),
++        'nonfinite_dump': int(np.count_nonzero(~np.isfinite(dv))),
++        'nonfinite_truth': int(np.count_nonzero(~np.isfinite(td))),
++        'nonfinite_S': int(np.count_nonzero(~np.isfinite(sd))),
++        'order_ok': int(order_ok),
++        'nerr_present_max': float(e_present.max()) if e_present.size else 0.0,
++        'nerr_missing_max': float(e_missing.max()) if e_missing.size else 0.0,
++    }
++    r['nerr_max'] = max(r['nerr_present_max'], r['nerr_missing_max'])
++    ok = (r['nonfinite_dump'] == 0 and r['nonfinite_truth'] == 0 and r['nonfinite_S'] == 0
++          and order_ok and bool(np.isfinite(r['nerr_max'])) and r['nerr_max'] <= LINE)
++    return ok, r
++
++
++def selftest():
++    import scipy.sparse as sp
++
++    def case(name, A, dump, expect):
++        A = sp.csr_matrix(np.array(A, dtype=np.float64))
++        with np.errstate(over='ignore', invalid='ignore'):
++            T = (A @ A).tocsr()
++            S = (abs(A) @ abs(A)).tocsr()
++        d = np.array(dump, dtype=np.float64).reshape(-1, 3)
++        ok, r = judge(T, S, d[:, 0], d[:, 1], d[:, 2])
++        good = ok == expect
++        print(f'SELFTEST {"ok  " if good else "WRONG"} {name}: 判 {"PASS" if ok else "FAIL"},应 {"PASS" if expect else "FAIL"}'
++              f'  nerr_max={r["nerr_max"]:.3e} missing={r["n_missing"]} extra={r["n_extra"]} order_ok={r["order_ok"]}')
++        return good
++
++    nan = float('nan')
++    I2 = [[1, 0], [0, 1]]
++    c = []
++    c.append(case('1x1 对', [[1]], [[0, 0, 1.0]], True))
++    c.append(case('1x1 nan', [[1]], [[0, 0, nan]], False))
++    c.append(case('1x1 -nan', [[1]], [[0, 0, float('-nan')]], False))
++    c.append(case('1x1 inf', [[1]], [[0, 0, float('inf')]], False))
++    c.append(case('1x1 值错(3)', [[1]], [[0, 0, 3.0]], False))
++    c.append(case('结构之外多一个 NaN(行首)', I2, [[0, 0, 1.0], [0, 1, nan], [1, 1, 1.0]], False))
++    c.append(case('结构之外多一个 NaN(不在行首)', [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
++                  [[0, 0, 1.0], [0, 2, nan], [1, 1, 1.0], [2, 2, 1.0]], False))
++    c.append(case('结构之外多一个很小的非零', I2, [[0, 0, 1.0], [0, 1, 1e-30], [1, 1, 1.0]], False))
++    c.append(case('空转储对非空真值', [[1]], [], False))
++    c.append(case('漏掉一个比行最大值小 13 个量级的真条目', [[1, 1e-13], [0, 1]], [[0, 0, 1.0], [1, 1, 1.0]], False))
++    c.append(case('数值都在 1e-14 量级,输出少一整行', [[1e-7, 0], [0, 1e-7]], [[0, 0, 1e-14]], False))
++    c.append(case('相消留下的 2^-52 条目缺了', [[1, 1], [-1, -1 + 2.0 ** -52]],
++                  [[1, 0, -2.0 ** -52], [1, 1, -1.0 + (1 - 2.0 ** -52) ** 2]], True))
++    c.append(case('恰好相消为 0 的位置转储留着 0', [[1, 1], [-1, -1]],
++                  [[0, 0, 0.0], [0, 1, 0.0], [1, 0, 0.0], [1, 1, 0.0]], True))
++    c.append(case('重复键', [[1]], [[0, 0, 0.5], [0, 0, 0.5]], False))
++    c.append(case('行内列号乱序', [[1, 1], [0, 1]], [[0, 1, 2.0], [0, 0, 1.0], [1, 1, 1.0]], False))
++    c.append(case('相对差 1e-9', [[1]], [[0, 0, 1.0 + 1e-9]], False))
++    c.append(case('相对差 1e-13', [[1]], [[0, 0, 1.0 + 1e-13]], True))
++    c.append(case('真值溢出成 inf', [[1e200, 0], [0, 1]], [[0, 0, float('inf')], [1, 1, 1.0]], False))
++    c.append(case('2x2 一般阵对', [[1, 2], [3, 4]], [[0, 0, 7.0], [0, 1, 10.0], [1, 0, 15.0], [1, 1, 22.0]], True))
++    bad = c.count(False)
++    print(f'SELFTEST_DONE cases={len(c)} wrong={bad}')
++    return bad == 0
++
++
++def judge_files(a_path, dump_path):
++    here = os.path.dirname(os.path.abspath(__file__))
++    if here not in sys.path:
++        sys.path.insert(0, here)
++    from verify_sorted_truth import load_A_full      # 与 l3_diag.py 同一个 A 口径
++    from l3_diag import load_dump
++    A = load_A_full(a_path)
++    A.sum_duplicates()
++    with np.errstate(over='ignore', invalid='ignore'):
++        T = (A @ A).tocsr()
++        S = (abs(A) @ abs(A)).tocsr()
++    r, c, nnz, di, dj, dv = load_dump(dump_path)
++    if (r, c) != T.shape:
++        raise ValueError(f'shape {r}x{c} != {T.shape}')
++    return judge(T, S, di, dj, dv, nnz)
++
++
++def find_mtx(repo, m):
++    for d in ('data/ocean/square', 'data/first100', 'data/train_disp', 'data/test_428', '/tmp/mainwt/data/synth_v2'):
++        p = os.path.join(repo, d, m + '.mtx')
++        if os.path.exists(p):
++            return p
++    return None
++
++
++def opt(argv, name, default):
++    return argv[argv.index(name) + 1] if name in argv else default
++
++
++def table(argv):
++    close = argv[2]
++    repo = opt(argv, '--repo', '/home/xueyizhou/spgemm-challenge')
++    dump = opt(argv, '--dump', '/tmp/s2valgate/dump')
++    st2 = opt(argv, '--st2', '/tmp/s2valgate/stage2')
++    expect = int(opt(argv, '--expect', '183'))
++    out = opt(argv, '--out', os.path.join(os.path.dirname(os.path.abspath(close)), 'close_supp.csv'))
++    import scipy
++    print(f'# s2_valgate_supp table close={close} expect={expect} numpy={np.__version__} scipy={scipy.__version__} line={LINE}', flush=True)
++    rows = list(csv.DictReader(open(close, newline='')))
++    res = []
++    npass = 0
++    for x in rows:
++        m, arm = x['mat'], x['arm']
++        if arm in ('base', 'new'):
++            dp = os.path.join(dump, arm, m + '.mtx')
++        elif arm.startswith('s2r'):
++            dp = os.path.join(st2, f'{m}.r{arm[3:]}.mtx')
++        else:
++            dp = None
++        ap = find_mtx(repo, m)
++        verdict, r, note = 'FAIL', {}, ''
++        if ap is None:
++            verdict = 'A_NOT_FOUND'
++        elif dp is None or not os.path.exists(dp):
++            verdict = 'DUMP_MISSING'
++        else:
++            try:
++                ok, r = judge_files(ap, dp)
++                verdict = 'PASS' if ok else 'FAIL'
++                old = x.get('NERR_MAX', '')
++                try:                               # 与 close_table.csv 的 NERR_MAX(只含转储有的条目)对账
++                    o = float(old)
++                    if abs(o - r['nerr_present_max']) > 1e-6 * max(o, r['nerr_present_max'], 1e-300):
++                        note = f'present_max 与 close_table 的 {old} 不符'
++                        verdict = 'FAIL'
++                except ValueError:
++                    note = 'close_table 无 NERR_MAX'
++                    verdict = 'FAIL'
++                if x.get('verdict') != 'PASS':
++                    note = (note + ';' if note else '') + f'close_table 判 {x.get("verdict")}'
++                    verdict = 'FAIL'
++            except Exception as e:                  # 读不了、形状不符:记 ERROR,不让脚本崩在半路
++                verdict, note = 'ERROR', f'{type(e).__name__}: {e}'
++        npass += verdict == 'PASS'
++        res.append([m, arm, verdict] + [r.get(k, '') for k in COLS] + [note])
++        print(f'[{m}/{arm}] {verdict} ' + ' '.join(f'{k}={r.get(k, "")}' for k in ('n_missing', 'n_extra', 'nerr_missing_max', 'nerr_max')) + (f' # {note}' if note else ''), flush=True)
++    with open(out, 'w', newline='') as f:
++        w = csv.writer(f)
++        w.writerow(['mat', 'arm', 'verdict'] + COLS + ['note'])
++        w.writerows(res)
++    print(f'VALGATE_SUPP_DONE expect={expect} judged={len(res)} pass={npass}', flush=True)
++    return 0 if (len(res) == expect and npass == expect) else 1
++
++
++def main(argv):
++    if len(argv) >= 2 and argv[1] == '--selftest':
++        return 0 if selftest() else 1
++    if len(argv) >= 4 and argv[1] == 'pair':
++        if not selftest():
++            return 1
++        ok, r = judge_files(argv[2], argv[3])
++        print('SUPP ' + ' '.join(f'{k}={r[k]}' for k in COLS))
++        print(f'SUPP_VERDICT {"PASS" if ok else "FAIL"}')
++        return 0 if ok else 1
++    if len(argv) >= 3 and argv[1] == 'table':
++        if not selftest():
++            return 1
++        return table(argv)
++    print(__doc__)
++    return 2
++
++
++if __name__ == '__main__':
++    sys.exit(main(sys.argv))

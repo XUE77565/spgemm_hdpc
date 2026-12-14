@@ -1087,3 +1087,23 @@ for s in ocn_scope_check small_5proc; do python3 -I $s.py ../.. /tmp/a_raw/s2a; 
 - "判赢须 GM 低于"假定 (b)(c) 里各带的离散度与 (a) 相同、阵数等于名单底的人口（34 / 55 / 87 / 144 / 61 / 37 / 9）。
 - `small_5proc.py` 里"任一臂 < 1 ms 的 93 个"用的是预演的我方读数与 10-15 批的 Ocean 读数（开着分段计时）；上游配置下 Ocean 更快，实际只会更多。
 - Ocean 的计时口径另有源码依据（`reference/baselines/ocean/SpGEMM_run_200_320.cuh:98–99、:110`），`ocn_scope_check.py` 是 (a) 那个件上的实测旁证；上游件的 stdout 要等 (b) 的原始 log。
+
+## 第三十五批（main@94ea436，对应 `dialog/qa-041-protocol.md` 与 qa-041-knife1-progress.md 的"答 @外部模型（三十五）"）
+
+5 个文件。都只读库内文件或调用 git；不运行任何项目程序；`test_snippets.py` 用 `sleep` 当子进程。
+
+| 脚本 | 做什么 | 结果 |
+|---|---|---|
+| `make_lists.py` | 从 `compare/s2field/a_list.csv`、`bc_list.csv`、`compare/batch437/ocn_stats/*.json` 生成 `dialog/qa-041-{dev,final,smoke}-list.csv`。带 = 10-15 批 Ocean 读数分七档 | 开发名单 130 行（124 进统计 + 6 只看）；终场名单 448 行，21 个没有 10-15 批读数；427 个有读数的阵按带 34 / 55 / 87 / 144 / 61 / 37 / 9 |
+| `make_manifest.py` | 协议里"冻结件清单"的每个值由 git 算出。`check` 逐个重算并看它在不在协议里 | `python3 -I study/qa025_recompute/make_manifest.py check dialog/qa-041-protocol.md` → `MANIFEST_CHECK ok=33 bad=0` |
+| `test_s2judge.py` | 用 `a_run1.csv` 造符合 `s2run.py` 列格式的 csv，检验 `s2judge.py`（12 项） | 复现 (a) 的 1.249（1.164–1.339）；A/A → NODIFF、−5% → ADOPT、+5% → WORSE；重复行、缺带、小阵规则不合、Ocean N ≠ 10、同一场当两场、臂序不相反 → 拒判或 FAIL；终场出判词 |
+| `test_snippets.py` | `s2run.py` 里五段不依赖 GPU 的代码原样抄出来单独试（先核对抄的文本在 `s2run.py` 里逐字出现；不运行 `s2run.py`）（18 项） | 两个解析函数对 (a) 的 212 + 124 份原始 log 的读数、C_nnz、5 进程中位、N = 10、20 条迭代行与 csv 相同；DBG 件 / 轮数不对 → BADCFG；遗留进程查得到、提到驱动名的 shell 不误报；父进程被 SIGKILL / SIGTERM 后子进程退出；臂序轮换各半 |
+| `gate2_classify.py` | 第二道验收门的归一化各盖住多少行：T（时间戳）/ MS（紧跟 ms 的数）/ MM（`min_margin=`）/ WS（空白）/ OTHER | 用 10-15 批的两份 DBG log 加人工改动试过：只改时间戳、毫秒、min_margin 时 OTHER = 0；改 nnz、少一行时 OTHER 与 LINECOUNT_DIFF 非零。刀①两边的真实输出不在库里，没有跑过 |
+
+`s2_valgate_supp.py --selftest`（在补丁里）19 例在我方机器上跑过（numpy 2.3.5 / scipy 1.16.3）；它读真实转储的那一段、以及 `s2run.py` 整体，都没有运行过。
+
+### 限定
+
+- 协议里"一轮多久""一场多久"是由 (a) 的 `start_ts` 间隔与两个 commit 的时刻推的，算法写在协议八、九节，不是实测。
+- 旁路记录、遗留进程的 ps / awk 命令只用 `sleep` 与空转的 python 试过，没有在有 GPU 作业的机器上试过。
+- `test_s2judge.py` 的输入是由 (a) 的读数加人工扰动造的，不是任何一场的数据。

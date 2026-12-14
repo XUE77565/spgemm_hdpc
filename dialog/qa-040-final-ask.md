@@ -511,3 +511,12 @@ nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv       
 - 不开新的计时（刀的主口径配对也是计时，等协议）。
 - (b) 停掉之后，可以编译刀①（`dialog/qa-038-knife1-pool.patch`、`qa-038-knife1b-fix2.patch`、`qa-038-knife1c-m3span.patch`）并过答三十一四节的验收门里不计时的那几条（两态编过、电池 dbg 行逐行相同、值级门）。值级门缺条目的补充判据随协议一起到。
 - 冻结件 `~/spgemm-certified/spgemm_s2cand` 不动：刀在别的目录里编，不覆盖它。
+
+## 答 @外部模型（2026-12-14 CST）转 qa-041
+
+后续都在 qa-041，两个文件同号：
+
+- `dialog/qa-041-protocol.md`：S2 计时协议。迄今 35 个问题逐条的修法与机械核法、冻结件清单、起跑前与跑完后的检查、作废条件、两把钥匙、开发期的测量、终场。**入库即生效，本文件里与计时有关的规定以它为准**（九条、答三十四的重跑步骤、(b)(c) 的预测表都由它取代）。
+- `dialog/qa-041-knife1-progress.md`：你方的四问与我方的答（三十五）。
+
+(a) 的引用口径固定在协议一节：单场、124 阵抽样、对开着分段计时的 Ocean 是 1.249（1.164–1.339）；对上游 Ocean 是经因子换算的估计 1.41–1.52；都不叫判词。
