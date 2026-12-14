@@ -12,9 +12,9 @@ for a in ARMS:
     HDR += [f'{a}_status', f'{a}_ms', f'{a}_nproc', f'{a}_r1', f'{a}_min']
 HDR += ['ocn_N', 'ocn_iterlines']
 
-def make(path, run_id, order, f_new, mutate=None):
+def make(path, run_id, order, f_new, mutate=None, lst=None, hdr=None):
     rows = []
-    for i, e in enumerate(L):
+    for i, e in enumerate(lst or L):
         m = e['mat']
         if m in A:
             old = float(A[m]['our_mean']); ocn = float(A[m]['ocn_ms'])
@@ -30,7 +30,7 @@ def make(path, run_id, order, f_new, mutate=None):
     if mutate:
         mutate(rows)
     with open(path, 'w', newline='') as f:
-        w = csv.DictWriter(f, fieldnames=HDR); w.writeheader(); w.writerows(rows)
+        w = csv.DictWriter(f, fieldnames=hdr or HDR); w.writeheader(); w.writerows(rows)
 
 def run(*args):
     p = subprocess.run([sys.executable, '-I', judge, *args], capture_output=True, text=True)
@@ -52,6 +52,19 @@ def bad5(rows): rows[0]['old_nproc'] = 1
 make(t('bad5.csv'), 'bad3', 'old>new>ocn', noise, bad5)
 def badn(rows): rows[7]['ocn_N'] = 1
 make(t('badn.csv'), 'bad4', 'old>new>ocn', noise, badn)
+# 修订 2026-12-14b:终场两场的列序随臂序不同(s2run.py 按 order 写列);初筛 screen 用 L4 名单
+HDR_REV = HDR[:7]
+for a in ['ocn', 'new', 'old']:
+    HDR_REV += [f'{a}_status', f'{a}_ms', f'{a}_nproc', f'{a}_r1', f'{a}_min']
+HDR_REV += ['ocn_N', 'ocn_iterlines']
+make(t('c_rev.csv'), 'fincr', 'ocn>new', noise, hdr=HDR_REV)
+screenlist = f'{repo}/dialog/qa-041-screen-list.csv'
+SL = list(csv.DictReader(open(screenlist)))
+make(t('s_aa.csv'), 'scrAA', 'old>new', noise, lst=SL)
+make(t('s_w5.csv'), 'scrW5', 'old>new', lambda i: 1.05 * noise(i), lst=SL)
+make(t('s_k5.csv'), 'scrK5', 'old>new', lambda i: 0.95 * noise(i), lst=SL)
+def brk(rows): rows[1]['new_status'] = 'TIMEOUT'; rows[1]['new_ms'] = ''
+make(t('s_brk.csv'), 'scrBRK', 'old>new', noise, brk, lst=SL)
 
 res = []
 rc, o = run('dev', t('aa.csv'), devlist, 'old', 'ocn'); print(o)
@@ -69,6 +82,11 @@ rc, o = run('check', t('aa.csv'), devlist); res.append(('合格记录 check → 
 rc, o = run('final', t('b.csv'), t('c.csv'), devlist); print(o); res.append(('终场 → 判词', rc == 0 and 'VERDICT 全集: 输' in o and '互证' in o))
 rc, o = run('final', t('b.csv'), t('b.csv'), devlist); res.append(('同一场当两场 → REFUSE', rc == 2 and 'pair run_id: FAIL' in o))
 rc, o = run('final', t('b.csv'), t('k5.csv'), devlist); res.append(('臂序不相反 → REFUSE', rc == 2 and 'pair order: FAIL' in o))
+rc, o = run('final', t('b.csv'), t('c_rev.csv'), devlist); res.append(('两场列序不同 → 照常出判词', rc == 0 and 'pair driver: PASS' in o and 'VERDICT 全集: 输' in o))
+rc, o = run('screen', t('s_aa.csv'), screenlist, 'new', 'old'); res.append(('初筛 A/A → PASS-TO-CONFIRM', rc == 0 and 'SCREEN new/old: PASS-TO-CONFIRM' in o)); print('\n'.join(l for l in o.splitlines() if 'SCREEN' in l or '全集' in l))
+rc, o = run('screen', t('s_w5.csv'), screenlist, 'new', 'old'); res.append(('初筛 +5% → DROP', rc == 0 and 'SCREEN new/old: DROP' in o))
+rc, o = run('screen', t('s_k5.csv'), screenlist, 'new', 'old'); res.append(('初筛 −5% → PASS-TO-CONFIRM,不出 ADOPT', rc == 0 and 'SCREEN new/old: PASS-TO-CONFIRM' in o and 'ADOPT' not in o))
+rc, o = run('screen', t('s_brk.csv'), screenlist, 'new', 'old'); res.append(('初筛 改之后一臂失败 → DROP', rc == 0 and 'SCREEN new/old: DROP' in o))
 print()
 for name, ok in res:
     print('TEST', 'PASS' if ok else 'FAIL', name)

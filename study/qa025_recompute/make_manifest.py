@@ -47,6 +47,11 @@ def values():
     for key, path in (('KS1', 'include/mempool.h'), ('KS2', 'src/mempool.cu'), ('KS3', 'src/spgemm_kernel_hash.cu'),
                       ('KS4', 'src/spgemm_merge.cu')):
         v[key] = git('rev-parse', f'3250ab1:{path}')
+    # 修订 2026-12-14b:初筛名单 L4、补丁 T2;s2judge.py 的现行 blob 改由 T2 的头部给出
+    head2 = open('dialog/qa-041-screen.patch', encoding='utf-8').read().split('diff --git')[0]
+    v['S2JUDGE2'] = re.search(r'scripts/s2judge\.py\s+([0-9a-f]{40})', head2).group(1)
+    v['SCREENPATCH'] = hobj('dialog/qa-041-screen.patch')
+    v['SCREENLIST'] = hobj('dialog/qa-041-screen-list.csv')
     return v
 
 
@@ -59,7 +64,7 @@ def main(argv):
             ok = v[k] in text
             bad += not ok
             print(f'{"ok  " if ok else "BAD "} {k} {v[k]}')
-        for name, key in (('scripts/s2run.py', 'S2RUN'), ('scripts/s2judge.py', 'S2JUDGE'), ('scripts/s2_valgate_supp.py', 'SUPP')):
+        for name, key in (('scripts/s2run.py', 'S2RUN'), ('scripts/s2judge.py', 'S2JUDGE2'), ('scripts/s2_valgate_supp.py', 'SUPP')):
             try:                                  # 补丁应用之后,树里的文件也要是这个 blob
                 got = hobj(name)
             except subprocess.CalledProcessError:

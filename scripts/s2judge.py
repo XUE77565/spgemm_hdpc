@@ -4,6 +4,7 @@
   python3 scripts/s2judge.py check <run.csv> <list.csv>
   python3 scripts/s2judge.py dev   <run.csv> <list.csv> [NUM DEN]        # 默认 new old
   python3 scripts/s2judge.py final <b.csv> <c.csv> <list.csv> [NUM DEN]  # 默认 new ocn
+  python3 scripts/s2judge.py screen <run.csv> <list.csv> NUM DEN         # 初筛(协议修订 2026-12-14b),NUM DEN 必填
 
 csv 由 scripts/s2run.py 写:run_id,drv_blob,card_blob,row,mat,start_ts,order,再每臂 <臂>_status,<臂>_ms,<臂>_nproc,<臂>_r1,…
 名单(dialog/qa-041-*-list.csv):mat,mtx_path,role(sample|watch),ocn_1015_ms,band(0–6 或空),band_pop,subset。
@@ -14,6 +15,8 @@ dev  :role=sample 的行按带求 mean(d)±2se,全集按 band_pop 分层加权�
 final:两场各自按带与全集(全集对全部有效行、不加权)求 mean(d)±2se。
        赢 = 两场都 mean+2se<0;输 = 两场都 mean−2se>0;其余持平。(答二十五四节)
        互证 = 两场全集 mean(d) 之差 ≤ 2×合并标准误;不成立则不出判词。
+screen:只淘汰明显变差的刀,不出采纳。全集估计同 dev。
+       DROP = NUM 臂失败而 DEN 臂正常的行至少一行,或全集 mean−2se>0;其余 PASS-TO-CONFIRM(进确认轮)。
 缺带不出数:某带没有有效行,或被排除的行超过该带名单行数的一成 → 该带与全集都不出数。
 任何一条 CHECK 是 FAIL → 不出数,退出码 2。
 """
@@ -210,6 +213,57 @@ def dev(run_path, list_path, num, den):
     return 2 if refuse else 0
 
 
+def screen(run_path, list_path, num, den):
+    """初筛:两臂、L4 名单。只淘汰明显变差的刀;不出采纳。"""
+    lst, rows = load_list(list_path), load_run(run_path)
+    ok, arms = check(rows, lst, 'run')
+    if not ok or num not in arms or den not in arms:
+        print('REFUSE 记录不合格或臂名不在 csv 里,不出数')
+        print(f'SCREEN {num}/{den}: REFUSE')
+        return 2
+    broke = [r['mat'] for r in rows if r.get(den + '_status') == 'OK' and r.get(num + '_status') != 'OK']
+    pop = {e['band']: e['band_pop'] for e in lst if e['band'] is not None}
+    per, _ = band_table(rows, lst, num, den, lambda e: e['role'] == 'sample')
+    print(f'\n== 初筛: d = ln({num} ÷ {den}),role=sample,按名单的带')
+    strat, missing = [], False
+    for b in range(7):
+        nl, ds = per[b]
+        if nl == 0:
+            continue
+        if not band_ok(nl, ds):
+            print(f'  带 {BANDS[b]:7s} 名单 {nl:3d} 有效 {len(ds):3d}  不出数(缺带或排除超过一成)')
+            missing = True
+            continue
+        n, m, se = stats(ds)
+        strat.append((pop[b], m, se))
+        print(f'  带 {BANDS[b]:7s} 名单 {nl:3d} 排除 {nl - n:2d}  {fmt(n, m, se)}')
+    wm = wse = None
+    if strat and not missing:
+        P = sum(p for p, _, _ in strat)
+        wm = sum(p * m for p, m, _ in strat) / P
+        wse = math.sqrt(sum(p * p * se * se for p, _, se in strat)) / P
+        print(f'  全集(按 band_pop 分层加权,ΣP={P})  GM={math.exp(wm):.4f}  ({math.exp(wm - 2 * wse):.4f},{math.exp(wm + 2 * wse):.4f})  mean(d)={wm:+.4f} 2se={2 * wse:.4f}')
+    L = {e['mat']: e for e in lst}
+    big = []
+    for x in rows:
+        d = valid_d(x, num, den)
+        if d is not None and (abs(d) > math.log(1.05) or L[x['mat']]['role'] != 'sample'):
+            big.append((d, x['mat'], L[x['mat']]['role']))
+    print(f'\n== 逐阵 |d| > 5% 的行与 watch 行({len(big)} 行;只列出,不进判定)')
+    for d, m, role in sorted(big, reverse=True):
+        print(f'  {m:24s} {role:6s} {num}÷{den} = {math.exp(d):.4f}')
+    print('\n初筛不出采纳;PASS-TO-CONFIRM 只表示这把刀进确认轮')
+    if broke:
+        print(f'SCREEN {num}/{den}: DROP  {num} 臂失败而 {den} 臂正常的行 {len(broke)}: {broke}')
+        return 0
+    if wm is None:
+        print(f'SCREEN {num}/{den}: REFUSE  有带不出数')
+        return 2
+    dec = 'DROP' if wm - 2 * wse > 0 else 'PASS-TO-CONFIRM'
+    print(f'SCREEN {num}/{den}: {dec}  全集 mean(d)={wm:+.4f} 2se={2 * wse:.4f}')
+    return 0
+
+
 def final(b_path, c_path, list_path, num, den):
     lst = load_list(list_path)
     B, C = load_run(b_path), load_run(c_path)
@@ -222,7 +276,7 @@ def final(b_path, c_path, list_path, num, den):
     idb, idc = {r.get('run_id') for r in B}, {r.get('run_id') for r in C}
     dist = idb.isdisjoint(idc)
     print(f'CHECK pair run_id: {"PASS" if dist else "FAIL"} {sorted(idb)} {sorted(idc)}')
-    same = all({r.get(k) for r in B} == {r.get(k) for r in C} for k in ('drv_blob',)) and arms_b == arms_c
+    same = all({r.get(k) for r in B} == {r.get(k) for r in C} for k in ('drv_blob',)) and sorted(arms_b) == sorted(arms_c)
     print(f'CHECK pair driver: {"PASS" if same else "FAIL"} 两场的 drv_blob 与臂名相同')
     if not (ok and rev and dist and same) or num not in arms_b or den not in arms_b:
         print('REFUSE 记录不合格,不出判词')
@@ -303,6 +357,8 @@ def main(argv):
     if len(argv) >= 5 and argv[1] == 'final':
         num, den = (argv[5], argv[6]) if len(argv) >= 7 else ('new', 'ocn')
         return final(argv[2], argv[3], argv[4], num, den)
+    if len(argv) >= 6 and argv[1] == 'screen':
+        return screen(argv[2], argv[3], argv[4], argv[5])
     print(__doc__)
     return 1
 
