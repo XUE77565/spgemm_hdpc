@@ -27,9 +27,6 @@
     } \
 } while (0)
 
-extern __global__ void count_intermediates_kernel(
-    const int *A_row_ptr, const int *A_col_idx, int A_rows, int *ub);
-
 // 结构化 dense 内核(docs/72 Phase 1a,spgemm_kernel_struct.cu)
 extern __global__ void dense_struct_count_kernel(
     const int *A_rp, const int *A_ci,
@@ -193,26 +190,6 @@ static __global__ void count_flop_range_kernel(
         ub[i] = (int)max(0LL, min(s, (long long)INT_MAX));   // B4:下夹紧(矩形 A·A 内层 k 越界读垃圾→负和;语义修复=矩形走 att)   // H8a:消费侧门限全 ≤ 百万级,夹紧保语义
         if (max_b_len) max_b_len[i] = mb;
     }
-}
-
-// 重叠管线 tiny 形(avg≤8 矩阵):线程级行 + 行区间(与 COUNT_TINY 正交组合;
-// H2DOVL 曾旁路 COUNT_TINY → M6/HTC 族 warp 形 count 超窗 +23% 回归,2026-09-04 隔离电池实证)
-static __global__ void count_flop_range_tiny_kernel(
-    const int *A_row_ptr, const int *A_col_idx, int r0, int r1,
-    const int *B_row_ptr, int *ub, int *max_b_len)
-{
-    int i = r0 + (blockIdx.x * blockDim.x + threadIdx.x);
-    if (i >= r1) return;
-    int rs = A_row_ptr[i], re = A_row_ptr[i + 1];
-    long long s = 0;   // H8a(审码 2026-12-08 二.1):单行乘积可超 2^31,int 累加 = 有符号溢出 UB;64 位累加,存侧夹紧
-    int mb = 0;
-    for (int p = rs; p < re; p++) {
-        int k = A_col_idx[p];
-        int b0 = B_row_ptr[k], b1 = B_row_ptr[k + 1];
-        s += b1 - b0; mb = max(mb, b1 - b0);
-    }
-    ub[i] = (int)max(0LL, min(s, (long long)INT_MAX));   // B4:下夹紧(矩形 A·A 内层 k 越界读垃圾→负和;语义修复=矩形走 att)   // H8a:消费侧门限全 ≤ 百万级,夹紧保语义
-    if (max_b_len) max_b_len[i] = mb;
 }
 
 // span-only 补趟(h2d 重叠管线;A_ci/B_ci 已全量在 device):每 k 只读 B 行首/末 2 元素
@@ -474,11 +451,6 @@ __global__ void mh_merge_kernel(
         if (fl > 0 && est > fl) est = fl;
         est_nnz[row] = est;
     }
-}
-
-static __global__ void est_fill_kernel(const int *row_flop, int n, int *est, int A_rows) {
-    int i = blockIdx.x * blockDim.x + threadIdx.x;
-    if (i < A_rows) { int f = row_flop[i]; est[i] = f < n ? f : n; }
 }
 
 // Ocean-C v1(docs/64 机制 C):采样行精确 distinct(SMEM 开放寻址计数)→ est/exact 定点比值。
@@ -944,62 +916,6 @@ static __global__ void hash_dense_window_kernel(
 // 免窗口免每窗 per-k lower_bound 重搜(旧窗式的税 = 窗数×num_k×2×log 探测/行,Ga41 ≈16.5 万/行)。
 // SMEM = span/32 字(dynamic,~220KB 档位 → span≤1.76M 全覆盖);QUERY_BITMAP 先读后 or
 // 降争用(gupta3 教训);upper_tri 过滤同口径。BCNT=1 启用,span 超帽回退旧窗式。
-// docs/70 §6 阶梯②:hash 行(bin 1-10)的位图 count —— 替 D5H 的 MODE=1(hash 表计数)
-// 为位图置位+popcount(免 CAS 探测),复活 D5H 经济学。行级门 span ≤ 8×est ∧ 位图装得下
-// (成本律:位图 O(span/32) vs 表 O(est),宽 span 低 est 行位图反亏 38×,in-2004 教训);
-// 不合格行由 hash_spa<1> 双 launch 各司其职(bcnt_mode=1 只处理合格行,=0 只处理其余)。
-static __global__ void hash_row_bcnt_kernel(
-    const int *A_row_ptr, const int *A_col_idx,
-    const int *B_row_ptr, const int *B_col_idx,
-    int upper_tri, int A_rows, int n,
-    const int *bucket_rows, int n_in_bucket,
-    const int *est, const int *span_lo, const int *span_len,
-    int *row_nnz,
-    int bcnt_mode = 0,        // 1=只处理 span≤8×est 行;0=其余(早退)
-    int smem_words = 0)
-{
-    int idx = blockIdx.x;
-    if (idx >= n_in_bucket) return;
-    int i = bucket_rows[idx];
-    int lo0 = span_lo ? span_lo[i] : 0;
-    int span = span_len ? span_len[i] : (n - lo0);
-    bool eligible = (8LL * est[i] >= (long long)span) && (span <= (long long)smem_words * 32);
-    if (bcnt_mode == 1 ? !eligible : eligible) return;
-    if (bcnt_mode == 0) return;   // 本 launch 只负责位图侧;hash 侧由 hash_spa<1>(带跳过谓词)跑
-    int tid = threadIdx.x, lane = tid & 31, warp = tid >> 5, nw = blockDim.x >> 5;
-    extern __shared__ __align__(8) uint32_t bmp[];
-    int words = (span + 31) >> 5;
-    for (int w = tid; w < words; w += blockDim.x) bmp[w] = 0;
-    __syncthreads();
-    int rs = A_row_ptr[i], re = A_row_ptr[i + 1];
-    for (int p = rs + warp; p < re; p += nw) {
-        int k = A_col_idx[p];
-        int ks = B_row_ptr[k], ke = B_row_ptr[k + 1];
-        for (int q = ks + lane; q < ke; q += 32) {
-            int col = B_col_idx[q];
-            if (col < lo0 || col >= lo0 + span) continue;
-            if (upper_tri && col < i) continue;
-            int bit = col - lo0;
-            uint32_t m = 1u << (bit & 31);
-            if ((bmp[bit >> 5] & m) == 0) atomicOr(&bmp[bit >> 5], m);
-        }
-    }
-    __syncthreads();
-    __shared__ int wcnt[32];
-    int cnt = 0;
-    int w4 = words & ~3;
-    const uint4 *b4 = (const uint4*)bmp;
-    for (int j4 = tid; j4 < (w4 >> 2); j4 += blockDim.x) {
-        uint4 v = b4[j4];
-        cnt += __popc(v.x) + __popc(v.y) + __popc(v.z) + __popc(v.w);
-    }
-    for (int w = w4 + tid; w < words; w += blockDim.x) cnt += __popc(bmp[w]);
-    for (int off = 16; off; off >>= 1) cnt += __shfl_down_sync(0xffffffff, cnt, off);
-    if (lane == 0) wcnt[warp] = cnt;
-    __syncthreads();
-    if (tid == 0) { int s = 0; for (int x = 0; x < nw; x++) s += wcnt[x]; row_nnz[i] = s; }
-}
-
 static __global__ void hash_dense_bcnt_kernel(
     const int *A_row_ptr, const int *A_col_idx,
     const int *B_row_ptr, const int *B_col_idx,
@@ -1272,17 +1188,6 @@ static __global__ void span_row_est_gather_kernel(const int *rows, int nr, const
         int r = rows[j];
         out4n[j] = span_len[r]; out4n[nr + j] = r; out4n[2 * nr + j] = est[r];
         out4n[3 * nr + j] = A_rp[r + 1] - A_rp[r];
-    }
-}
-
-// docs/70 §6②:合格行(span≤8×est ∧ ≤cap)的 span,否则 0 —— 供 host 定位图 SMEM 上限
-static __global__ void elig_span_kernel(const int *rows, int nr, const int *est, const int *span_len,
-                                 long long cap, int *out) {
-    int j = blockIdx.x * blockDim.x + threadIdx.x;
-    if (j < nr) {
-        int i = rows[j];
-        long long s = span_len[i];
-        out[j] = (8LL * est[i] >= s && s <= cap) ? (int)s : 0;
     }
 }
 
@@ -2659,16 +2564,6 @@ static __global__ void tier_est_stat_kernel(const int *est, const int *rows, int
     for (int r = blockIdx.x * blockDim.x + threadIdx.x; r < n; r += gridDim.x * blockDim.x)
         acc += (unsigned long long)est[rows[r]];
     if (acc) atomicAdd(sum_est, acc);
-}
-
-// spec92-A:bin 行群 Σa_len 归约(宽窄判据原料;单块,256 线程 atomic 累加)
-static __global__ void bin_alen_stat_kernel(const int *A_row_ptr, const int *bucket_rows, int n,
-                                     unsigned long long *sum_alen) {
-    int s = threadIdx.x;
-    unsigned long long acc = 0;
-    for (int r = blockIdx.x * blockDim.x + s; r < n; r += gridDim.x * blockDim.x)
-        acc += (unsigned long long)(A_row_ptr[bucket_rows[r] + 1] - A_row_ptr[bucket_rows[r]]);
-    if (acc) atomicAdd(sum_alen, acc);
 }
 
 static __global__ void margin_kernel(const long long *eoff, const int *crp, int n, long long *marg)

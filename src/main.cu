@@ -107,46 +107,6 @@ int main(int argc, char **argv) {
     }
 
 
-    // A·Aᵀ 上三角 profiling 模式 (argv[2]=="att")
-    if (argc >= 3 && std::string(argv[2]) == "att") {
-        printf("===============WARMING UP (att)===============");
-        {
-            void *wc = nullptr; int wr = 0, wcol = 0, wn = 0;
-            spgemm_transpose_product(A_buffer, A_rows, A_cols, A_nnz, &wc, &wr, &wcol, &wn);
-            if (wc) pinned_free(wc);
-            wc = nullptr;
-            spgemm_att_hash(A_buffer, A_rows, A_cols, A_nnz, &wc, &wr, &wcol, &wn);
-            if (wc) pinned_free(wc);
-            wc = nullptr;
-            spgemm_att_merge3(A_buffer, A_rows, A_cols, A_nnz, &wc, &wr, &wcol, &wn);
-            if (wc) pinned_free(wc);
-            wc = nullptr;
-            spgemm_att_adaptive(A_buffer, A_rows, A_cols, A_nnz, &wc, &wr, &wcol, &wn);
-            if (wc) pinned_free(wc);
-        }
-        auto att_run = [&](const char *label, const char *kind, auto fn) {
-            LOG_BOTH("\n=== Computing %s ===\n", label);
-            void *C_buffer = nullptr; int Cr = 0, Cc = 0, Cn = 0;
-            auto s = std::chrono::high_resolution_clock::now();
-            fn(A_buffer, A_rows, A_cols, A_nnz, &C_buffer, &Cr, &Cc, &Cn);
-            auto e = std::chrono::high_resolution_clock::now();
-            std::chrono::duration<double, std::milli> el = e - s;
-            LOG_BOTH("Result C (%s): %d x %d, nnz = %d\n", kind, Cr, Cc, Cn);
-            LOG_BOTH("Time: %.3f ms\n", el.count());
-            if (C_buffer) pinned_free(C_buffer);
-        };
-        att_run("C = A x A^T (cuSPARSE)", "A·Aᵀ 全量", spgemm_transpose_product);
-        att_run("C = A x A^T upper (hash)", "A·Aᵀ 上三角", spgemm_att_hash);
-        att_run("C = A x A^T upper (merge3)", "A·Aᵀ 上三角", spgemm_att_merge3);
-        att_run("C = A x A^T upper (adaptive)", "A·Aᵀ 上三角", spgemm_att_adaptive);
-        LOG_BOTH("\n=== All att tests completed ===\n");
-        fclose(log_file);
-        host_free(A_buffer);
-        mempool_destroy();
-        return 0;
-    }
-
-
     // ── SCOPE2:整条管线口径的计时场(dialog/qa-032 答二十五;src/scope2.h)────────────────
     // 开着时只跑这一段,然后正常收尾退出;下面的全局预热与各计时块都不执行。关着时这一段不进入。
     // 每个方法 10 轮预热 + 10 轮计时,每轮 = 一次完整调用 + 释放输出。全局 WARMUP_N 在这条路径上不起作用。
@@ -215,9 +175,6 @@ int main(int argc, char **argv) {
     for (int warmup = 0; warmup < warmup_n; warmup++) {
         void *wc = nullptr; int wr = 0, wcol = 0, wn = 0;
         if (should_run_method("cu"))      { spgemm_self_product(A_buffer, A_rows, A_cols, A_nnz, &wc, &wr, &wcol, &wn); if (wc) pinned_free(wc); wc = nullptr; }
-        if (should_run_method("manual"))  { spgemm_self_product_manual(A_buffer, A_rows, A_cols, A_nnz, &wc, &wr, &wcol, &wn); if (wc) pinned_free(wc); wc = nullptr; }
-        if (should_run_method("serial"))  { spgemm_self_product_merge(A_buffer, A_rows, A_cols, A_nnz, &wc, &wr, &wcol, &wn); if (wc) pinned_free(wc); wc = nullptr; }
-        if (should_run_method("merge2"))  { spgemm_self_product_merge2(A_buffer, A_rows, A_cols, A_nnz, &wc, &wr, &wcol, &wn); if (wc) pinned_free(wc); wc = nullptr; }
         if (should_run_method("merge3"))  { spgemm_self_product_merge3(A_buffer, A_rows, A_cols, A_nnz, &wc, &wr, &wcol, &wn); if (wc) pinned_free(wc); wc = nullptr; }
         if (should_run_method("hash"))    { spgemm_self_product_hash(A_buffer, A_rows, A_cols, A_nnz, &wc, &wr, &wcol, &wn); if (wc) pinned_free(wc); wc = nullptr; }
         if (should_run_method("adaptive")){ spgemm_self_product_adaptive(A_buffer, A_rows, A_cols, A_nnz, &wc, &wr, &wcol, &wn); if (wc) pinned_free(wc); wc = nullptr; }
@@ -272,133 +229,6 @@ int main(int argc, char **argv) {
         }
     }
     #endif
-
-    // 测试 4: C = A x A (Gust)
-    if (should_run_method("manual")) {
-        LOG_BOTH("\n=== Computing C = A x A (Manual) ===\n");
-
-        void *C_buffer = nullptr;
-        int C_rows = 0, C_cols = 0, C_nnz = 0;
-
-        auto start = std::chrono::high_resolution_clock::now();
-        dbg("T4 manual self_product: start\n");
-        spgemm_self_product_manual(A_buffer, A_rows, A_cols, A_nnz,
-                                   &C_buffer, &C_rows, &C_cols, &C_nnz);
-        dbg("T4 manual self_product: done (C_nnz=%d)\n", C_nnz);
-        auto end = std::chrono::high_resolution_clock::now();
-
-        std::chrono::duration<double, std::milli> elapsed = end - start;
-        double C_sparsity = 100.0 * (1.0 - (double)C_nnz / ((double)C_rows * C_cols));
-        LOG_BOTH("Result C: %d x %d, nnz = %d, sparsity = %.2f%%\n",
-                 C_rows, C_cols, C_nnz, C_sparsity);
-        LOG_BOTH("Time: %.3f ms\n", elapsed.count());
-
-        char *C_base = (char*)C_buffer;
-        size_t C_row_ptr_size = (C_rows + 1) * sizeof(int);
-        size_t C_col_idx_size = C_nnz * sizeof(int);
-        size_t C_row_ptr_size_aligned = ALIGN8(C_row_ptr_size);
-        size_t C_col_idx_size_aligned = ALIGN8(C_col_idx_size);
-        
-        int *C_row_ptr = (int*)C_base;
-        int *C_col_idx = (int*)(C_base + C_row_ptr_size_aligned);
-        double *C_val = (double*)(C_base + C_row_ptr_size_aligned + C_col_idx_size_aligned);
-
-        #if WRITE_MTX
-                    std::string output_path = result_dir + "/self_product_manual.mtx";
-            dbg("T4 writing %s (C_nnz=%d)...\n", output_path.c_str(), C_nnz);
-            write_matrix_market(output_path.c_str(), C_row_ptr, C_col_idx,
-                                C_val, C_rows, C_cols, C_nnz);
-            LOG_BOTH("Saved to %s\n", output_path.c_str());
-            dbg("T4 write done\n");
-        #endif
-
-
-        pinned_free(C_buffer);
-    }
-
-    // 测试 4b: C = A x A (串行 k-way merge,与 ESC 对照)
-    if (should_run_method("serial")) {
-        LOG_BOTH("\n=== Computing C = A x A (Merge) ===\n");
-
-        void *C_buffer = nullptr;
-        int C_rows = 0, C_cols = 0, C_nnz = 0;
-
-        auto start = std::chrono::high_resolution_clock::now();
-        dbg("T4b merge self_product: start\n");
-        spgemm_self_product_merge(A_buffer, A_rows, A_cols, A_nnz,
-                                  &C_buffer, &C_rows, &C_cols, &C_nnz);
-        dbg("T4b merge self_product: done (C_nnz=%d)\n", C_nnz);
-        auto end = std::chrono::high_resolution_clock::now();
-
-        std::chrono::duration<double, std::milli> elapsed = end - start;
-        double C_sparsity = 100.0 * (1.0 - (double)C_nnz / ((double)C_rows * C_cols));
-        LOG_BOTH("Result C: %d x %d, nnz = %d, sparsity = %.2f%%\n",
-                 C_rows, C_cols, C_nnz, C_sparsity);
-        LOG_BOTH("Time: %.3f ms\n", elapsed.count());
-
-        char *C_base = (char*)C_buffer;
-        size_t C_row_ptr_size = (C_rows + 1) * sizeof(int);
-        size_t C_col_idx_size = C_nnz * sizeof(int);
-        size_t C_row_ptr_size_aligned = ALIGN8(C_row_ptr_size);
-        size_t C_col_idx_size_aligned = ALIGN8(C_col_idx_size);
-
-        int *C_row_ptr = (int*)C_base;
-        int *C_col_idx = (int*)(C_base + C_row_ptr_size_aligned);
-        double *C_val = (double*)(C_base + C_row_ptr_size_aligned + C_col_idx_size_aligned);
-
-        #if WRITE_MTX
-            std::string output_path = result_dir + "/self_product_merge.mtx";
-            dbg("T4b writing %s (C_nnz=%d)...\n", output_path.c_str(), C_nnz);
-            write_matrix_market(output_path.c_str(), C_row_ptr, C_col_idx,
-                                C_val, C_rows, C_cols, C_nnz);
-            LOG_BOTH("Saved to %s\n", output_path.c_str());
-            dbg("T4b write done\n");
-        #endif
-
-        pinned_free(C_buffer);
-    }
-
-    // 测试 4c: C = A x A (并行 k-way merge v2,与 ESC / serial merge 对照)
-    if (should_run_method("merge2")) {
-        LOG_BOTH("\n=== Computing C = A x A (Merge2) ===\n");
-
-        void *C_buffer = nullptr;
-        int C_rows = 0, C_cols = 0, C_nnz = 0;
-
-        auto start = std::chrono::high_resolution_clock::now();
-        dbg("T4c merge2 self_product: start\n");
-        spgemm_self_product_merge2(A_buffer, A_rows, A_cols, A_nnz,
-                                   &C_buffer, &C_rows, &C_cols, &C_nnz);
-        dbg("T4c merge2 self_product: done (C_nnz=%d)\n", C_nnz);
-        auto end = std::chrono::high_resolution_clock::now();
-
-        std::chrono::duration<double, std::milli> elapsed = end - start;
-        double C_sparsity = 100.0 * (1.0 - (double)C_nnz / ((double)C_rows * C_cols));
-        LOG_BOTH("Result C: %d x %d, nnz = %d, sparsity = %.2f%%\n",
-                 C_rows, C_cols, C_nnz, C_sparsity);
-        LOG_BOTH("Time: %.3f ms\n", elapsed.count());
-
-        char *C_base = (char*)C_buffer;
-        size_t C_row_ptr_size = (C_rows + 1) * sizeof(int);
-        size_t C_col_idx_size = C_nnz * sizeof(int);
-        size_t C_row_ptr_size_aligned = ALIGN8(C_row_ptr_size);
-        size_t C_col_idx_size_aligned = ALIGN8(C_col_idx_size);
-
-        int *C_row_ptr = (int*)C_base;
-        int *C_col_idx = (int*)(C_base + C_row_ptr_size_aligned);
-        double *C_val = (double*)(C_base + C_row_ptr_size_aligned + C_col_idx_size_aligned);
-
-        #if WRITE_MTX
-            std::string output_path = result_dir + "/self_product_merge2.mtx";
-            dbg("T4c writing %s (C_nnz=%d)...\n", output_path.c_str(), C_nnz);
-            write_matrix_market(output_path.c_str(), C_row_ptr, C_col_idx,
-                                C_val, C_rows, C_cols, C_nnz);
-            LOG_BOTH("Saved to %s\n", output_path.c_str());
-            dbg("T4c write done\n");
-        #endif
-
-        pinned_free(C_buffer);
-    }
 
     // 测试 4d: C = A x A (分块 merge v3,与 merge2 对照)
     if (should_run_method("merge3")) {

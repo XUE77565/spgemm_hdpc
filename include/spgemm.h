@@ -64,23 +64,6 @@ void spgemm_att_hash(void *A_buffer, int A_rows, int A_cols, int A_nnz,
 // C = A·Aᵀ 上三角(j≥i),【merge3 列域分桶】版:AA merge3 的忠实拷贝(B=Aᵀ/CSC + j≥i)。
 void spgemm_att_merge3(void *A_buffer, int A_rows, int A_cols, int A_nnz,
                        void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz);
-// C = A·Aᵀ 上三角(j≥i),自适应版:同 AA Auto 分流;hash 溢出回退 att_merge3。
-void spgemm_att_adaptive(void *A_buffer, int A_rows, int A_cols, int A_nnz,
-                         void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz);
-
-void spgemm_transpose_product_manual(void *A_buffer, int A_rows, int A_cols, int A_nnz,
-                                     void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz);
-
-void spgemm_self_product_manual(void *A_buffer, int A_rows, int A_cols, int A_nnz,
-                        void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz);
-
-// C = A × A,Gustavson 行向,串行 k-way merge 版:每行一 block 归并有序列链去重求和。与 manual(ESC)对照。
-void spgemm_self_product_merge(void *A_buffer, int A_rows, int A_cols, int A_nnz,
-                        void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz);
-
-// C = A × A,并行 k-way merge(v2)版:warp-per-row 协作归并,warp-shuffle min/sum 归约。与 merge 对照。
-void spgemm_self_product_merge2(void *A_buffer, int A_rows, int A_cols, int A_nnz,
-                        void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz);
 
 // C = A × A,分块 merge(v3)版:每行列域分 K 桶,每桶一 block warp-merge 治 straggler。与 merge2 对照。
 void spgemm_self_product_merge3(void *A_buffer, int A_rows, int A_cols, int A_nnz,
@@ -101,15 +84,5 @@ bool should_run_method(const char *key);
 void build_csc(const int *d_row_ptr, const int *d_col_idx, const double *d_val,
                int A_rows, int A_nnz,
                int **col_ptr_out, int **row_idx_out, double **val_out);
-
-// 三种公式对照(均 ESC 合并)。外积(outer, 外层=k):读 A 的列k ⊗ 行k
-void spgemm_self_product_outer(void *A_buffer, int A_rows, int A_cols, int A_nnz,
-                               void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz);
-// 列向(column-wise, 外层=j):读 A 的若干列(作为"内积轴"对照)
-void spgemm_self_product_colwise(void *A_buffer, int A_rows, int A_cols, int A_nnz,
-                                 void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz);
-// 逐元素内积(inner product):C[i,j]=row_i·col_j,数值阶段逐元素归并点积(不走 ESC)
-void spgemm_self_product_inner(void *A_buffer, int A_rows, int A_cols, int A_nnz,
-                               void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz);
 
 #endif

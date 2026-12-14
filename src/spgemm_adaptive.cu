@@ -23,18 +23,6 @@ bool should_run_method(const char *key) {
 
 // 自适应 dispatcher:C = A·A 的分流。score<0 → hash(大阵/重行/高 skew),否则 merge3;hash 溢出回退 merge3。
 
-// env 读取(分流阈值可被环境变量覆盖)
-static int env_int(const char *k, int def) {
-    const char *e = std::getenv(k);
-    if (e && *e) { int v = std::atoi(e); if (v > 0) return v; }
-    return def;
-}
-static double env_double(const char *k, double def) {
-    const char *e = std::getenv(k);
-    if (e && *e) { double v = std::atof(e); if (v > 0) return v; }
-    return def;
-}
-
 
 void spgemm_self_product_adaptive(
     void *A_buffer, int A_rows, int A_cols, int A_nnz,
@@ -125,47 +113,5 @@ void spgemm_self_product_adaptive(
     } else {
         spgemm_self_product_merge3(A_buffer, A_rows, A_cols, A_nnz,
                                    C_buffer_out, C_rows, C_cols, C_nnz);
-    }
-}
-
-// ATT 自适应 dispatcher:C = A·Aᵀ 上三角。复用 AA 分流逻辑,调 att_hash/att_merge3,溢出回退 att_merge3。
-void spgemm_att_adaptive(
-    void *A_buffer, int A_rows, int A_cols, int A_nnz,
-    void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz)
-{
-    const int *row_ptr = (const int *)A_buffer;
-    int max_row_nnz = 0;
-    const long long s2_s0 = scope2_begin();               // SCOPE2:分发扫描单列
-    for (int i = 0; i < A_rows; i++) {
-        int rnz = row_ptr[i + 1] - row_ptr[i];
-        if (rnz > max_row_nnz) max_row_nnz = rnz;
-    }
-    scope2_end(s2_s0, &scope2_acc().t_scan);
-    double avg  = A_rows > 0 ? (double)A_nnz / A_rows : 0.0;
-    double skew = avg > 0.0 ? (double)max_row_nnz / avg : 0.0;
-    double flop_proxy = (double)A_nnz * A_nnz / std::max(A_rows, 1);
-    double lfp = log10(std::max(flop_proxy, 1.0));
-    double ln  = log10((double)A_rows);
-    double lmr = log10((double)std::max(max_row_nnz, 1));
-    double lsk = log10(std::max(skew, 1.0));
-    // learned 权重唯一来源 = structural_params DISPATCH_MODEL(disp_synth 标定 + disp_train 拟合,
-    // 与 ocean337 测试集不相交;方法学见 docs/B 线)
-    const DispatchModel& DM = DISPATCH_MODEL;
-    double score = DM.w_flop * lfp + DM.w_n * ln + DM.w_maxrow * lmr + DM.w_skew * lsk + DM.bias;
-    const char *force = std::getenv("ADAPTIVE_FORCE");
-    int use_hash;
-    if (force && force[0]) use_hash = (force[0] == 'h' || force[0] == 'H') ? 1 : 0;
-    else use_hash = (score < 0.0) ? 1 : 0;
-    dbg("[att-adapt] n=%d maxrow=%d skew=%.1f → %s (score=%.2f fp=%.0f)\n",
-        A_rows, max_row_nnz, skew, use_hash ? "att_hash" : "att_merge3", score, flop_proxy);
-
-    if (use_hash) {
-        spgemm_att_hash(A_buffer, A_rows, A_cols, A_nnz, C_buffer_out, C_rows, C_cols, C_nnz);
-        if (*C_nnz < 0) {                                 // hash 溢出 → 回退 att_merge3
-            dbg("[att-adapt] att_hash overflow → fallback att_merge3\n");
-            spgemm_att_merge3(A_buffer, A_rows, A_cols, A_nnz, C_buffer_out, C_rows, C_cols, C_nnz);
-        }
-    } else {
-        spgemm_att_merge3(A_buffer, A_rows, A_cols, A_nnz, C_buffer_out, C_rows, C_cols, C_nnz);
     }
 }
