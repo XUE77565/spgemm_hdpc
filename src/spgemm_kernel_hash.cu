@@ -7951,6 +7951,10 @@ static void hash_product(
     //      从 rk2 的写)。违例(retry 欠估累计 > 正常行富余)→ 回退旧路径。whale 阵省 C×12GB 级峰值。
     bool in_place = false;
     {
+        static int g_fix2 = -1;
+        if (g_fix2 < 0) { const char *e = getenv("FIX2"); g_fix2 = (e && *e) ? atoi(e) : 0; }
+        long long min_marg = -1;   // 刀①b(qa-038):余量只有 FIX2=1 才用。默认 0 时不算,in_place 恒假;
+        if (g_fix2) {              // 原来每次乘法都白做两次分配、一次 scan、一个核、一次 min 与一次同步回读
         long long *d_eoff = decltype(d_eoff)(dev_alloc((A_rows + 1) * sizeof(long long)));
         CHECK_CUDA(cudaMemset(d_eoff, 0, sizeof(long long)));
         thrust::inclusive_scan(thrust::make_transform_iterator(thrust::device_ptr<int>(d_est), ToLL()),
@@ -7959,16 +7963,14 @@ static void hash_product(
         // margin = min_j (E(j) − C_rp[j]);dC_rp 是 int(实际行和 ≤ 2^31 保证:C_nnz 是 int)
         long long *d_marg = decltype(d_marg)(dev_alloc((A_rows + 1) * sizeof(long long)));
         margin_kernel<<<(A_rows + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(d_eoff, dC_rp, A_rows + 1, d_marg);
-        long long min_marg;
         thrust::device_ptr<long long> mmin = thrust::min_element(thrust::device_ptr<long long>(d_marg), thrust::device_ptr<long long>(d_marg) + A_rows + 1);
         CHECK_CUDA(cudaMemcpy(&min_marg, mmin.get(), sizeof(long long), cudaMemcpyDeviceToHost));
+        dev_free(d_eoff); dev_free(d_marg);
+        }
         // ⚠ 2026-08-27 rajat16 实测 294411 行内乱序(原 0)= 某紧凑路径交叉写读(疑 csort 多趟/
         //   gapped 区间重读)。默认关闭,守卫+代码保留,FIX2=1 可开(普通阵 margin 普遍 ≥0)
-        static int g_fix2 = -1;
-        if (g_fix2 < 0) { const char *e = getenv("FIX2"); g_fix2 = (e && *e) ? atoi(e) : 0; }
         in_place = (min_marg >= 0) && g_fix2 && ((long long)C_nnz_result > INPLACE_MIN_CNNZ)
                    && (dense_nr == 0) && (h_d3_n == 0) && !g_d5h_on && (k7_nr == 0);   // 方案5/D5H/K7 互斥:direct 写终态与 tmp 前缀紧缩重叠,且 est 已置 0 致 margin 失义
-        dev_free(d_eoff); dev_free(d_marg);
         dbg("[%s] compact in_place=%d (min_margin=%lld)\n", tag, (int)in_place, min_marg);
     }
     void *dC = nullptr;

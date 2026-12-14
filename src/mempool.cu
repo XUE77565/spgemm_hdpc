@@ -113,6 +113,7 @@ void dev_pool_reset() {
 
 static bool g_malloc_async = false;
 static bool g_ma_init = false;
+static bool g_drv_poison = false;   // DRV_POISON=1:验收用,新块写满 0xFF
 static void ma_init_once() {   // docs/32 修法1:Ocean 池纪律 —— releaseThreshold=MAX = 迭代间同尺寸零 driver 往返
     if (g_ma_init) return;
     g_ma_init = true;
@@ -126,6 +127,39 @@ static void ma_init_once() {   // docs/32 修法1:Ocean 池纪律 —— release
         }
         fprintf(stderr, "[mempool] MALLOC_ASYNC=ON(cudaMallocAsync + releaseThreshold=MAX)\n");
     }
+    const char *ep = std::getenv("DRV_POISON");
+    g_drv_poison = (ep && *ep && std::atoi(ep) > 0);
+    if (g_drv_poison) fprintf(stderr, "[mempool] DRV_POISON=ON(新块写满 0xFF,只用于验收)\n");
+}
+
+// 刀①(qa-038):驱动侧分配的唯一出口(说明见 mempool.h)。失败即退出,与原 dev_alloc 的 legacy 分支相同。
+void* drv_alloc(size_t bytes) {
+    if (bytes == 0) bytes = 1;
+    ma_init_once();
+    void* p = nullptr;
+    if (g_malloc_async) {
+        if (cudaMallocAsync(&p, bytes, (cudaStream_t)0) != cudaSuccess || !p) {
+            p = nullptr;
+            (void)cudaGetLastError();   // 清掉这次失败留下的错误码(否则后面的 cudaGetLastError 检查会误报),落回同步分配
+        }
+    }
+    if (!p) {
+        cudaError_t err = cudaMalloc(&p, bytes);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "[mempool] cudaMalloc(%zu B) failed: %s\n",
+                    bytes, cudaGetErrorString(err));
+            exit(EXIT_FAILURE);
+        }
+    }
+    if (g_drv_poison) cudaMemset(p, 0xFF, bytes);
+    return p;
+}
+
+// 流序释放:记在默认流上,排在此前提交到默认流与各 blocking 流的全部工作之后。同步分配得到的块也可以这样放。
+void drv_free(void* p) {
+    if (!p) return;
+    if (g_malloc_async) cudaFreeAsync(p, (cudaStream_t)0);
+    else cudaFree(p);
 }
 void* dev_alloc(size_t bytes) {
     if (bytes == 0) bytes = 1;
@@ -137,22 +171,7 @@ void* dev_alloc(size_t bytes) {
         for (int i_ = 0; i_ < n_; i_++) fprintf(stderr, "  [%d] %s\n", i_, s_ ? s_[i_] : "?");
         if (s_) free(s_);
     }
-    if (!g_use_dev_pool) {                  // legacy:原路径 cudaMalloc(A/B 同二进制)
-        ma_init_once();
-        if (g_malloc_async) {
-            void *ap = nullptr;
-            if (cudaMallocAsync(&ap, bytes, (cudaStream_t)0) == cudaSuccess && ap) return ap;
-            // 罕见失败 → 落回同步路径
-        }
-        void* p = nullptr;
-        cudaError_t err = cudaMalloc(&p, bytes);
-        if (err != cudaSuccess) {
-            fprintf(stderr, "[mempool] cudaMalloc(%zu B) failed: %s\n",
-                    bytes, cudaGetErrorString(err));
-            exit(EXIT_FAILURE);
-        }
-        return p;
-    }
+    if (!g_use_dev_pool) return drv_alloc(bytes);   // legacy:原路径(A/B 同二进制);刀①起与 merge3 共用 drv_alloc
     size_t aligned = (g_dev_off + 15) & ~((size_t)15);   // 16B 对齐(double/uint4 友好)
     if (aligned + bytes > g_dev_cap) {
         fprintf(stderr,
@@ -171,11 +190,7 @@ void* dev_alloc(size_t bytes) {
 }
 
 void dev_free(void* p) {
-    if (!g_use_dev_pool) {
-        if (g_malloc_async) cudaFreeAsync(p, (cudaStream_t)0);
-        else cudaFree(p);
-        return;
-    }
+    if (!g_use_dev_pool) { drv_free(p); return; }
     if (fb_is(g_fb_dev, g_fb_dev_n, p)) cudaFree(p);   // 溢出回退块;池内块 no-op(reset 回收)
 }
 

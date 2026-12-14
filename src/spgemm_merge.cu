@@ -473,7 +473,7 @@ static void merge3_product(
     void *dA_buffer;
     double *const s2_in = scope2_in_slot();   // SCOPE2 T_in:只记本次调用的第一次上传(哈希溢出回退到这里时不记,留在圈内)
     const long long s2_i0 = scope2_begin();
-    CHECK_CUDA(cudaMalloc(&dA_buffer, A_total_size));
+    dA_buffer = drv_alloc(A_total_size);
     prof("h2d", [&]{ CHECK_CUDA(cudaMemcpy(dA_buffer, A_buffer, A_total_size, cudaMemcpyHostToDevice)); });
     scope2_end(s2_i0, s2_in);                 // SCOPE2 T_in:输入设备缓冲的分配 + 上传
     if (scope2_on()) scope2_acc().n_in++;
@@ -530,21 +530,25 @@ static void merge3_product(
     if (g_bound < 0) { const char *e = getenv("MRG3_BOUND"); g_bound = (e && *e) ? atoi(e) : 2; }
     int *d_bnd = nullptr;
     int *d_max_span = nullptr;   // docs/66 §7:bnd 顺带 atomicMax 行 span → host 精确 dense 桶宽
-    if (g_dyn && g_dspan) {
-        CHECK_CUDA(cudaMalloc(&d_max_span, sizeof(int)));
+    // 刀①c(qa-038):A·A 上每行的列跨度 ≤ A_cols,下面的 L1 ≤ L2 恒成立,dcap 只由 L2 决定;这块缓冲的分配、清零、
+    // 核内的 atomicMax 与那一次同步回读都用不上。MRG3_SPAN_RB=0 时 A·A 跳过它们(A·Aᵀ 照旧);默认 1 = 原行为。
+    static int g_span_rb = -1;
+    if (g_span_rb < 0) { const char *e = getenv("MRG3_SPAN_RB"); g_span_rb = (e && *e) ? (atoi(e) > 0 ? 1 : 0) : 1; }
+    if (g_dyn && g_dspan && (att || g_span_rb)) {
+        d_max_span = (int*)drv_alloc(sizeof(int));
         CHECK_CUDA(cudaMemset(d_max_span, 0, sizeof(int)));
     }
     if (g_dyn) {
-        CHECK_CUDA(cudaMalloc(&d_bnd, (size_t)A_rows * (K + 1) * sizeof(int)));
+        d_bnd = (int*)drv_alloc((size_t)A_rows * (K + 1) * sizeof(int));
         prof("bnd", [&]{
             bucket_bnd_kernel<<<A_rows, block32>>>(
                 dA_row_ptr, dA_col_idx, dB_row_ptr, dB_col_idx, A_rows, A_cols, K, dyn_min, d_bnd, d_max_span, g_bound);
             CHECK_CUDA(cudaGetLastError());
         });
         // docs/66 §7:D2H 一个 int(~10μs)→ dcap 精确;只在可能 dense 时付这笔同步
-        if (d_max_span) {
-            int hmaxs = 0;
-            CHECK_CUDA(cudaMemcpy(&hmaxs, d_max_span, sizeof(int), cudaMemcpyDeviceToHost));
+        if (g_dspan) {
+            int hmaxs = 0;   // 没有回读时为 0:L1 = 0,L = L2
+            if (d_max_span) CHECK_CUDA(cudaMemcpy(&hmaxs, d_max_span, sizeof(int), cudaMemcpyDeviceToHost));
             long long L1 = ((long long)hmaxs + K - 1) / K;            // 动态行桶宽上界
             long long L2 = ((long long)A_cols + K - 1) / K;            // 等宽回退行桶宽
             long long L = L1 > L2 ? L1 : L2;
@@ -555,7 +559,7 @@ static void merge3_product(
                 if (smem_count_d > SMEM_DEFAULT_MAX - SMEM_STATIC_HEADROOM) smem_count_d = SMEM_DEFAULT_MAX - SMEM_STATIC_HEADROOM;
                 dbg("[mrg3] dense dcap=%d(Σspan_max=%d)merge_d=%zuKB\n", dense_dcap, hmaxs, smem_merge_d / 1024);
             }
-            cudaFree(d_max_span);
+            drv_free(d_max_span);
         }
     }
 
@@ -568,7 +572,7 @@ static void merge3_product(
         CHECK_CUDA(cudaFuncSetAttribute(bucket_merge_flop_kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)smem_merge));
     }
 
-    int *dC_row_ptr; CHECK_CUDA(cudaMalloc(&dC_row_ptr, (A_rows + 1) * sizeof(int)));
+    int *dC_row_ptr = (int*)drv_alloc((A_rows + 1) * sizeof(int));
     int C_nnz_result;
     void *dC_buffer = nullptr;
     size_t C_total_size = 0;
@@ -584,10 +588,10 @@ static void merge3_product(
         }
         int *d_bflop, *d_bflop_off;
         long long *d_row_flop, *d_row_off;   // 64 位:ocean337 上 Σflop > 2^31(Ga/band 族),int 会变负 → 灾难分配
-        CHECK_CUDA(cudaMalloc(&d_bflop, (size_t)A_rows * K * sizeof(int)));
-        CHECK_CUDA(cudaMalloc(&d_bflop_off, (size_t)A_rows * K * sizeof(int)));
-        CHECK_CUDA(cudaMalloc(&d_row_flop, A_rows * sizeof(long long)));
-        CHECK_CUDA(cudaMalloc(&d_row_off, (A_rows + 1) * sizeof(long long)));
+        d_bflop = (int*)drv_alloc((size_t)A_rows * K * sizeof(int));
+        d_bflop_off = (int*)drv_alloc((size_t)A_rows * K * sizeof(int));
+        d_row_flop = (long long*)drv_alloc(A_rows * sizeof(long long));
+        d_row_off = (long long*)drv_alloc((A_rows + 1) * sizeof(long long));
         long long total_flop;
         prof("flop", [&]{   // (C-1) 每 (row,bucket) flop_ub(lower_bound+sum,无 merge 迭代)
             bucket_flop_kernel<<<grid, block32, smem_count>>>(dA_row_ptr, dA_col_idx, dB_row_ptr, dB_col_idx, A_rows, A_cols, K, d_bnd, d_bflop);
@@ -633,9 +637,9 @@ static void merge3_product(
         }
         // gapped out buffer [total_flop](=Σflop,64位计;大阵数 GB,H100 可容)
         int *d_gcol; double *d_gval; int *d_breal;
-        CHECK_CUDA(cudaMalloc(&d_gcol, (size_t)total_flop * sizeof(int)));
-        CHECK_CUDA(cudaMalloc(&d_gval, (size_t)total_flop * sizeof(double)));
-        CHECK_CUDA(cudaMalloc(&d_breal, (size_t)A_rows * K * sizeof(int)));
+        d_gcol = (int*)drv_alloc((size_t)total_flop * sizeof(int));
+        d_gval = (double*)drv_alloc((size_t)total_flop * sizeof(double));
+        d_breal = (int*)drv_alloc((size_t)A_rows * K * sizeof(int));
         prof("merge", [&]{   // (C-2) warp-merge 写 gapped 区 + 记真实数 bucket_real_nnz
             // numeric:双 launch(count 路径同构;dmode/dcap 详见 kernel 注释)
             bucket_merge_flop_kernel<<<grid, block32, smem_merge>>>(
@@ -661,8 +665,8 @@ static void merge3_product(
             cudaFree(d_rtime);
         }
         int *d_boff_ex, *d_row_nnz;
-        CHECK_CUDA(cudaMalloc(&d_boff_ex, (size_t)A_rows * K * sizeof(int)));
-        CHECK_CUDA(cudaMalloc(&d_row_nnz, A_rows * sizeof(int)));
+        d_boff_ex = (int*)drv_alloc((size_t)A_rows * K * sizeof(int));
+        d_row_nnz = (int*)drv_alloc(A_rows * sizeof(int));
         prof("rscan", [&]{  // scan(真实数)→ exact bucket_off + row_nnz → C_row_ptr + C_nnz
             bucket_scan_kernel<int><<<(A_rows + block - 1) / block, block>>>(A_rows, K, d_breal, d_boff_ex, d_row_nnz);
             // merge3 scan 刀 B(答二十一§三,MRG3_RSCAN 默认 0):同刀 A 换法,int 版
@@ -696,7 +700,7 @@ static void merge3_product(
         size_t C_rp_al = ALIGN8(C_row_ptr_size);
         size_t C_ci_al = ALIGN8((size_t)C_nnz_result * sizeof(int));
         C_total_size = C_rp_al + C_ci_al + (size_t)C_nnz_result * sizeof(double);
-        CHECK_CUDA(cudaMalloc(&dC_buffer, C_total_size));
+        dC_buffer = drv_alloc(C_total_size);
         char *cb = (char*)dC_buffer;
         int   *dC_ci = (int*)(cb + C_rp_al);
         double *dC_val = (double*)(cb + C_rp_al + C_ci_al);
@@ -706,13 +710,13 @@ static void merge3_product(
                                                       d_gcol, d_gval, dC_ci, dC_val);
             CHECK_CUDA(cudaGetLastError());
         });
-        cudaFree(d_bflop); cudaFree(d_bflop_off); cudaFree(d_row_flop); cudaFree(d_row_off);
-        cudaFree(d_gcol); cudaFree(d_gval); cudaFree(d_breal); cudaFree(d_boff_ex); cudaFree(d_row_nnz);
+        drv_free(d_bflop); drv_free(d_bflop_off); drv_free(d_row_flop); drv_free(d_row_off);
+        drv_free(d_gcol); drv_free(d_gval); drv_free(d_breal); drv_free(d_boff_ex); drv_free(d_row_nnz);
     } else {
         // exact-count path(原版)
         // Stage 1: 每桶 count distinct 列
         int *d_bucket_nnz;
-        CHECK_CUDA(cudaMalloc(&d_bucket_nnz, (size_t)A_rows * K * sizeof(int)));
+        d_bucket_nnz = (int*)drv_alloc((size_t)A_rows * K * sizeof(int));
         prof("count", [&]{
             {   // count:单 launch,SMEM 带 flags 余量(纯置位 dense,无原子争用地板问题)
                 size_t scnt = dense_dcap ? smem_count_d : smem_count;
@@ -724,8 +728,8 @@ static void merge3_product(
         });
         // Stage 2: 行内桶偏移 + row_nnz + C_row_ptr(D2H 纳入 scan 块)
         int *d_bucket_off, *d_row_nnz;
-        CHECK_CUDA(cudaMalloc(&d_bucket_off, (size_t)A_rows * K * sizeof(int)));
-        CHECK_CUDA(cudaMalloc(&d_row_nnz, A_rows * sizeof(int)));
+        d_bucket_off = (int*)drv_alloc((size_t)A_rows * K * sizeof(int));
+        d_row_nnz = (int*)drv_alloc(A_rows * sizeof(int));
         prof("scan", [&]{
             bucket_scan_kernel<<<(A_rows + block - 1) / block, block>>>(
                 A_rows, K, d_bucket_nnz, d_bucket_off, d_row_nnz);
@@ -740,7 +744,7 @@ static void merge3_product(
         size_t C_col_idx_aligned = ALIGN8((size_t)C_nnz_result * sizeof(int));
         size_t C_rp_al = ALIGN8(C_row_ptr_size);
         C_total_size = C_rp_al + C_col_idx_aligned + (size_t)C_nnz_result * sizeof(double);
-        CHECK_CUDA(cudaMalloc(&dC_buffer, C_total_size));
+        dC_buffer = drv_alloc(C_total_size);
         char *dC_base = (char*)dC_buffer;
         int   *dC_col_idx = (int*)(dC_base + C_rp_al);
         double *dC_val     = (double*)(dC_base + C_rp_al + C_col_idx_aligned);
@@ -760,7 +764,7 @@ static void merge3_product(
             }
             CHECK_CUDA(cudaGetLastError());
         });
-        cudaFree(d_bucket_nnz); cudaFree(d_bucket_off); cudaFree(d_row_nnz);
+        drv_free(d_bucket_nnz); drv_free(d_bucket_off); drv_free(d_row_nnz);
     }
 
 
@@ -773,9 +777,9 @@ static void merge3_product(
     *C_buffer_out = C_buffer;
     *C_rows = A_rows; *C_cols = A_cols; *C_nnz = C_nnz_result;
 
-    { const long long s2_f = scope2_begin(); cudaFree(dA_buffer); cudaFree(dC_buffer); scope2_end(s2_f, &scope2_acc().t_out); }   // SCOPE2 T_out:输入、输出两个设备缓冲的释放;dC_ci/dC_val 是 dC_buffer 别名
-    cudaFree(dC_row_ptr);                                             // 输出行指针的暂存(正式的已拷进 dC_buffer)= 工作缓冲,留在圈内;各 path 的临时数组已在分支内 free
-    cudaFree(d_bnd);                                                  // 动态边界(docs/66;g_dyn=0 时为 null,no-op)
+    { const long long s2_f = scope2_begin(); drv_free(dA_buffer); drv_free(dC_buffer); scope2_end(s2_f, &scope2_acc().t_out); }   // SCOPE2 T_out:输入、输出两个设备缓冲的释放;dC_ci/dC_val 是 dC_buffer 别名
+    drv_free(dC_row_ptr);                                             // 输出行指针的暂存(正式的已拷进 dC_buffer)= 工作缓冲,留在圈内;各 path 的临时数组已在分支内 free
+    drv_free(d_bnd);                                                  // 动态边界(docs/66;g_dyn=0 时为 null,no-op)
     cudaFree(d_csc_cp); cudaFree(d_csc_ri); cudaFree(d_csc_val);      // ATT 的 Aᵀ(AA 时 null,no-op)
 }
 
