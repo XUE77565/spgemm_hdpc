@@ -297,3 +297,36 @@ python3 -I study/qa025_recompute/k2_gate2_sorted.py <k2 开关不设的输出目
 1. 刀② 是三样确定多做的活：工作数组一次分配、暂存区不再整块清零、分发扫描搬上设备。默认行为不变，逐样配对、逐样判定。
 2. 预估全集再快 5%–11%。小阵两带的数取决于驱动池的单价，dev1 之后才定得下来。
 3. 3–30 ms 两带的判词靠这把刀翻不过来。那里的差七成在相位之外，大头归刀①；相位之外全部去掉也还差一成上下，在相位之内。
+
+---
+
+## 九、补丁交付（2026-12-14，我方）
+
+1. 七节的三个补丁已入库。照七节，三个补丁按 一 → 二 → 三 的次序叠，各一个 commit；下面的 blob 只对这个次序成立。三用到一的 `ca.take()`，单独打不上 main；二在文字上能单独打上，也请照次序。
+
+```
+# 每打一个补丁,核这一组 git hash-object;patch-id 用 git show <该 commit> | git patch-id --stable 核
+一 dialog/qa-042-knife2-arena.patch    CALL_ARENA  默认 0  patch-id db7a1fbde389b98631f3cbf76aadb5670b7cedcb
+   include/mempool.h          20d1ebc29159f48a76d70d902bb9f9028298ed18
+   src/mempool.cu             c908cf97b8805ae0aa9b20749ad063e8dcb15fd9
+   src/spgemm_kernel_hash.cu  79817048e847c5d2cab45321e5cbde4d06efcc7f
+   src/spgemm_merge.cu        1c45a67ee72ceb99f0f1c0b66c5c27bf47eb95bc
+二 dialog/qa-042-knife2-tmpzero.patch  TMPVAL_ZERO 默认 1  patch-id e3b6d1e46f3aaa702bf886687c5827a100e0e5a8
+   src/spgemm_kernel_hash.cu  d32817c4af4aef36f0f56640c2714656477206f9
+三 dialog/qa-042-knife2-devscan.patch  DEVSCAN     默认 0  patch-id 57fd1da883c57558e6963ac13857e60fc6697b0a
+   include/spgemm.h           d9b8256ec9cec4d8508a5451cacfbfdd8b5d0025
+   src/spgemm_adaptive.cu     bd81dffa41dc0253c93cb5b76e3280a585e27f7c
+   src/spgemm_kernel_hash.cu  b04933ee585fc7ecaf99d76e890af332384d58b4
+   src/spgemm_merge.cu        3378eae2ce2da014684c04bc45bc13290499b4c2
+```
+
+2. 我方没有编译、没有运行，也没有做语法检查。只在临时 worktree 里核了三样：`git apply --check` 按次序都过；按次序应用之后上面的 blob 逐个相同；补丁文件的 patch-id 与应用之后 commit 的相同。
+3. 七节各条都已实现，没有留下不做的项。与七节字面不同的三处，都只在开关打开时起作用：
+   - `g_adapt_maxrow` 只在 `DEVSCAN` 为正时由 `adapt_finish` 置值。所以七节补丁三第 3、4 条的"直接用它"在关态不会跳过任何重扫。
+   - 规约缓冲读回之后 `dev_free`。`CALL_ARENA` 不开时它来自 `dev_alloc`，要还；开着时这一句是空操作。
+   - H2DOVL、PIPEFUSE 两支的宿主补扫计进 SCOPE2 的 `t_scan`。
+   按需清零对不对，取决于二节 2 的读码结论。门里的 `k2poison` 一态和 bin 20 附加阵专门验这一条。
+4. 请你方：
+   - 照次序应用三个补丁，核上面的 blob 与 patch-id，写 `compare/s2field/BUILD-k2.md`（协议三节四样）。
+   - 编两态，过六节的四道门。第二道门比两次：开关不设，`gate2_classify.py` 对刀①件；三个开关打开，`k2_gate2_sorted.py` 对不设。第三道门跑 `k2def`、`k2on`、`k2poison` 三态，加附加阵。第四道门照协议修订 2026-12-14b：先跑三场初筛 `s2-ca`、`s2-tz`、`s2-ds`（L4，两臂，判 `SCREEN`）；`PASS-TO-CONFIRM` 的再进确认轮。
+   - 三个开关要进运行卡的 env 白名单（七节末），`DRV_POISON` 照旧不进。开关打开时 stderr 各多一行 `[k2] …`，`k2_gate2_sorted.py` 已经去掉这类行。

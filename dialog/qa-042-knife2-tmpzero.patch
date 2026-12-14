@@ -1,0 +1,63 @@
+qa-042 刀② 补丁二:按需清零(开关 TMPVAL_ZERO,默认 1 = 原样)。设计见 qa-042 二节 2、七节补丁二。只改 src/spgemm_kernel_hash.cu。
+次序:打在补丁一之后(基 = spgemm_kernel_hash.cu 79817048e847c5d2cab45321e5cbde4d06efcc7f)。
+应用后 blob(git hash-object)应为:
+  src/spgemm_kernel_hash.cu   d32817c4af4aef36f0f56640c2714656477206f9
+patch-id(git patch-id --stable):e3b6d1e46f3aaa702bf886687c5827a100e0e5a8
+不设 / 1:照旧整块 cudaMemset(d_tmp_val);dense_largest_numeric_kernel 末尾多一个参数 zero_first,发射处传 0,核内那段不执行。
+TMPVAL_ZERO=0,且 DCEST、CNT_FUSE、BSEARCH 都没打开、本次没有 K7 行:跳过整块清零;bin 20(BIN_LARGEST)的核在窗口循环之前
+  把本行 tmp_val 的 [row_off[i], row_off[i] + est[i]) 清零再 __syncthreads()(第三遍只写这个范围,由预算检查保证)。
+  四个条件里任一不满足就照旧整块清。stderr 多一行 "[k2] TMPVAL_ZERO=0"。
+没有在我方机器上编译、运行或做语法检查;只核了 git apply --check、应用后的 blob 与 patch-id。
+
+diff --git a/src/spgemm_kernel_hash.cu b/src/spgemm_kernel_hash.cu
+index 79817048e847c5d2cab45321e5cbde4d06efcc7f..d32817c4af4aef36f0f56640c2714656477206f9 100644
+--- a/src/spgemm_kernel_hash.cu
++++ b/src/spgemm_kernel_hash.cu
+@@ -3595,7 +3595,8 @@ static __global__ void dense_largest_numeric_kernel(
+     const int *bucket_rows, const int *span_lo, const int *span_len,
+     int win_cols, const int *est,
+     const long long *row_off, unsigned long long *tmp_key, double *tmp_val,
+-    int *row_nnz, int *overflow_flag, int *ovf_rows, int *ovf_cnt, int *row_ovf)
++    int *row_nnz, int *overflow_flag, int *ovf_rows, int *ovf_cnt, int *row_ovf,
++    int zero_first)   // 刀②(qa-042,TMPVAL_ZERO=0):1 = 先把本行的 tmp_val 槽清零(宿主不再整块清)
+ {
+     int i = bucket_rows[blockIdx.x];
+     if (i >= A_rows) return;
+@@ -3621,6 +3622,10 @@ static __global__ void dense_largest_numeric_kernel(
+     unsigned int *pref = lsmem + ((win_cols + 31) >> 5);
+     long long base = row_off[i];
+     long long budget = (long long)est[i];
++    if (zero_first) {   // pass3 的 atomicAdd 要零起点;它只写 [base, base + budget)(下面的预算检查保证)
++        for (long long t = tid; t < budget; t += blockDim.x) tmp_val[base + t] = 0.0;
++        __syncthreads();
++    }
+     long long out = 0;
+     bool ovf = false;
+     int nw_win = (span + win_cols - 1) / win_cols;
+@@ -7044,7 +7049,16 @@ static void hash_product(
+                 tmp_slots, tmp_slots_dev, total_est, dense_nr, d5h_rows, dense_est_sum, dense_nnz_sum, k7_nr, A_rows);
+     d_tmp_key = decltype(d_tmp_key)(dev_alloc((size_t)tmp_slots * sizeof(unsigned long long)));
+     d_tmp_val = decltype(d_tmp_val)(dev_alloc((size_t)tmp_slots * sizeof(double)));
+-    {   // P0-2 修复(10-14,study/43 审计):tmp_val 的消费者含 atomicAdd 累加路径
++    // 刀②(qa-042,TMPVAL_ZERO=0):默认路径上要零起点的只有 bin 20(dense_largest pass3 的 atomicAdd),改由它清自己那几行;
++    // DCEST、CNT_FUSE、BSEARCH 任一打开,或本次有 K7 行,照旧整块清。不设 / 1 = 原样
++    static int g_tmpzero = -1, g_tz_bsearch = -1;
++    if (g_tmpzero < 0) {
++        const char *e = getenv("TMPVAL_ZERO"); g_tmpzero = (e && *e) ? atoi(e) : 1;
++        if (g_tmpzero == 0) fprintf(stderr, "[k2] TMPVAL_ZERO=0\n");
++        const char *eb = getenv("BSEARCH"); g_tz_bsearch = (eb && *eb && atoi(eb) > 0) ? 1 : 0;
++    }
++    const bool tz_skip = g_tmpzero == 0 && !g_dcest && !g_cnf && k7_nr == 0 && !g_tz_bsearch;
++    if (!tz_skip) {   // P0-2 修复(10-14,study/43 审计):tmp_val 的消费者含 atomicAdd 累加路径
+         // (dense_largest pass3:3776、batched:1779)——依赖零起点;此前靠 cudaMalloc 新页
+         // 恰为零的运气,池模式/内存复用下=垃圾起加的错值。清零改无条件(鲸鱼 ~0.3ms)。
+         // INITDBG 历史注释保留:study/18 曾用此分叉定位 denormal 垃圾来源。
+@@ -7257,7 +7271,7 @@ static void hash_product(
+                 dense_largest_numeric_kernel<<<n, HASH_BLOCK_STRUCT, lsm, cur_s>>>(
+                     dA_rp, dA_ci, dA_val, dB_rp, dB_ci, dB_val, upper_tri, A_rows,
+                     rows_ptr, d_span_lo, d_span_len, win_l, d_est,
+-                    d_off, d_tmp_key, d_tmp_val, d_row_nnz, d_overflow, d_ovf_rows, d_ovf_cnt, d_row_ovf);
++                    d_off, d_tmp_key, d_tmp_val, d_row_nnz, d_overflow, d_ovf_rows, d_ovf_cnt, d_row_ovf, tz_skip ? 1 : 0);
+             } else if (bi == BIN_ULTRA) {
+                 // ultra(est≤EST_ULTRA_THR):线性,免 hash
+                 hash_ultra_kernel<<<(n + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT, 0, cur_s>>>(

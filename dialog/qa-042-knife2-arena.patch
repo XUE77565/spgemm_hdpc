@@ -1,0 +1,293 @@
+qa-042 刀② 补丁一:分配合一(开关 CALL_ARENA,默认 0 = 原样)。设计见 dialog/qa-042-knife2-design.md 二节 1、七节补丁一。
+三个补丁按 一(arena)→ 二(tmpzero)→ 三(devscan)的次序叠,各一个 commit,下面的 blob 都按这个次序给出。
+三用到一的 ca.take(),不能单独打在 main 上;二在文字上也能单独打上,但请照次序。
+基 = main@93c4976(四个文件等于协议清单 KS 一行)。
+应用后四个 blob(git hash-object)应为:
+  include/mempool.h           20d1ebc29159f48a76d70d902bb9f9028298ed18
+  src/mempool.cu              c908cf97b8805ae0aa9b20749ad063e8dcb15fd9
+  src/spgemm_kernel_hash.cu   79817048e847c5d2cab45321e5cbde4d06efcc7f
+  src/spgemm_merge.cu         1c45a67ee72ceb99f0f1c0b66c5c27bf47eb95bc
+patch-id(git patch-id --stable):db7a1fbde389b98631f3cbf76aadb5670b7cedcb
+不设 / 0:CallArena 不分配,take() 退回原来那一次 dev_alloc(哈希)或 drv_alloc(merge3),尺寸、次数、次序与原样相同;
+  drv_free 的登记表为空;merge3 的 d_gcol、d_gval 照旧两次分配、两次释放。dbg 行不变。
+CALL_ARENA=1 且 USE_DEV_POOL 关:merge3 的 10 个、哈希管线的 20 个尺寸只看行数的工作数组,从每次调用一块 drv_alloc
+  (merge3 128 B × 行数 + 4 KB,哈希 56 B × 行数 + 16 KB)里按 256 B 对齐切出;merge3 的 d_gval、d_gcol 合成一次分配(值在前)。
+  各处原有的 drv_free / dev_free 照写,drv_free 认出块内的指针直接返回;整块在函数返回时由析构归还,每条返回路径都盖住。
+  stderr 多一行 "[k2] CALL_ARENA=1"。核与参数不变,只有地址变。USE_DEV_POOL=1 时自动不生效。
+没有在我方机器上编译、运行或做语法检查;只核了 git apply --check、应用后的 blob 与 patch-id。
+
+diff --git a/include/mempool.h b/include/mempool.h
+index cf1caee67017f6ee778357d8f31c1a1720300614..20d1ebc29159f48a76d70d902bb9f9028298ed18 100644
+--- a/include/mempool.h
++++ b/include/mempool.h
+@@ -39,6 +39,25 @@ void  dev_free(void* p);                // 池:no-op(arena 由 reset 回收);leg
+ void* drv_alloc(size_t bytes);
+ void  drv_free(void* p);
+ 
++// 刀②(qa-042):一次调用里尺寸在入口就确定的工作数组合成一块。CALL_ARENA=1 开;不设 / 0 = 原样逐个分配。
++//   构造:CALL_ARENA 为正、USE_DEV_POOL 关、bytes > 0 时向 drv_alloc 要一整块,并登记它的区间;否则 on() 为假。
++//   take(n):从块里按 256 B 对齐依次切一段。没开或装不下时退回原来的调用(hash_side ? dev_alloc : drv_alloc),关态与原样逐次相同。
++//   drv_free(p) 遇到落在登记区间里的指针直接返回,各处原有的释放照写;整块由析构注销并 drv_free。
++//   只在一次调用之内用:声明在函数最外层,不跨调用保存块里的指针。
++class CallArena {
++public:
++    CallArena(size_t bytes, bool hash_side);
++    ~CallArena();
++    void* take(size_t bytes);
++    bool  on() const { return base_ != nullptr; }
++private:
++    char*  base_ = nullptr;
++    size_t cap_ = 0, off_ = 0;
++    bool   hash_side_;
++    CallArena(const CallArena&) = delete;
++    CallArena& operator=(const CallArena&) = delete;
++};
++
+ // 调试/观察用。
+ size_t mempool_cap();
+ size_t mempool_used();
+diff --git a/src/mempool.cu b/src/mempool.cu
+index d7bcb61867aacf5620b9c2a7b1c9a61cdc33d45e..c908cf97b8805ae0aa9b20749ad063e8dcb15fd9 100644
+--- a/src/mempool.cu
++++ b/src/mempool.cu
+@@ -155,9 +155,14 @@ void* drv_alloc(size_t bytes) {
+     return p;
+ }
+ 
++// 刀②(qa-042):CALL_ARENA 块的登记表。同一时刻至多一块(merge3 或哈希管线各在自己的调用里),4 项够用。
++static char* g_ca_lo[4]; static char* g_ca_hi[4]; static int g_ca_n = 0;
++
+ // 流序释放:记在默认流上,排在此前提交到默认流与各 blocking 流的全部工作之后。同步分配得到的块也可以这样放。
+ void drv_free(void* p) {
+     if (!p) return;
++    for (int i = 0; i < g_ca_n; i++)   // 刀②:CALL_ARENA 块里的指针不单独释放,整块由 CallArena 的析构归还
++        if ((char*)p >= g_ca_lo[i] && (char*)p < g_ca_hi[i]) return;
+     if (g_malloc_async) cudaFreeAsync(p, (cudaStream_t)0);
+     else cudaFree(p);
+ }
+@@ -194,6 +199,36 @@ void dev_free(void* p) {
+     if (fb_is(g_fb_dev, g_fb_dev_n, p)) cudaFree(p);   // 溢出回退块;池内块 no-op(reset 回收)
+ }
+ 
++// 刀②(qa-042):CallArena(说明见 mempool.h)
++static int g_call_arena = -1;
++CallArena::CallArena(size_t bytes, bool hash_side) : hash_side_(hash_side) {
++    if (g_call_arena < 0) {
++        const char* e = std::getenv("CALL_ARENA");
++        g_call_arena = (e && *e && std::atoi(e) > 0) ? 1 : 0;
++        if (g_call_arena) fprintf(stderr, "[k2] CALL_ARENA=1%s\n", g_use_dev_pool ? "(USE_DEV_POOL=1,不生效)" : "");
++    }
++    if (!g_call_arena || g_use_dev_pool || bytes == 0 || g_ca_n >= 4) return;
++    base_ = (char*)drv_alloc(bytes);
++    cap_ = bytes;
++    g_ca_lo[g_ca_n] = base_; g_ca_hi[g_ca_n] = base_ + bytes; g_ca_n++;
++}
++
++CallArena::~CallArena() {
++    if (!base_) return;
++    for (int i = 0; i < g_ca_n; i++)   // 先注销,drv_free 才会真的释放这一块
++        if (g_ca_lo[i] == base_) { g_ca_lo[i] = g_ca_lo[g_ca_n - 1]; g_ca_hi[i] = g_ca_hi[g_ca_n - 1]; g_ca_n--; break; }
++    drv_free(base_);
++}
++
++void* CallArena::take(size_t bytes) {
++    if (base_) {
++        size_t n = bytes ? bytes : 1;
++        size_t a = (off_ + 255) & ~(size_t)255;   // 256 B 对齐
++        if (a <= cap_ && n <= cap_ - a) { off_ = a + n; return base_ + a; }
++    }
++    return hash_side_ ? dev_alloc(bytes) : drv_alloc(bytes);   // 没开或装不下:原来的调用
++}
++
+ size_t dev_pool_used() { return g_dev_off; }
+ 
+ cudaError_t pinned_d2h_alloc(void** out, size_t bytes) {
+diff --git a/src/spgemm_kernel_hash.cu b/src/spgemm_kernel_hash.cu
+index 51902a823c3c23b8f98c396559f8a44d9f67d61b..79817048e847c5d2cab45321e5cbde4d06efcc7f 100644
+--- a/src/spgemm_kernel_hash.cu
++++ b/src/spgemm_kernel_hash.cu
+@@ -5702,8 +5702,11 @@ static void hash_product(
+     const bool h2dovl = g_h2dovl && !att && A_nnz > 0 && A_rows > 0
+         && A_nnz / A_rows <= TINY_ROW_MAX_LEN;
+     bool h2d_count_done = false;
+-    int *d_flop; d_flop = decltype(d_flop)(dev_alloc(A_rows * sizeof(int)));       // 重叠管线要用 → 提前分配
+-    int *d_maxbl; d_maxbl = decltype(d_maxbl)(dev_alloc(A_rows * sizeof(int)));
++    // 刀②(qa-042,CALL_ARENA=1):尺寸只看行数的 20 个工作数组(合计 56 B × 行数,另加不到 6 KB)从这一块里切;
++    // 关态 take = dev_alloc。各处的释放清单不动(drv_free 认得块里的指针)
++    CallArena ca((size_t)A_rows * 56 + 16384, true);
++    int *d_flop; d_flop = decltype(d_flop)(ca.take(A_rows * sizeof(int)));       // 重叠管线要用 → 提前分配
++    int *d_maxbl; d_maxbl = decltype(d_maxbl)(ca.take(A_rows * sizeof(int)));
+     if (h2dovl) {
+         static cudaStream_t sC = nullptr, sK = nullptr;              // copy 流 / kernel 流
+         static cudaEvent_t ev[H2D_MAX_CHUNKS], evDone;
+@@ -5798,7 +5801,7 @@ static void hash_product(
+     double est_expand_final = 1.8;   // 估计器段(!pfuse 嵌套域)算出的 est_expand 透传给 binning 段(行级表配 eref)
+ 
+     // Stage 1: row_off 由 est 的 scan 给出(64 位:ocean337 上 Σest 可超 2^31,TSOPF 教训)
+-    long long *d_off; d_off = decltype(d_off)(dev_alloc((A_rows + 1) * sizeof(long long)));
++    long long *d_off; d_off = decltype(d_off)(ca.take((A_rows + 1) * sizeof(long long)));
+ 
+     // 估计每行 distinct(2026-08-25 重构,对标 Ocean Ana1):
+     //   ① 全阵先算每行精确乘积数 flop(O(nnz) count,兼作 avg_product 门);
+@@ -5806,9 +5809,9 @@ static void hash_product(
+     //      (均度低的行 dup 因子≈1,上界即准界 —— 333SP 型省 mh 两遍,Ocean 同款免估计路径);
+     //   ③ 否则 MinHash 两阶段(est = min(2×snap(E), flop):flop 封顶 MinHash 高估 —— TSOPF
+     //      Σest 曾爆到 147 亿 = int 溢出 + 74× 过分配;min 不引入新低估:flop ≥ distinct 恒真)
+-    int *d_est; d_est = decltype(d_est)(dev_alloc(A_rows * sizeof(int)));
+-    int *d_span_lo; d_span_lo = decltype(d_span_lo)(dev_alloc(A_rows * sizeof(int)));    // docs/24 跨度窗口
+-    int *d_span_len; d_span_len = decltype(d_span_len)(dev_alloc(A_rows * sizeof(int)));
++    int *d_est; d_est = decltype(d_est)(ca.take(A_rows * sizeof(int)));
++    int *d_span_lo; d_span_lo = decltype(d_span_lo)(ca.take(A_rows * sizeof(int)));    // docs/24 跨度窗口
++    int *d_span_len; d_span_len = decltype(d_span_len)(ca.take(A_rows * sizeof(int)));
+     // d_flop/d_maxbl 已随重叠管线提前分配(h2dovl=0 时同此,零语义差)
+     long long total_flop = 0;
+     // PIPEFUSE step-1(docs/58):count_flop 后不再 host 回传 —— device 规约 total_flop + avg 门,
+@@ -6066,14 +6069,14 @@ static void hash_product(
+     // (TEMP est 诊断块已删:total_est D2H 延后到 binning sync,此处未读)
+ 
+     // Stage 2: GPU 端分桶(全 device,无 host 往返)+ 预分配大 buffer(零 per-bucket malloc/free)
+-    int *d_row_nnz; d_row_nnz = decltype(d_row_nnz)(dev_alloc(A_rows * sizeof(int)));
++    int *d_row_nnz; d_row_nnz = decltype(d_row_nnz)(ca.take(A_rows * sizeof(int)));
+     CHECK_CUDA(cudaMemset(d_row_nnz, 0, (size_t)A_rows * sizeof(int)));   /* R1:无条件清零——off 态各写者全覆盖=零行为差;CNT_FUSE 态消垃圾项回绕(int32 溢出病根) */
+-    int *d_overflow; d_overflow = decltype(d_overflow)(dev_alloc(sizeof(int)));
++    int *d_overflow; d_overflow = decltype(d_overflow)(ca.take(sizeof(int)));
+     int ovf_hard = 0;   // H2 补齐(答二十 §七):arena 帽硬回退=宿主变量(run_retry 不清,终检并入;免每阵一次 D2H)
+     // 行级重试(2026-08-26,Ocean out_overflow_row_ids 同款):欠估行收集 → flop 定表重跑 → d_off[i] 改指重试区
+-    int *d_ovf_rows; d_ovf_rows = decltype(d_ovf_rows)(dev_alloc(A_rows * sizeof(int)));
+-    int *d_ovf_cnt;  d_ovf_cnt  = decltype(d_ovf_cnt)(dev_alloc(sizeof(int)));
+-    int *d_row_ovf;  d_row_ovf  = decltype(d_row_ovf)(dev_alloc(A_rows * sizeof(int)));   // 重试行标记(compact 路由)
++    int *d_ovf_rows; d_ovf_rows = decltype(d_ovf_rows)(ca.take(A_rows * sizeof(int)));
++    int *d_ovf_cnt;  d_ovf_cnt  = decltype(d_ovf_cnt)(ca.take(sizeof(int)));
++    int *d_row_ovf;  d_row_ovf  = decltype(d_row_ovf)(ca.take(A_rows * sizeof(int)));   // 重试行标记(compact 路由)
+     // 刀E5(study/57 §三一):HASH_XBIT → g_xbit_d 符号装载(extract 每行一次分支,零热径成本)
+     static int g_xbit_host = -1;
+     if (g_xbit_host < 0) {
+@@ -6144,11 +6147,11 @@ static void hash_product(
+     double *d_hybrid_val = nullptr;   // Fix#6(审查):bin0 hybrid 池句柄(尾部释放)
+ 
+     // 2a: GPU 端分桶(MinHash est → bucket):bucket_id → count → exclusive scan → scatter(全 device)
+-    int *d_bkid; d_bkid = decltype(d_bkid)(dev_alloc(A_rows * sizeof(int)));
+-    int *d_cnt;  d_cnt = decltype(d_cnt)(dev_alloc( N_BINS * sizeof(int)));
+-    int *d_offb; d_offb = decltype(d_offb)(dev_alloc(N_BINS * sizeof(int)));
+-    int *d_pos;  d_pos = decltype(d_pos)(dev_alloc( N_BINS * sizeof(int)));
+-    int *d_sort; d_sort = decltype(d_sort)(dev_alloc(A_rows * sizeof(int)));   // 预分配:桶有序行号
++    int *d_bkid; d_bkid = decltype(d_bkid)(ca.take(A_rows * sizeof(int)));
++    int *d_cnt;  d_cnt = decltype(d_cnt)(ca.take( N_BINS * sizeof(int)));
++    int *d_offb; d_offb = decltype(d_offb)(ca.take(N_BINS * sizeof(int)));
++    int *d_pos;  d_pos = decltype(d_pos)(ca.take( N_BINS * sizeof(int)));
++    int *d_sort; d_sort = decltype(d_sort)(ca.take(A_rows * sizeof(int)));   // 预分配:桶有序行号
+     int h_cnt[N_BINS], h_off[N_BINS];
+ 
+     // heavy 全局表路径 buffer(bin 11 = est > HASH_CAP,2026-08-25;不再回退 merge3)
+@@ -6331,7 +6334,7 @@ static void hash_product(
+         // 消 hash_accum_c61 内 per-bin 流同步(428 小阵带实测税 16-25%:bcspwr05 0.75 实锤)。
+         // h_cnt 未回宿主 → 行集由内核从 d_sort+bin_off 自取;人口空 bin 自然 no-op。
+         {
+-            d_gfall = decltype(d_gfall)(dev_alloc(2 * N_BINS * sizeof(long long)));   // H7:作用域提升(声明在函数头)
++            d_gfall = decltype(d_gfall)(ca.take(2 * N_BINS * sizeof(long long)));   // H7:作用域提升(声明在函数头)
+             CHECK_CUDA(cudaMemsetAsync(d_gfall, 0, 2 * N_BINS * sizeof(long long)));
+             if (bm2_when == 2)               // 单发射门普查 + HH_BM2_LAZY=2:门普查 + 行表划分合一(普查结果逐位相同)
+                 hh_census_part_kernel<<<(A_rows + 255) / 256, 256>>>(
+@@ -7052,9 +7055,9 @@ static void hash_product(
+     int h_hh_used[N_BINS] = {0};
+     int h_hh_flip[N_BINS] = {0};
+     // v1.4(§十):混合行契约三件之缓冲——重行无序标志 + gather 列表/计数
+-    int *d_fus_unsort = decltype(d_fus_unsort)(dev_alloc((size_t)A_rows * sizeof(int)));
+-    int *d_fus_list   = decltype(d_fus_list)(dev_alloc((size_t)A_rows * sizeof(int)));
+-    int *d_fus_cnt    = decltype(d_fus_cnt)(dev_alloc(sizeof(int)));
++    int *d_fus_unsort = decltype(d_fus_unsort)(ca.take((size_t)A_rows * sizeof(int)));
++    int *d_fus_list   = decltype(d_fus_list)(ca.take((size_t)A_rows * sizeof(int)));
++    int *d_fus_cnt    = decltype(d_fus_cnt)(ca.take(sizeof(int)));
+     if (dense_nr > 0 && (dense_mode || dense_win_mode)) {
+         // 方案5 矩阵级:count 已出精确 row_nnz,数值 pass 在 cnnz_scan 后直写(此分支无 accumulate)
+     } else
+diff --git a/src/spgemm_merge.cu b/src/spgemm_merge.cu
+index 5cbcad3c63d4fca9a4ede631310f4f09dc80ac61..1c45a67ee72ceb99f0f1c0b66c5c27bf47eb95bc 100644
+--- a/src/spgemm_merge.cu
++++ b/src/spgemm_merge.cu
+@@ -477,6 +477,8 @@ static void merge3_product(
+     prof("h2d", [&]{ CHECK_CUDA(cudaMemcpy(dA_buffer, A_buffer, A_total_size, cudaMemcpyHostToDevice)); });
+     scope2_end(s2_i0, s2_in);                 // SCOPE2 T_in:输入设备缓冲的分配 + 上传
+     if (scope2_on()) scope2_acc().n_in++;
++    // 刀②(qa-042,CALL_ARENA=1):下面尺寸只看行数的 10 个工作数组(合计 128 B × 行数)从这一块里切;关态 take = drv_alloc
++    CallArena ca((size_t)A_rows * 128 + 4096, false);
+     char *dA_base = (char*)dA_buffer;
+     int *dA_row_ptr = (int*)dA_base;
+     int *dA_col_idx = (int*)(dA_base + A_row_ptr_size);
+@@ -535,11 +537,11 @@ static void merge3_product(
+     static int g_span_rb = -1;
+     if (g_span_rb < 0) { const char *e = getenv("MRG3_SPAN_RB"); g_span_rb = (e && *e) ? (atoi(e) > 0 ? 1 : 0) : 1; }
+     if (g_dyn && g_dspan && (att || g_span_rb)) {
+-        d_max_span = (int*)drv_alloc(sizeof(int));
++        d_max_span = (int*)ca.take(sizeof(int));
+         CHECK_CUDA(cudaMemset(d_max_span, 0, sizeof(int)));
+     }
+     if (g_dyn) {
+-        d_bnd = (int*)drv_alloc((size_t)A_rows * (K + 1) * sizeof(int));
++        d_bnd = (int*)ca.take((size_t)A_rows * (K + 1) * sizeof(int));
+         prof("bnd", [&]{
+             bucket_bnd_kernel<<<A_rows, block32>>>(
+                 dA_row_ptr, dA_col_idx, dB_row_ptr, dB_col_idx, A_rows, A_cols, K, dyn_min, d_bnd, d_max_span, g_bound);
+@@ -572,7 +574,7 @@ static void merge3_product(
+         CHECK_CUDA(cudaFuncSetAttribute(bucket_merge_flop_kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)smem_merge));
+     }
+ 
+-    int *dC_row_ptr = (int*)drv_alloc((A_rows + 1) * sizeof(int));
++    int *dC_row_ptr = (int*)ca.take((A_rows + 1) * sizeof(int));
+     int C_nnz_result;
+     void *dC_buffer = nullptr;
+     size_t C_total_size = 0;
+@@ -588,10 +590,10 @@ static void merge3_product(
+         }
+         int *d_bflop, *d_bflop_off;
+         long long *d_row_flop, *d_row_off;   // 64 位:ocean337 上 Σflop > 2^31(Ga/band 族),int 会变负 → 灾难分配
+-        d_bflop = (int*)drv_alloc((size_t)A_rows * K * sizeof(int));
+-        d_bflop_off = (int*)drv_alloc((size_t)A_rows * K * sizeof(int));
+-        d_row_flop = (long long*)drv_alloc(A_rows * sizeof(long long));
+-        d_row_off = (long long*)drv_alloc((A_rows + 1) * sizeof(long long));
++        d_bflop = (int*)ca.take((size_t)A_rows * K * sizeof(int));
++        d_bflop_off = (int*)ca.take((size_t)A_rows * K * sizeof(int));
++        d_row_flop = (long long*)ca.take(A_rows * sizeof(long long));
++        d_row_off = (long long*)ca.take((A_rows + 1) * sizeof(long long));
+         long long total_flop;
+         prof("flop", [&]{   // (C-1) 每 (row,bucket) flop_ub(lower_bound+sum,无 merge 迭代)
+             bucket_flop_kernel<<<grid, block32, smem_count>>>(dA_row_ptr, dA_col_idx, dB_row_ptr, dB_col_idx, A_rows, A_cols, K, d_bnd, d_bflop);
+@@ -637,9 +639,14 @@ static void merge3_product(
+         }
+         // gapped out buffer [total_flop](=Σflop,64位计;大阵数 GB,H100 可容)
+         int *d_gcol; double *d_gval; int *d_breal;
+-        d_gcol = (int*)drv_alloc((size_t)total_flop * sizeof(int));
+-        d_gval = (double*)drv_alloc((size_t)total_flop * sizeof(double));
+-        d_breal = (int*)drv_alloc((size_t)A_rows * K * sizeof(int));
++        if (ca.on()) {   // 刀②:gapped 的值、列两块合成一次分配,值数组在前(8 B 对齐)
++            d_gval = (double*)drv_alloc(ALIGN8((size_t)total_flop * sizeof(double)) + (size_t)total_flop * sizeof(int));
++            d_gcol = (int*)((char*)d_gval + ALIGN8((size_t)total_flop * sizeof(double)));
++        } else {
++            d_gcol = (int*)drv_alloc((size_t)total_flop * sizeof(int));
++            d_gval = (double*)drv_alloc((size_t)total_flop * sizeof(double));
++        }
++        d_breal = (int*)ca.take((size_t)A_rows * K * sizeof(int));
+         prof("merge", [&]{   // (C-2) warp-merge 写 gapped 区 + 记真实数 bucket_real_nnz
+             // numeric:双 launch(count 路径同构;dmode/dcap 详见 kernel 注释)
+             bucket_merge_flop_kernel<<<grid, block32, smem_merge>>>(
+@@ -665,8 +672,8 @@ static void merge3_product(
+             cudaFree(d_rtime);
+         }
+         int *d_boff_ex, *d_row_nnz;
+-        d_boff_ex = (int*)drv_alloc((size_t)A_rows * K * sizeof(int));
+-        d_row_nnz = (int*)drv_alloc(A_rows * sizeof(int));
++        d_boff_ex = (int*)ca.take((size_t)A_rows * K * sizeof(int));
++        d_row_nnz = (int*)ca.take(A_rows * sizeof(int));
+         prof("rscan", [&]{  // scan(真实数)→ exact bucket_off + row_nnz → C_row_ptr + C_nnz
+             bucket_scan_kernel<int><<<(A_rows + block - 1) / block, block>>>(A_rows, K, d_breal, d_boff_ex, d_row_nnz);
+             // merge3 scan 刀 B(答二十一§三,MRG3_RSCAN 默认 0):同刀 A 换法,int 版
+@@ -711,7 +718,8 @@ static void merge3_product(
+             CHECK_CUDA(cudaGetLastError());
+         });
+         drv_free(d_bflop); drv_free(d_bflop_off); drv_free(d_row_flop); drv_free(d_row_off);
+-        drv_free(d_gcol); drv_free(d_gval); drv_free(d_breal); drv_free(d_boff_ex); drv_free(d_row_nnz);
++        if (!ca.on()) drv_free(d_gcol);   // 刀②:合一时 d_gcol 在 d_gval 那一块里,随它释放
++        drv_free(d_gval); drv_free(d_breal); drv_free(d_boff_ex); drv_free(d_row_nnz);
+     } else {
+         // exact-count path(原版)
+         // Stage 1: 每桶 count distinct 列
