@@ -1061,3 +1061,29 @@ for s in a_record_check a_explain a_explain2 a_round_spread; do python3 -I $s.py
 - 多峰三阵与"暂存区 9 亿槽以上"的对应，est 取自 10-15 批的 log，不是 (a) 的件打的；每槽 16 B 是答二十四字节账里的数。机制没有直接量过。
 - m3 是预演夜 DBG 件的相位和，(a) 的 our 是 release 件的主口径；"our − m3"是两个件、两个口径之差，只当相位之外开销的近似。
 - 各带各取最快一轮、去掉某几个阵的读数都只是诊断。登记的统计量是 10 轮均值，判法、名单、预测表都没有动。
+
+## 第三十四批（main@de505e9，对应 qa-040 的"答 @外部模型（三十四）"，在 `dialog/qa-040-final-ask.md`）
+
+5 个文件。只读库内的 csv / json 与 `compare/s2field/a_run1_rawlogs.tar.gz` 解包出来的原始 log；不写文件，不运行任何项目程序；只用标准库。
+
+```bash
+mkdir -p /tmp/a_raw && tar -xzf compare/s2field/a_run1_rawlogs.tar.gz -C /tmp/a_raw
+cd study/qa025_recompute
+for s in v40_factors v40_vs_a band_win_threshold; do python3 -I $s.py ../..; done
+for s in ocn_scope_check small_5proc; do python3 -I $s.py ../.. /tmp/a_raw/s2a; done
+```
+
+| 脚本 | 读什么 | 出什么 |
+|---|---|---|
+| `v40_factors.py` | `compare/s2field/variants40.csv`、`a_run1.csv`、`a_list.csv` | 三组因子 A÷C = 1.7132 / 1.5901 / 1.1083（n = 10 / 15 / 15，2se 区间 1.604–1.829 / 1.520–1.663 / 1.067–1.151），B÷C = 1.014 / 1.018 / 0.994，A−C 的中位 0.109 / 0.255 / 0.282 ms；按七带细分 1.165（1–3 ms，8 阵）、1.074（3–10，4 阵）、1.018（10–30，1 阵）、1.008（30–100，2 阵），≥ 100 ms 没有阵；(a) 各带 × 因子与"登记区间 × 因子"；全集因子对数加权 1.2021、算术加权 1.2186，全集换算 1.50 / 1.52，七带细分 1.47，124 阵不加权 1.47 |
+| `v40_vs_a.py` | `variants40.csv`、`a_run1.csv` | 对照里的 A ÷ (a) 场的 Ocean 读数：1.233 / 1.183 / 1.030（逐阵表）；A ÷ 10-15 批 1.124 / 1.069 / 1.017；(a) 的 Ocean ÷ C = 1.389 / 1.344 / 1.076，对数加权的全集因子 1.130，全集换算 1.41 |
+| `band_win_threshold.py` | 同上 | 用 (a) 的带内离散度与各带人口估 (b)(c) 的 2se，得各带"判赢须 GM 低于"0.882 / 0.831 / 0.920 / 0.954 / 0.972 / 0.857 / 0.649；两种因子下各带换算后的读数与看法（没有一个带判赢） |
+| `ocn_scope_check.py` | `a_run1.csv`；包内 124 份 `*.ocn.log` | 每份都有 `Average SpGEMM time over 10 iters` 行、迭代行 0–19 共 20 条、Average = 后 10 条的均值；单进程的 99 阵这一行与 csv（取自 `stats.json` 的 `total_time`）在舍入内全部相等，最大相对差 3.06e-5 |
+| `small_5proc.py` | `a_run1.csv`、`bc_list.csv`、`a_list.csv`、`variants40_list.csv`；包内 `*.our.r1…r5.log`；`compare/batch437/ocn_stats/*.json`、`compare/batch437/prevconf/prevconf_permat.csv` | (a) 里我方臂跑了 5 个进程的 22 阵：r1 ÷ 中位的 GM 1.0325，偏差中位 0.5%，超过 10% 的 2 阵（bcsstm22 1.442、bcsstm25 1.405），max ÷ min 中位 1.062、最大 1.525；我方臂只取 r1 时 < 0.3 ms 带 0.817 → 0.861；`bc_list.csv` 448 行不重复、按名字升序，(a) 的 124 阵与对照的 40 阵都在其中；448 里 10-15 批 Ocean < 1 ms 的 89 个、预演我方 < 1 ms 的 93 个 |
+
+### 限定
+
+- 全集与各带"换到主表基线"的数都是 (a) 的读数乘 40 阵对照的因子，不是 (b) 的实测。两组因子（A÷C 与 (a) 的 Ocean÷C）给出的是一个范围，哪一头对要等 (b) 的 Ocean 读数。
+- "判赢须 GM 低于"假定 (b)(c) 里各带的离散度与 (a) 相同、阵数等于名单底的人口（34 / 55 / 87 / 144 / 61 / 37 / 9）。
+- `small_5proc.py` 里"任一臂 < 1 ms 的 93 个"用的是预演的我方读数与 10-15 批的 Ocean 读数（开着分段计时）；上游配置下 Ocean 更快，实际只会更多。
+- Ocean 的计时口径另有源码依据（`reference/baselines/ocean/SpGEMM_run_200_320.cuh:98–99、:110`），`ocn_scope_check.py` 是 (a) 那个件上的实测旁证；上游件的 stdout 要等 (b) 的原始 log。
