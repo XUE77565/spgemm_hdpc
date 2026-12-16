@@ -204,7 +204,7 @@ static int g_call_arena = -1;
 CallArena::CallArena(size_t bytes, bool hash_side) : hash_side_(hash_side) {
     if (g_call_arena < 0) {
         const char* e = std::getenv("CALL_ARENA");
-        g_call_arena = (e && *e && std::atoi(e) > 0) ? 1 : 0;
+        g_call_arena = (e && *e) ? (std::atoi(e) > 0 ? 1 : 0) : 1;   // 合件k3(dev2 ADOPT−1.0%):默认1,CALL_ARENA=0逃生门
         if (g_call_arena) fprintf(stderr, "[k2] CALL_ARENA=1%s\n", g_use_dev_pool ? "(USE_DEV_POOL=1,不生效)" : "");
     }
     if (!g_call_arena || g_use_dev_pool || bytes == 0 || g_ca_n >= 4) return;

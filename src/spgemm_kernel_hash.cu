@@ -7110,7 +7110,7 @@ static void hash_product(
     // DCEST、CNT_FUSE、BSEARCH 任一打开,或本次有 K7 行,照旧整块清。不设 / 1 = 原样
     static int g_tmpzero = -1, g_tz_bsearch = -1;
     if (g_tmpzero < 0) {
-        const char *e = getenv("TMPVAL_ZERO"); g_tmpzero = (e && *e) ? atoi(e) : 1;
+        const char *e = getenv("TMPVAL_ZERO"); g_tmpzero = (e && *e) ? atoi(e) : 0;   // 合件k3(dev2 ADOPT−2.5%):默认0=按需清零,TMPVAL_ZERO=1逃生门回原样
         if (g_tmpzero == 0) fprintf(stderr, "[k2] TMPVAL_ZERO=0\n");
         const char *eb = getenv("BSEARCH"); g_tz_bsearch = (eb && *eb && atoi(eb) > 0) ? 1 : 0;
     }

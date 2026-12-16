@@ -30,7 +30,7 @@ int devscan_on() {
     static int g = -1;
     if (g < 0) {
         const char *e = std::getenv("DEVSCAN");
-        g = (e && *e && std::atoi(e) > 0) ? 1 : 0;
+        g = (e && *e) ? (std::atoi(e) > 0 ? 1 : 0) : 1;   // 合件k3(dev2 ADOPT−2.7%):默认1,DEVSCAN=0逃生门
         if (g) fprintf(stderr, "[k2] DEVSCAN=1\n");
     }
     return g;
