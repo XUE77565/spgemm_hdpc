@@ -23,20 +23,33 @@ bool should_run_method(const char *key) {
 
 // 自适应 dispatcher:C = A·A 的分流。score<0 → hash(大阵/重行/高 skew),否则 merge3;hash 溢出回退 merge3。
 
-
-void spgemm_self_product_adaptive(
-    void *A_buffer, int A_rows, int A_cols, int A_nnz,
-    void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz)
-{
-    // A_buffer 布局:[row_ptr(A_rows+1) | col_idx(A_nnz) | val(A_nnz)]
-    const int *row_ptr = (const int *)A_buffer;
-    int max_row_nnz = 0;
-    const long long s2_s0 = scope2_begin();               // SCOPE2:分发扫描单列(它本来就在 T_call 里)
-    for (int i = 0; i < A_rows; i++) {                    // O(n) host 扫描,极廉价
-        int rnz = row_ptr[i + 1] - row_ptr[i];
-        if (rnz > max_row_nnz) max_row_nnz = rnz;
+// 刀②(qa-042,DEVSCAN):分发的后半段拆成 adapt_finish;预门命中时推迟到哈希管线的 count_flop 之后(说明见 spgemm.h)
+AdaptPending g_adapt_pending = {0, 0, 0};
+int g_adapt_maxrow = -1;
+int devscan_on() {
+    static int g = -1;
+    if (g < 0) {
+        const char *e = std::getenv("DEVSCAN");
+        g = (e && *e && std::atoi(e) > 0) ? 1 : 0;
+        if (g) fprintf(stderr, "[k2] DEVSCAN=1\n");
     }
-    scope2_end(s2_s0, &scope2_acc().t_scan);
+    return g;
+}
+
+// A2' 预门的两个量(说明见 adapt_finish 里那一段)。刀②:DEVSCAN 要在扫描之前知道预门,读取挪到分发器入口
+static int g_pregate = -1, g_pregate_n = -1;
+static void pregate_read() {
+    if (g_pregate < 0) {
+        const char *e = std::getenv("L0_PREGATE");
+        g_pregate = (e && *e) ? (std::atoi(e) > 0 ? 1 : 0) : 1;
+        const char *e2 = std::getenv("L0_PREGATE_N");
+        g_pregate_n = (e2 && *e2) ? std::atoi(e2) : 5000;
+    }
+}
+
+// 分发的后半段(原样搬出):由最长行算 skew 与 score,定 use_hash,做带状族、LLB、DITER 的 setenv,打 [adapt] 两行
+int adapt_finish(int A_rows, int A_nnz, int max_row_nnz)
+{
     double avg  = A_rows > 0 ? (double)A_nnz / A_rows : 0.0;
     double skew = avg > 0.0 ? (double)max_row_nnz / avg : 0.0;
 
@@ -63,13 +76,8 @@ void spgemm_self_product_adaptive(
     // (规则版 GM 0.9968 vs 现状 1.0331);bcsstm25(n=15439)类 score 误送 merge3 的 5.5× 爆点同修。
     // 注意:DITER_MIN_FLOP 在 hash 管线内为惰性静态缓存(首调用读 env)——本 setenv 先于调用故生效;
     // 若同进程先跑过裸 hash 方法再跑 adaptive,缓存已定,预门配置不生效(多方法连跑边缘场景,已知局限)。
-    static int g_pregate = -1, g_pregate_n = -1;
-    if (g_pregate < 0) {
-        const char *e = std::getenv("L0_PREGATE");
-        g_pregate = (e && *e) ? (std::atoi(e) > 0 ? 1 : 0) : 1;
-        const char *e2 = std::getenv("L0_PREGATE_N");
-        g_pregate_n = (e2 && *e2) ? std::atoi(e2) : 5000;
-    }
+    // 刀②:DEVSCAN 推迟时本函数在哈希管线的 count_flop 之后才跑;LLB、DITER_MIN_FLOP 的首读在 binning 及之后,setenv 仍先于它们。
+    pregate_read();
     int pregated = 0;
     if (g_pregate && A_rows >= g_pregate_n) {
         use_hash = 1;
@@ -100,6 +108,37 @@ void spgemm_self_product_adaptive(
     const char *why = why_buf;
     dbg("[adapt] n=%d maxrow=%d skew=%.1f → %s (%s)\n", A_rows, max_row_nnz, skew, use_hash ? "hash" : "merge3", why);
     printf("[adapt] n=%d maxrow=%d skew=%.1f → %s (%s)\n", A_rows, max_row_nnz, skew, use_hash ? "hash" : "merge3", why);
+    if (devscan_on()) g_adapt_maxrow = max_row_nnz;   // 刀②:merge3 与哈希的 dense 分支直接用它,不再重扫
+    return use_hash;
+}
+
+void spgemm_self_product_adaptive(
+    void *A_buffer, int A_rows, int A_cols, int A_nnz,
+    void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz)
+{
+    pregate_read();
+    // 刀②(DEVSCAN=1):预门命中(n ≥ 5000 必走哈希)且没有 ADAPTIVE_FORCE 时不扫,后半段由哈希管线在 count_flop 之后补上
+    bool defer = false;
+    if (devscan_on() && g_pregate && A_rows >= g_pregate_n) {
+        const char *f = std::getenv("ADAPTIVE_FORCE");
+        defer = !(f && f[0]);
+    }
+    int use_hash;
+    if (defer) {
+        g_adapt_pending.on = 1; g_adapt_pending.rows = A_rows; g_adapt_pending.nnz = A_nnz;
+        use_hash = 1;
+    } else {
+        // A_buffer 布局:[row_ptr(A_rows+1) | col_idx(A_nnz) | val(A_nnz)]
+        const int *row_ptr = (const int *)A_buffer;
+        int max_row_nnz = 0;
+        const long long s2_s0 = scope2_begin();               // SCOPE2:分发扫描单列(它本来就在 T_call 里)
+        for (int i = 0; i < A_rows; i++) {                    // O(n) host 扫描,极廉价
+            int rnz = row_ptr[i + 1] - row_ptr[i];
+            if (rnz > max_row_nnz) max_row_nnz = rnz;
+        }
+        scope2_end(s2_s0, &scope2_acc().t_scan);
+        use_hash = adapt_finish(A_rows, A_nnz, max_row_nnz);
+    }
 
     if (use_hash) {
         spgemm_self_product_hash(A_buffer, A_rows, A_cols, A_nnz,
@@ -114,4 +153,6 @@ void spgemm_self_product_adaptive(
         spgemm_self_product_merge3(A_buffer, A_rows, A_cols, A_nnz,
                                    C_buffer_out, C_rows, C_cols, C_nnz);
     }
+    g_adapt_pending.on = 0;   // 刀②:放在 merge3 之后(哈希溢出回退时 merge3 还要用 g_adapt_maxrow)
+    g_adapt_maxrow = -1;
 }

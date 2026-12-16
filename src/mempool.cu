@@ -155,9 +155,14 @@ void* drv_alloc(size_t bytes) {
     return p;
 }
 
+// 刀②(qa-042):CALL_ARENA 块的登记表。同一时刻至多一块(merge3 或哈希管线各在自己的调用里),4 项够用。
+static char* g_ca_lo[4]; static char* g_ca_hi[4]; static int g_ca_n = 0;
+
 // 流序释放:记在默认流上,排在此前提交到默认流与各 blocking 流的全部工作之后。同步分配得到的块也可以这样放。
 void drv_free(void* p) {
     if (!p) return;
+    for (int i = 0; i < g_ca_n; i++)   // 刀②:CALL_ARENA 块里的指针不单独释放,整块由 CallArena 的析构归还
+        if ((char*)p >= g_ca_lo[i] && (char*)p < g_ca_hi[i]) return;
     if (g_malloc_async) cudaFreeAsync(p, (cudaStream_t)0);
     else cudaFree(p);
 }
@@ -192,6 +197,36 @@ void* dev_alloc(size_t bytes) {
 void dev_free(void* p) {
     if (!g_use_dev_pool) { drv_free(p); return; }
     if (fb_is(g_fb_dev, g_fb_dev_n, p)) cudaFree(p);   // 溢出回退块;池内块 no-op(reset 回收)
+}
+
+// 刀②(qa-042):CallArena(说明见 mempool.h)
+static int g_call_arena = -1;
+CallArena::CallArena(size_t bytes, bool hash_side) : hash_side_(hash_side) {
+    if (g_call_arena < 0) {
+        const char* e = std::getenv("CALL_ARENA");
+        g_call_arena = (e && *e && std::atoi(e) > 0) ? 1 : 0;
+        if (g_call_arena) fprintf(stderr, "[k2] CALL_ARENA=1%s\n", g_use_dev_pool ? "(USE_DEV_POOL=1,不生效)" : "");
+    }
+    if (!g_call_arena || g_use_dev_pool || bytes == 0 || g_ca_n >= 4) return;
+    base_ = (char*)drv_alloc(bytes);
+    cap_ = bytes;
+    g_ca_lo[g_ca_n] = base_; g_ca_hi[g_ca_n] = base_ + bytes; g_ca_n++;
+}
+
+CallArena::~CallArena() {
+    if (!base_) return;
+    for (int i = 0; i < g_ca_n; i++)   // 先注销,drv_free 才会真的释放这一块
+        if (g_ca_lo[i] == base_) { g_ca_lo[i] = g_ca_lo[g_ca_n - 1]; g_ca_hi[i] = g_ca_hi[g_ca_n - 1]; g_ca_n--; break; }
+    drv_free(base_);
+}
+
+void* CallArena::take(size_t bytes) {
+    if (base_) {
+        size_t n = bytes ? bytes : 1;
+        size_t a = (off_ + 255) & ~(size_t)255;   // 256 B 对齐
+        if (a <= cap_ && n <= cap_ - a) { off_ = a + n; return base_ + a; }
+    }
+    return hash_side_ ? dev_alloc(bytes) : drv_alloc(bytes);   // 没开或装不下:原来的调用
 }
 
 size_t dev_pool_used() { return g_dev_off; }

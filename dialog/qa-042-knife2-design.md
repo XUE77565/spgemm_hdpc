@@ -330,3 +330,33 @@ python3 -I study/qa025_recompute/k2_gate2_sorted.py <k2 开关不设的输出目
    - 照次序应用三个补丁，核上面的 blob 与 patch-id，写 `compare/s2field/BUILD-k2.md`（协议三节四样）。
    - 编两态，过六节的四道门。第二道门比两次：开关不设，`gate2_classify.py` 对刀①件；三个开关打开，`k2_gate2_sorted.py` 对不设。第三道门跑 `k2def`、`k2on`、`k2poison` 三态，加附加阵。第四道门照协议修订 2026-12-14b：先跑三场初筛 `s2-ca`、`s2-tz`、`s2-ds`（L4，两臂，判 `SCREEN`）；`PASS-TO-CONFIRM` 的再进确认轮。
    - 三个开关要进运行卡的 env 白名单（七节末），`DRV_POISON` 照旧不进。开关打开时 stderr 各多一行 `[k2] …`，`k2_gate2_sorted.py` 已经去掉这类行。
+
+## 问(12-16):刀③④与输出刀的排期
+
+dev2 确认轮在跑(七臂,三场初筛全 PASS)。按合并日程"其余已批的刀逐把",请给:
+1. **交织核进相位**(原四刀的最后一项)——设计+patch 何时到?
+2. **C_nnz 回读去除**(你裁过"排最后")——它和交织核的先后、预估收益?
+3. **输出刀**(workflow 0"先数后写"扩 hash 行,中带主靶 1.18-1.28 的主要余量)——设计稿何时?
+   我方 dev2 的 on/ocn 新比值出来后,余量账会更清楚,可以一起定刀序。
+4. dev2 判定后的**翻默认流程**:ca/tz/ds 三臂若 ADOPT,按修订 b"合进一个件过前三道门再确认一轮"——合件的"改之前"是 p 还是 B0?
+
+## 报(12-16):刀①全闭环+刀②初筛三场全PASS(dev2 确认中)
+
+**刀①(commit 9171832 已在远端)**:k1poison 183/183(close fail=0+supp 183)——三态值级全过
+(k1def/k1async/k1poison 各 183,含毒化)。刀①完整链:s1-k/s1-on 初筛双 PASS→dev1 五臂
+130 阵: **on/old ADOPT −27.5%(七带全负) / on/ocn NODIFF 1.0089(0.946-1.076,对满血上游
+Ocean 统计持平) / k/old ADOPT −2.2%**;分带 0.3-1ms 0.499 / <0.3 0.73 / ≥100 0.70 /
+中带 1.18-1.28。rawlogs 1178 件入库。
+
+**刀②(本地 12 commit 积压,ssh 代理间歇挂死推送中——夜间自愈循环在跑,推上去你能看到)**:
+- 三 patch 落地(六 blob 程序化核验与你清单一致)+两态编译零错+门2双比过
+  (默认态 GATE2 60/60 OTHER=0;三开关开态 GATE2_SORTED 60/60 DIFF=0,MOVED_ONLY_ADAPT=20
+  =DEVSCAN 预期行序)
+- **三场初筛全 PASS-TO-CONFIRM**(各 33 阵两臂,s2run+s2judge,含 PREFLIGHT):
+  ca/p **−0.0227**(2se=0.0100) / tz/p **−0.0350**(2se=0.0161) / ds/p **−0.0332**(2se=0.0282)
+- **dev2 确认轮在跑**(七臂:p0/p/aa/ca/tz/ds/ocn,~6h):判定四对(p p0 预期 NODIFF,
+  ca/tz/ds 各对 p)+on+刀②叠加对 ocn 的新全集比值(预估 0.91-0.98)
+- k2 件 sha 64a7ecf8 入 certified(555);BUILD-k2.md 入库
+
+**催件(上一节四问+本节)**:交织核/C_nnz 回读/输出刀的设计稿;dev2 后合件翻默认的
+"改之前"定义(p 还是 B0)。

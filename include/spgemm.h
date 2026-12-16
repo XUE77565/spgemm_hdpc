@@ -77,6 +77,14 @@ void spgemm_self_product_hash(void *A_buffer, int A_rows, int A_cols, int A_nnz,
 void spgemm_self_product_adaptive(void *A_buffer, int A_rows, int A_cols, int A_nnz,
                         void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz);
 
+// 刀②(qa-042,DEVSCAN=1;不设 / 0 = 原样):预门命中(n ≥ 5000)时分发器不在宿主上扫最长行,先进哈希管线;
+// count_flop 之后由规约核读回最长行,再调 adapt_finish 做分发的后半段(带状族、LLB、DITER 的 setenv,[adapt] 两行)。
+struct AdaptPending { int on, rows, nnz; };
+extern AdaptPending g_adapt_pending;   // 分发器推迟时置 on;哈希管线用掉,分发器返回前清掉
+extern int g_adapt_maxrow;             // adapt_finish 得到的最长行;只在 DEVSCAN 为正时置值,否则恒为 -1
+int devscan_on();                      // DEVSCAN 为正?(进程内首读即定;为正时打一行 [k2])
+int adapt_finish(int A_rows, int A_nnz, int max_row_nnz);   // 分发的后半段,返回 use_hash
+
 // METHOD 环境变量单方法门控:null/empty/"all" → 跑全部;否则只跑匹配的方法块
 bool should_run_method(const char *key);
 

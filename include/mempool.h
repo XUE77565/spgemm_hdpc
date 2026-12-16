@@ -39,6 +39,25 @@ void  dev_free(void* p);                // 池:no-op(arena 由 reset 回收);leg
 void* drv_alloc(size_t bytes);
 void  drv_free(void* p);
 
+// 刀②(qa-042):一次调用里尺寸在入口就确定的工作数组合成一块。CALL_ARENA=1 开;不设 / 0 = 原样逐个分配。
+//   构造:CALL_ARENA 为正、USE_DEV_POOL 关、bytes > 0 时向 drv_alloc 要一整块,并登记它的区间;否则 on() 为假。
+//   take(n):从块里按 256 B 对齐依次切一段。没开或装不下时退回原来的调用(hash_side ? dev_alloc : drv_alloc),关态与原样逐次相同。
+//   drv_free(p) 遇到落在登记区间里的指针直接返回,各处原有的释放照写;整块由析构注销并 drv_free。
+//   只在一次调用之内用:声明在函数最外层,不跨调用保存块里的指针。
+class CallArena {
+public:
+    CallArena(size_t bytes, bool hash_side);
+    ~CallArena();
+    void* take(size_t bytes);
+    bool  on() const { return base_ != nullptr; }
+private:
+    char*  base_ = nullptr;
+    size_t cap_ = 0, off_ = 0;
+    bool   hash_side_;
+    CallArena(const CallArena&) = delete;
+    CallArena& operator=(const CallArena&) = delete;
+};
+
 // 调试/观察用。
 size_t mempool_cap();
 size_t mempool_used();

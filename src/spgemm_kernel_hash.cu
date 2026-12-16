@@ -541,6 +541,35 @@ static __global__ void avg_gate_kernel(const unsigned long long *d_total, int A_
     if (threadIdx.x == 0 && blockIdx.x == 0)
         *d_gate = (A_rows > 0 && (double)*d_total / A_rows <= (double)thr) ? 1 : 0;
 }
+// 刀②(qa-042,DEVSCAN):照 flop_reduce_kernel 写,一趟出 Σflop(out[0],atomicAdd)与 A 的最长行(out[1],atomicMax)。
+// out 须先清零;块宽 256(8 warp)。Σ 是整数求和,与 thrust::reduce(…, 0LL) 的结果相同
+static __global__ void flopmax_reduce_kernel(const int *d_flop, const int *A_rp, int A_rows, unsigned long long *out) {
+    __shared__ unsigned long long s[8];
+    __shared__ int m[8];
+    int t = threadIdx.x;
+    unsigned long long p = 0;
+    int mx = 0;
+    for (int i = blockIdx.x * blockDim.x + t; i < A_rows; i += gridDim.x * blockDim.x) {
+        p += (unsigned long long)d_flop[i];
+        int len = A_rp[i + 1] - A_rp[i];
+        if (len > mx) mx = len;
+    }
+    for (int off = 16; off; off >>= 1) {
+        p += __shfl_down_sync(0xffffffff, p, off);
+        mx = max(mx, __shfl_down_sync(0xffffffff, mx, off));
+    }
+    if (t % 32 == 0) { s[t / 32] = p; m[t / 32] = mx; }
+    __syncthreads();
+    if (t < 8) {
+        unsigned long long v = s[t];
+        int w = m[t];
+        for (int off = 4; off; off >>= 1) {
+            v += __shfl_down_sync(0xff, v, off);
+            w = max(w, __shfl_down_sync(0xff, w, off));
+        }
+        if (t == 0) { atomicAdd(&out[0], v); atomicMax(&out[1], (unsigned long long)w); }
+    }
+}
 
 // localLoadBalance 移植(docs/27 §4.2,Ocean AccumulatorCommon.cuh:67 同款语义):
 // 按行 (a_len, flop, max_b_len) 动态选 2^log_nthr 线程/k —— 起步均值【排除最长 B 行】(它是
@@ -3595,7 +3624,8 @@ static __global__ void dense_largest_numeric_kernel(
     const int *bucket_rows, const int *span_lo, const int *span_len,
     int win_cols, const int *est,
     const long long *row_off, unsigned long long *tmp_key, double *tmp_val,
-    int *row_nnz, int *overflow_flag, int *ovf_rows, int *ovf_cnt, int *row_ovf)
+    int *row_nnz, int *overflow_flag, int *ovf_rows, int *ovf_cnt, int *row_ovf,
+    int zero_first)   // 刀②(qa-042,TMPVAL_ZERO=0):1 = 先把本行的 tmp_val 槽清零(宿主不再整块清)
 {
     int i = bucket_rows[blockIdx.x];
     if (i >= A_rows) return;
@@ -3621,6 +3651,10 @@ static __global__ void dense_largest_numeric_kernel(
     unsigned int *pref = lsmem + ((win_cols + 31) >> 5);
     long long base = row_off[i];
     long long budget = (long long)est[i];
+    if (zero_first) {   // pass3 的 atomicAdd 要零起点;它只写 [base, base + budget)(下面的预算检查保证)
+        for (long long t = tid; t < budget; t += blockDim.x) tmp_val[base + t] = 0.0;
+        __syncthreads();
+    }
     long long out = 0;
     bool ovf = false;
     int nw_win = (span + win_cols - 1) / win_cols;
@@ -5702,8 +5736,11 @@ static void hash_product(
     const bool h2dovl = g_h2dovl && !att && A_nnz > 0 && A_rows > 0
         && A_nnz / A_rows <= TINY_ROW_MAX_LEN;
     bool h2d_count_done = false;
-    int *d_flop; d_flop = decltype(d_flop)(dev_alloc(A_rows * sizeof(int)));       // 重叠管线要用 → 提前分配
-    int *d_maxbl; d_maxbl = decltype(d_maxbl)(dev_alloc(A_rows * sizeof(int)));
+    // 刀②(qa-042,CALL_ARENA=1):尺寸只看行数的 20 个工作数组(合计 56 B × 行数,另加不到 6 KB)从这一块里切;
+    // 关态 take = dev_alloc。各处的释放清单不动(drv_free 认得块里的指针)
+    CallArena ca((size_t)A_rows * 56 + 16384, true);
+    int *d_flop; d_flop = decltype(d_flop)(ca.take(A_rows * sizeof(int)));       // 重叠管线要用 → 提前分配
+    int *d_maxbl; d_maxbl = decltype(d_maxbl)(ca.take(A_rows * sizeof(int)));
     if (h2dovl) {
         static cudaStream_t sC = nullptr, sK = nullptr;              // copy 流 / kernel 流
         static cudaEvent_t ev[H2D_MAX_CHUNKS], evDone;
@@ -5798,7 +5835,7 @@ static void hash_product(
     double est_expand_final = 1.8;   // 估计器段(!pfuse 嵌套域)算出的 est_expand 透传给 binning 段(行级表配 eref)
 
     // Stage 1: row_off 由 est 的 scan 给出(64 位:ocean337 上 Σest 可超 2^31,TSOPF 教训)
-    long long *d_off; d_off = decltype(d_off)(dev_alloc((A_rows + 1) * sizeof(long long)));
+    long long *d_off; d_off = decltype(d_off)(ca.take((A_rows + 1) * sizeof(long long)));
 
     // 估计每行 distinct(2026-08-25 重构,对标 Ocean Ana1):
     //   ① 全阵先算每行精确乘积数 flop(O(nnz) count,兼作 avg_product 门);
@@ -5806,11 +5843,12 @@ static void hash_product(
     //      (均度低的行 dup 因子≈1,上界即准界 —— 333SP 型省 mh 两遍,Ocean 同款免估计路径);
     //   ③ 否则 MinHash 两阶段(est = min(2×snap(E), flop):flop 封顶 MinHash 高估 —— TSOPF
     //      Σest 曾爆到 147 亿 = int 溢出 + 74× 过分配;min 不引入新低估:flop ≥ distinct 恒真)
-    int *d_est; d_est = decltype(d_est)(dev_alloc(A_rows * sizeof(int)));
-    int *d_span_lo; d_span_lo = decltype(d_span_lo)(dev_alloc(A_rows * sizeof(int)));    // docs/24 跨度窗口
-    int *d_span_len; d_span_len = decltype(d_span_len)(dev_alloc(A_rows * sizeof(int)));
+    int *d_est; d_est = decltype(d_est)(ca.take(A_rows * sizeof(int)));
+    int *d_span_lo; d_span_lo = decltype(d_span_lo)(ca.take(A_rows * sizeof(int)));    // docs/24 跨度窗口
+    int *d_span_len; d_span_len = decltype(d_span_len)(ca.take(A_rows * sizeof(int)));
     // d_flop/d_maxbl 已随重叠管线提前分配(h2dovl=0 时同此,零语义差)
     long long total_flop = 0;
+    int h_maxrow = -1;   // 刀②(DEVSCAN):规约核顺带读回的 A 最长行;-1 = 这一支没有求
     // PIPEFUSE step-1(docs/58):count_flop 后不再 host 回传 —— device 规约 total_flop + avg 门,
     // construct/merge 无条件背靠背 launch(门命中自退化),host 读数推迟到 binning 已有同步。
     // 动机:reduce 的 host 空档 = GPU 掉频空档(DVFS toll,docs/57),消它让 mh 链在热频率衔接。
@@ -5861,8 +5899,35 @@ static void hash_product(
             row_span_kernel<<<(A_rows + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(dA_rp, dA_ci, A_rows, dB_rp, dB_ci, d_span_lo, d_span_len, d_maxbl);
         }
         CHECK_CUDA(cudaGetLastError());
-        total_flop = thrust::reduce(thrust::device_ptr<int>(d_flop), thrust::device_ptr<int>(d_flop + A_rows), 0LL);
+        if (devscan_on() && !att) {   // 刀②(DEVSCAN):一个规约核出 Σflop 与最长行,替 thrust::reduce(它的临时分配、两个核、回读)
+            unsigned long long *d_fm = (unsigned long long *)ca.take(2 * sizeof(unsigned long long));
+            CHECK_CUDA(cudaMemset(d_fm, 0, 2 * sizeof(unsigned long long)));
+            const int fm_grid = A_rows > 0 ? (A_rows + 255) / 256 : 1;
+            flopmax_reduce_kernel<<<fm_grid, 256>>>(d_flop, dA_rp, A_rows, d_fm);
+            CHECK_CUDA(cudaGetLastError());
+            unsigned long long h_fm[2];
+            CHECK_CUDA(cudaMemcpy(h_fm, d_fm, sizeof(h_fm), cudaMemcpyDeviceToHost));
+            dev_free(d_fm);   // CALL_ARENA 开着时是空操作
+            total_flop = (long long)h_fm[0];
+            h_maxrow = (int)h_fm[1];
+        } else {
+            total_flop = thrust::reduce(thrust::device_ptr<int>(d_flop), thrust::device_ptr<int>(d_flop + A_rows), 0LL);
+        }
     });
+    }
+    if (g_adapt_pending.on) {   // 刀②(DEVSCAN):分发器推迟的后半段。LLB、DITER_MIN_FLOP 的首读都在 binning 及之后
+        if (h_maxrow < 0) {     // H2DOVL、PIPEFUSE 两支没走规约核:在宿主上补扫
+            const long long s2_s0 = scope2_begin();
+            const int *hrp_ = (const int*)A_buffer;
+            h_maxrow = 0;
+            for (int r_ = 0; r_ < A_rows; r_++) { int l_ = hrp_[r_ + 1] - hrp_[r_]; if (l_ > h_maxrow) h_maxrow = l_; }
+            scope2_end(s2_s0, &scope2_acc().t_scan);
+        }
+        g_adapt_pending.on = 0;
+        if (adapt_finish(g_adapt_pending.rows, g_adapt_pending.nnz, h_maxrow) != 1) {
+            fprintf(stderr, "[adapt] FATAL: DEVSCAN 推迟的分发没有给出 hash(预门已定 hash)\n");
+            exit(EXIT_FAILURE);
+        }
     }
     long long est_projected = -1;   // MHSAMP:采样投影 Σest(≥0 时 binning 后覆写 total_est)
     static int g_ovf_hint_expand = 0;   // ADAPT_EXPAND 状态机:0=1.15 基线 / 1=试 1.4 / 3=回测 1.15 / 4=定 1.4 / 2=定 1.15
@@ -6066,14 +6131,14 @@ static void hash_product(
     // (TEMP est 诊断块已删:total_est D2H 延后到 binning sync,此处未读)
 
     // Stage 2: GPU 端分桶(全 device,无 host 往返)+ 预分配大 buffer(零 per-bucket malloc/free)
-    int *d_row_nnz; d_row_nnz = decltype(d_row_nnz)(dev_alloc(A_rows * sizeof(int)));
+    int *d_row_nnz; d_row_nnz = decltype(d_row_nnz)(ca.take(A_rows * sizeof(int)));
     CHECK_CUDA(cudaMemset(d_row_nnz, 0, (size_t)A_rows * sizeof(int)));   /* R1:无条件清零——off 态各写者全覆盖=零行为差;CNT_FUSE 态消垃圾项回绕(int32 溢出病根) */
-    int *d_overflow; d_overflow = decltype(d_overflow)(dev_alloc(sizeof(int)));
+    int *d_overflow; d_overflow = decltype(d_overflow)(ca.take(sizeof(int)));
     int ovf_hard = 0;   // H2 补齐(答二十 §七):arena 帽硬回退=宿主变量(run_retry 不清,终检并入;免每阵一次 D2H)
     // 行级重试(2026-08-26,Ocean out_overflow_row_ids 同款):欠估行收集 → flop 定表重跑 → d_off[i] 改指重试区
-    int *d_ovf_rows; d_ovf_rows = decltype(d_ovf_rows)(dev_alloc(A_rows * sizeof(int)));
-    int *d_ovf_cnt;  d_ovf_cnt  = decltype(d_ovf_cnt)(dev_alloc(sizeof(int)));
-    int *d_row_ovf;  d_row_ovf  = decltype(d_row_ovf)(dev_alloc(A_rows * sizeof(int)));   // 重试行标记(compact 路由)
+    int *d_ovf_rows; d_ovf_rows = decltype(d_ovf_rows)(ca.take(A_rows * sizeof(int)));
+    int *d_ovf_cnt;  d_ovf_cnt  = decltype(d_ovf_cnt)(ca.take(sizeof(int)));
+    int *d_row_ovf;  d_row_ovf  = decltype(d_row_ovf)(ca.take(A_rows * sizeof(int)));   // 重试行标记(compact 路由)
     // 刀E5(study/57 §三一):HASH_XBIT → g_xbit_d 符号装载(extract 每行一次分支,零热径成本)
     static int g_xbit_host = -1;
     if (g_xbit_host < 0) {
@@ -6144,11 +6209,11 @@ static void hash_product(
     double *d_hybrid_val = nullptr;   // Fix#6(审查):bin0 hybrid 池句柄(尾部释放)
 
     // 2a: GPU 端分桶(MinHash est → bucket):bucket_id → count → exclusive scan → scatter(全 device)
-    int *d_bkid; d_bkid = decltype(d_bkid)(dev_alloc(A_rows * sizeof(int)));
-    int *d_cnt;  d_cnt = decltype(d_cnt)(dev_alloc( N_BINS * sizeof(int)));
-    int *d_offb; d_offb = decltype(d_offb)(dev_alloc(N_BINS * sizeof(int)));
-    int *d_pos;  d_pos = decltype(d_pos)(dev_alloc( N_BINS * sizeof(int)));
-    int *d_sort; d_sort = decltype(d_sort)(dev_alloc(A_rows * sizeof(int)));   // 预分配:桶有序行号
+    int *d_bkid; d_bkid = decltype(d_bkid)(ca.take(A_rows * sizeof(int)));
+    int *d_cnt;  d_cnt = decltype(d_cnt)(ca.take( N_BINS * sizeof(int)));
+    int *d_offb; d_offb = decltype(d_offb)(ca.take(N_BINS * sizeof(int)));
+    int *d_pos;  d_pos = decltype(d_pos)(ca.take( N_BINS * sizeof(int)));
+    int *d_sort; d_sort = decltype(d_sort)(ca.take(A_rows * sizeof(int)));   // 预分配:桶有序行号
     int h_cnt[N_BINS], h_off[N_BINS];
 
     // heavy 全局表路径 buffer(bin 11 = est > HASH_CAP,2026-08-25;不再回退 merge3)
@@ -6331,7 +6396,7 @@ static void hash_product(
         // 消 hash_accum_c61 内 per-bin 流同步(428 小阵带实测税 16-25%:bcspwr05 0.75 实锤)。
         // h_cnt 未回宿主 → 行集由内核从 d_sort+bin_off 自取;人口空 bin 自然 no-op。
         {
-            d_gfall = decltype(d_gfall)(dev_alloc(2 * N_BINS * sizeof(long long)));   // H7:作用域提升(声明在函数头)
+            d_gfall = decltype(d_gfall)(ca.take(2 * N_BINS * sizeof(long long)));   // H7:作用域提升(声明在函数头)
             CHECK_CUDA(cudaMemsetAsync(d_gfall, 0, 2 * N_BINS * sizeof(long long)));
             if (bm2_when == 2)               // 单发射门普查 + HH_BM2_LAZY=2:门普查 + 行表划分合一(普查结果逐位相同)
                 hh_census_part_kernel<<<(A_rows + 255) / 256, 256>>>(
@@ -7041,7 +7106,16 @@ static void hash_product(
                 tmp_slots, tmp_slots_dev, total_est, dense_nr, d5h_rows, dense_est_sum, dense_nnz_sum, k7_nr, A_rows);
     d_tmp_key = decltype(d_tmp_key)(dev_alloc((size_t)tmp_slots * sizeof(unsigned long long)));
     d_tmp_val = decltype(d_tmp_val)(dev_alloc((size_t)tmp_slots * sizeof(double)));
-    {   // P0-2 修复(10-14,study/43 审计):tmp_val 的消费者含 atomicAdd 累加路径
+    // 刀②(qa-042,TMPVAL_ZERO=0):默认路径上要零起点的只有 bin 20(dense_largest pass3 的 atomicAdd),改由它清自己那几行;
+    // DCEST、CNT_FUSE、BSEARCH 任一打开,或本次有 K7 行,照旧整块清。不设 / 1 = 原样
+    static int g_tmpzero = -1, g_tz_bsearch = -1;
+    if (g_tmpzero < 0) {
+        const char *e = getenv("TMPVAL_ZERO"); g_tmpzero = (e && *e) ? atoi(e) : 1;
+        if (g_tmpzero == 0) fprintf(stderr, "[k2] TMPVAL_ZERO=0\n");
+        const char *eb = getenv("BSEARCH"); g_tz_bsearch = (eb && *eb && atoi(eb) > 0) ? 1 : 0;
+    }
+    const bool tz_skip = g_tmpzero == 0 && !g_dcest && !g_cnf && k7_nr == 0 && !g_tz_bsearch;
+    if (!tz_skip) {   // P0-2 修复(10-14,study/43 审计):tmp_val 的消费者含 atomicAdd 累加路径
         // (dense_largest pass3:3776、batched:1779)——依赖零起点;此前靠 cudaMalloc 新页
         // 恰为零的运气,池模式/内存复用下=垃圾起加的错值。清零改无条件(鲸鱼 ~0.3ms)。
         // INITDBG 历史注释保留:study/18 曾用此分叉定位 denormal 垃圾来源。
@@ -7052,9 +7126,9 @@ static void hash_product(
     int h_hh_used[N_BINS] = {0};
     int h_hh_flip[N_BINS] = {0};
     // v1.4(§十):混合行契约三件之缓冲——重行无序标志 + gather 列表/计数
-    int *d_fus_unsort = decltype(d_fus_unsort)(dev_alloc((size_t)A_rows * sizeof(int)));
-    int *d_fus_list   = decltype(d_fus_list)(dev_alloc((size_t)A_rows * sizeof(int)));
-    int *d_fus_cnt    = decltype(d_fus_cnt)(dev_alloc(sizeof(int)));
+    int *d_fus_unsort = decltype(d_fus_unsort)(ca.take((size_t)A_rows * sizeof(int)));
+    int *d_fus_list   = decltype(d_fus_list)(ca.take((size_t)A_rows * sizeof(int)));
+    int *d_fus_cnt    = decltype(d_fus_cnt)(ca.take(sizeof(int)));
     if (dense_nr > 0 && (dense_mode || dense_win_mode)) {
         // 方案5 矩阵级:count 已出精确 row_nnz,数值 pass 在 cnnz_scan 后直写(此分支无 accumulate)
     } else
@@ -7072,7 +7146,8 @@ static void hash_product(
             // T6-v4:host 判 multi:窗 3072×13≈40KB + smap(maxrow×4);
             // multi 条件:省 smem(窗+map < n×13)且 map 装得下(≤16KB)
             int maxrow_dense = 0;
-            {   const int *hrp_ = (const int*)A_buffer;   // A_buffer = [row_ptr | col | val]
+            if (g_adapt_maxrow >= 0) maxrow_dense = g_adapt_maxrow;   // 刀②(DEVSCAN):分发器已求过,同一个整数
+            else {   const int *hrp_ = (const int*)A_buffer;   // A_buffer = [row_ptr | col | val]
                 for (int r_ = 0; r_ < A_rows; r_++) {
                     int l_ = hrp_[r_+1] - hrp_[r_];
                     if (l_ > maxrow_dense) maxrow_dense = l_;
@@ -7254,7 +7329,7 @@ static void hash_product(
                 dense_largest_numeric_kernel<<<n, HASH_BLOCK_STRUCT, lsm, cur_s>>>(
                     dA_rp, dA_ci, dA_val, dB_rp, dB_ci, dB_val, upper_tri, A_rows,
                     rows_ptr, d_span_lo, d_span_len, win_l, d_est,
-                    d_off, d_tmp_key, d_tmp_val, d_row_nnz, d_overflow, d_ovf_rows, d_ovf_cnt, d_row_ovf);
+                    d_off, d_tmp_key, d_tmp_val, d_row_nnz, d_overflow, d_ovf_rows, d_ovf_cnt, d_row_ovf, tz_skip ? 1 : 0);
             } else if (bi == BIN_ULTRA) {
                 // ultra(est≤EST_ULTRA_THR):线性,免 hash
                 hash_ultra_kernel<<<(n + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT, 0, cur_s>>>(
