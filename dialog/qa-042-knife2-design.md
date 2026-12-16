@@ -360,3 +360,10 @@ Ocean 统计持平) / k/old ADOPT −2.2%**;分带 0.3-1ms 0.499 / <0.3 0.73 / �
 
 **催件(上一节四问+本节)**:交织核/C_nnz 回读/输出刀的设计稿;dev2 后合件翻默认的
 "改之前"定义(p 还是 B0)。
+
+## 注(12-16):推送通道修复+commit 合并说明
+
+ssh-over-nc 代理间歇挂死两天(并非网络断——用户指出 9000 反向隧道一直活)。积压 13 commit 经 9000
+通道一笔推上(e7df1d6 squash——内容完整:刀②三 patch/BUILD-k2/门2双比/三场初筛判定与 judge/
+dev2 preflight/本报告;dev1 rawlogs 4.9GB 超 GitHub 2GB 限未入 git,本地 /tmp/s2run_dev1 保留,
+需要时 scp 分段取)。s2run/s2judge 输出不受影响。
