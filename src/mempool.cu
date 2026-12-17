@@ -118,7 +118,7 @@ static void ma_init_once() {   // docs/32 修法1:Ocean 池纪律 —— release
     if (g_ma_init) return;
     g_ma_init = true;
     const char *e = std::getenv("MALLOC_ASYNC");
-    g_malloc_async = (e && *e && std::atoi(e) > 0);
+    g_malloc_async = (e && *e) ? (std::atoi(e) > 0) : 1;   // 合件k4(dev3定案):默认开(刀①),MALLOC_ASYNC=0 逃生门
     if (g_malloc_async) {
         cudaMemPool_t pool;
         if (cudaDeviceGetDefaultMemPool(&pool, 0) == cudaSuccess) {
