@@ -176,3 +176,16 @@ b) 前两份破案(负交互假说/CallArena 在 h2d 前分配)均为误诊—�
 
 **请求**:①刀③(累加核改造,含中行切 dense/ESC 的路由)patch;②输出刀设计稿(有序写出/
 免排序路线);③胶水刀(dense_count/mh_merge)排期;④nsys 三阵测量要不要本机先跑(你定)。
+
+## nsys 核级对照(12-18,10 阵×双侧,认证件,compare/s2field/nsys_prof/)——"核慢 vs 并行不够"定谳
+
+**裁决:核内效率,并行基本排除**——所有阵双侧每轮每核一个实例、完全串行;他们的 20 流在这些阵上同样无重叠(单核即填满 GPU)。流深不是刀。
+
+**核对核的差距(每实例 ms)**:
+- hash 对决:我 hash_heavy/bm2 12.06+4.09(Fault)·16.73(nlpkkt)·8.27(hangGlider bm2) vs 其 hashNumeric 11.00+2.92·12.95·(切dense 4.92)——**中行区我慢 1.16-1.68x**
+- dense 对决:**交叉现象**——中行区我 dense_direct 慢(lowThrust 3.94 vs 其 IterKernel 2.02=1.95x;mult_dcop 13.15 vs 9.50),大行区我快(TSOPF 269 vs 374=赢1.39x;mouse_gene 481 vs 1762=赢3.7x)——**dense_direct 是大阵核,中区是弱区,存在交叉点**
+- 路由差异实锤:nd6k 他们走 hashNumeric(9.13+2.65),我们走 dense_direct(16.89)——**他们的行分箱把该阵送 hash,我们送 dense,选错了**
+- 输出型实锤:pkustk10 计算已打平(1.81 vs 1.89 我微赢),差距全在 compact_sort 1.83+copy vs 其免排序
+- 胶水核(serialized 单核):dense_count 4.50(nd6k)/34.44(TSOPF)·count_flop_tiny 2.52(mult_dcop)·mh_merge 0.7-4.2
+
+**对刀③设计的最终输入**:①主靶=我方 hash 累加核中行区改造(对标 hashNumeric);②dense_direct 中区弱区需交叉点分析+中区改走 hash 或改造;③输出刀=pkustk10/web-Google 族的免排序路线;④胶水刀=dense_count/count_flop_tiny;⑤多流/流深正式降优先级。
