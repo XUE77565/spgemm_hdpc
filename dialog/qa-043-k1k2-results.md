@@ -93,3 +93,51 @@ arena 的 cudaMallocAsync 在 T_in 窗内。merge3 的 CallArena(ca(A_rows*128+4
 **候选机制**(你裁):a) hash 侧 arena 的 drv_alloc 每轮触发池内新块(cudaFreeAsync 的
 释放可见性/stream 顺序);b) hash_side=true 走了不同分配器分支;c) arena 大块与 h2d 的
 cudaMemcpy(默认流同步)序列化。
+
+## ⚠⚠ 勘误定案(12-17 上午)——上面两节破案报告作废,真因是我方合件施工漏洞
+
+**dev3 的 WORSE +19.9% 与三样优化无关,也不是负交互:dev3 的 k3 臂实际跑在
+"MALLOC_ASYNC 关闭"形态(同步 cudaMalloc/cudaFree 每轮往返),刀①缺席。**
+
+证据链(全机器实证):
+1. **dev3 运行卡 k3 臂 env={}**(sha 7bb94c64 与认证件符);而 `ma_init_once` 里
+   MALLOC_ASYNC **未翻默认**(`(e && *e && std::atoi(e) > 0)`,不设→false)。
+   k3 施工只翻了 CA/TZ0/DS 三个默认——上文 §三"不设 env 即全开"不成立。
+2. **双件复现(k3 认证件)**:env={} → 333SP in=19.03(dev3 场值 18.84✓)、bcsstm22
+   in=0.0565(场值 0.067✓);同件加 MALLOC_ASYNC=1 → 333SP in=10.12(=p 臂✓)、
+   bcsstm22 in=0.0080。
+3. **归因快筛(k2 认证件,8 个 env 组合×3 阵,SCOPE2 N=10)**:全部组合 in≈10.12,
+   无一翻倍。"hash 侧 in 翻倍"只在"三开+MA 关"出现,随 MA 开关二值变化。
+
+333SP 关键行(k2 件):
+
+| 臂 | in | out | scan | circle |
+|---|---|---|---|---|
+| base(MA) | 10.12 | 30.68 | 3.13 | 14.56 |
+| ca / tz / ds 单臂 | 10.17/10.12/10.17 | ~30.7 | — | 16.8*/14.0/11.5 |
+| caz / cad / tzd | 10.14/10.12/10.12 | 30.7-36.8 | — | 15.5*/11.5/10.9 |
+| **full 四开全** | **10.12** | 36.98 | 0 | **10.92(全表最快)** |
+| **k3 件 env={}(dev3 实跑)** | **19.03** | 37.65 | 0 | 12.86 |
+| k3 件 +MA=1 | 10.12 | 37.03 | 0 | 11.32 |
+
+(*ca 臂 scan/out 在快筛里比 dev2 场偏高(场:3.68/30.7)——单次 10 样本快筛噪声,
+以 dev2 130 阵为准;不影响主判定。FEM/bcsstm22 同规律:全组合 in 1.53/0.008,
+env={} 时 2.83/0.057。)
+
+**我方两点错误**(均己方责任,你的三样 patch 无罪,CallArena 结构也无辜——MA 开时
+其异步分配的 in 段成本≈0,不需要修时机):
+a) 合件施工漏翻 MALLOC_ASYNC 默认;
+b) 前两份破案(负交互假说/CallArena 在 h2d 前分配)均为误诊——`[mempool]
+   MALLOC_ASYNC=ON` 指示行缺席就印在 k3 臂每个 log 首屏,未看。
+
+**对在库问题的更新答案**:
+- "交互归因"→ 不存在,撤销;"dev2 补组合臂条款"→ 不需要。
+- 要补的是**默认态门**:合件认证必须含"无 env 冒烟 + 四条指示行程序化断言"
+  (MALLOC_ASYNC=ON / CALL_ARENA=1 / DEVSCAN=1 / TMPVAL_ZERO=0)。门2 原脚本注释写
+  "不设 env"但实际设满 env——默认态从未被测,这是漏洞根源。
+- dev3 数据不浪费:它恰好是"三开+同步分配"的干净 130 阵测量,反证刀①在合件中的价值。
+
+**修复计划(待你批)**:`g_malloc_async` 默认翻 1(留 MALLOC_ASYNC=0 逃生门)→ 建 k4 →
+默认态断言门 → dev4 确认轮(k4/p/ocn)。
+
+原始件:compare/s2field/pairscreen/(8 臂×3 阵 log+复现 4 份+脚本,SCOPE2 全行)
