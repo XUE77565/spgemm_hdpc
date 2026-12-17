@@ -1,0 +1,656 @@
+[dbg     0.001 ms] main entry, initializing CUDA context...
+[dbg   516.811 ms] CUDA context ready
+[dbg   517.011 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/ocean/square/gupta2.mtx
+[dbg  1258.076 ms] read done: 62064 x 62064, nnz=4248286
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[k2] DEVSCAN=1
+[dbg  6630.633 ms] [hash] start (HASH_CAP=16384)
+[mempool] MALLOC_ASYNC=ON(cudaMallocAsync + releaseThreshold=MAX)
+[k2] CALL_ARENA=1
+[dbg  6645.051 ms] [hash-prof] h2d                1.903 ms
+[dbg  6645.058 ms] [hash] h2d
+[dbg  6673.332 ms] [hash] HASH_BI: B16 交织 4248286 项(+64.8MB)
+[dbg  6673.513 ms] [hash-prof] count_flop         0.120 ms
+[dbg  6673.536 ms] [adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[dbg  6673.540 ms] [hash] avg_product=131438.1 (total_flop=8157571640)
+[dbg  6673.974 ms] [hash-prof] mh_construct       0.279 ms
+[dbg  6673.979 ms] [hash] est_expand=1.80(total_flop=8157571640)
+[dbg  6675.200 ms] [hash-prof] mh_merge           1.209 ms
+[dbg  6675.444 ms] [hash-prof] est_scan           0.225 ms
+[dbg  6675.649 ms] [hash] diter bin=42054 行 / 62064
+[dbg  6675.651 ms] [hash] k7 bin=0 行 / 62064
+[dbg  6675.654 ms] [hash] bins: 0:6 4:6 5:8 6:57 7:121 8:1946 9:17866 13:42054 
+[dbg  6675.664 ms] [hash-prof] binning            0.184 ms
+[dbg  6677.301 ms] [hash] RTABLE: b9=2(0.89) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg  6677.431 ms] [hash] dstr_split 调用#1(dense_nr=42054)
+[dbg  6679.326 ms] [hash] §28 矩阵级判据:档内中位密度 1.69 → 结构内核
+[dbg  6679.496 ms] [hash] §22d 分流:档内 1094 行(每档 0/0/0/0/0/1094,hmax=14528)+ 超档 40960 行
+[dbg  6686.638 ms] [hash-prof] dense_count        9.313 ms
+[dbg  6686.644 ms] [hash] 方案5:count pass 42054 dense 行(Σest=784322943 Σnnz=431436459)→ cnnz_scan 后直写终态
+[k2] TMPVAL_ZERO=0
+[dbg  6722.446 ms] [hash-prof] accumulate        31.159 ms
+[dbg  6722.465 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  6722.686 ms] [hash-prof] cnnz_scan          0.199 ms
+[dbg  6722.690 ms] [hash] C_nnz=601205878 (est=1071295607, 1.78x over-alloc)
+[dbg  6722.692 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  6731.215 ms] [hash]   tier 5:1094 行(窗 14528 块宽 1024 smem 117KB)
+[dbg  6781.732 ms] [hash-prof] dense_direct      51.116 ms
+[dbg  6785.837 ms] [hash-prof] compact+sort       4.083 ms
+[dbg  7079.578 ms] [hash-prof] d2h              293.718 ms
+[dbg  7079.601 ms] [hash-prof] TOTAL(GPU)      393.508 ms
+[dbg  7079.615 ms] [hash] start (HASH_CAP=16384)
+[dbg  7081.485 ms] [hash-prof] h2d                1.854 ms
+[dbg  7081.488 ms] [hash] h2d
+[dbg  7081.498 ms] [hash] HASH_BI: B16 交织 4248286 项(+64.8MB)
+[dbg  7081.685 ms] [hash-prof] count_flop         0.119 ms
+[dbg  7081.691 ms] [adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[dbg  7081.694 ms] [hash] avg_product=131438.1 (total_flop=8157571640)
+[dbg  7081.967 ms] [hash-prof] mh_construct       0.262 ms
+[dbg  7081.969 ms] [hash] est_expand=1.80(total_flop=8157571640)
+[dbg  7083.189 ms] [hash-prof] mh_merge           1.211 ms
+[dbg  7083.221 ms] [hash-prof] est_scan           0.019 ms
+[dbg  7083.301 ms] [hash] diter bin=42054 行 / 62064
+[dbg  7083.303 ms] [hash] k7 bin=0 行 / 62064
+[dbg  7083.305 ms] [hash] bins: 0:6 4:6 5:8 6:57 7:121 8:1946 9:17866 13:42054 
+[dbg  7083.315 ms] [hash-prof] binning            0.078 ms
+[dbg  7083.327 ms] [hash] RTABLE: b9=2(0.89) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg  7083.427 ms] [hash] dstr_split 调用#2(dense_nr=42054)
+[dbg  7085.370 ms] [hash] §28 矩阵级判据:档内中位密度 1.69 → 结构内核
+[dbg  7085.529 ms] [hash] §22d 分流:档内 1094 行(每档 0/0/0/0/0/1094,hmax=14528)+ 超档 40960 行
+[dbg  7092.904 ms] [hash-prof] dense_count        9.565 ms
+[dbg  7092.911 ms] [hash] 方案5:count pass 42054 dense 行(Σest=784322943 Σnnz=431436459)→ cnnz_scan 后直写终态
+[dbg  7114.817 ms] [hash-prof] accumulate        21.889 ms
+[dbg  7114.828 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  7114.927 ms] [hash-prof] cnnz_scan          0.064 ms
+[dbg  7114.930 ms] [hash] C_nnz=601205878 (est=1071295607, 1.78x over-alloc)
+[dbg  7114.932 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  7114.989 ms] [hash]   tier 5:1094 行(窗 14528 块宽 1024 smem 117KB)
+[dbg  7166.109 ms] [hash-prof] dense_direct      51.160 ms
+[dbg  7170.155 ms] [hash-prof] compact+sort       4.032 ms
+[dbg  7464.592 ms] [hash-prof] d2h              294.417 ms
+[dbg  7464.611 ms] [hash-prof] TOTAL(GPU)      384.671 ms
+[dbg  7464.623 ms] [hash] start (HASH_CAP=16384)
+[dbg  7466.492 ms] [hash-prof] h2d                1.853 ms
+[dbg  7466.495 ms] [hash] h2d
+[dbg  7466.502 ms] [hash] HASH_BI: B16 交织 4248286 项(+64.8MB)
+[dbg  7466.697 ms] [hash-prof] count_flop         0.126 ms
+[dbg  7466.702 ms] [adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[dbg  7466.705 ms] [hash] avg_product=131438.1 (total_flop=8157571640)
+[dbg  7466.978 ms] [hash-prof] mh_construct       0.263 ms
+[dbg  7466.981 ms] [hash] est_expand=1.80(total_flop=8157571640)
+[dbg  7468.162 ms] [hash-prof] mh_merge           1.172 ms
+[dbg  7468.192 ms] [hash-prof] est_scan           0.018 ms
+[dbg  7468.271 ms] [hash] diter bin=42054 行 / 62064
+[dbg  7468.273 ms] [hash] k7 bin=0 行 / 62064
+[dbg  7468.276 ms] [hash] bins: 0:6 4:6 5:8 6:57 7:121 8:1946 9:17866 13:42054 
+[dbg  7468.285 ms] [hash-prof] binning            0.078 ms
+[dbg  7468.296 ms] [hash] RTABLE: b9=2(0.89) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg  7468.395 ms] [hash] dstr_split 调用#3(dense_nr=42054)
+[dbg  7470.036 ms] [hash] §28 矩阵级判据:档内中位密度 1.69 → 结构内核
+[dbg  7470.161 ms] [hash] §22d 分流:档内 1094 行(每档 0/0/0/0/0/1094,hmax=14528)+ 超档 40960 行
+[dbg  7477.419 ms] [hash-prof] dense_count        9.111 ms
+[dbg  7477.424 ms] [hash] 方案5:count pass 42054 dense 行(Σest=784322943 Σnnz=431436459)→ cnnz_scan 后直写终态
+[dbg  7499.296 ms] [hash-prof] accumulate        21.857 ms
+[dbg  7499.307 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  7499.390 ms] [hash-prof] cnnz_scan          0.065 ms
+[dbg  7499.393 ms] [hash] C_nnz=601205878 (est=1071295607, 1.78x over-alloc)
+[dbg  7499.395 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  7499.448 ms] [hash]   tier 5:1094 行(窗 14528 块宽 1024 smem 117KB)
+[dbg  7549.878 ms] [hash-prof] dense_direct      50.471 ms
+[dbg  7553.891 ms] [hash-prof] compact+sort       4.002 ms
+[dbg  7854.534 ms] [hash-prof] d2h              300.622 ms
+[dbg  7854.558 ms] [hash-prof] TOTAL(GPU)      389.638 ms
+[dbg  7854.573 ms] [hash] start (HASH_CAP=16384)
+[dbg  7856.445 ms] [hash-prof] h2d                1.854 ms
+[dbg  7856.448 ms] [hash] h2d
+[dbg  7856.458 ms] [hash] HASH_BI: B16 交织 4248286 项(+64.8MB)
+[dbg  7856.808 ms] [hash-prof] count_flop         0.124 ms
+[dbg  7856.814 ms] [adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[dbg  7856.817 ms] [hash] avg_product=131438.1 (total_flop=8157571640)
+[dbg  7857.092 ms] [hash-prof] mh_construct       0.263 ms
+[dbg  7857.095 ms] [hash] est_expand=1.80(total_flop=8157571640)
+[dbg  7858.303 ms] [hash-prof] mh_merge           1.199 ms
+[dbg  7858.337 ms] [hash-prof] est_scan           0.021 ms
+[dbg  7858.419 ms] [hash] diter bin=42054 行 / 62064
+[dbg  7858.421 ms] [hash] k7 bin=0 行 / 62064
+[dbg  7858.424 ms] [hash] bins: 0:6 4:6 5:8 6:57 7:121 8:1946 9:17866 13:42054 
+[dbg  7858.434 ms] [hash-prof] binning            0.083 ms
+[dbg  7858.446 ms] [hash] RTABLE: b9=2(0.89) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg  7858.545 ms] [hash] dstr_split 调用#4(dense_nr=42054)
+[dbg  7860.220 ms] [hash] §28 矩阵级判据:档内中位密度 1.69 → 结构内核
+[dbg  7860.347 ms] [hash] §22d 分流:档内 1094 行(每档 0/0/0/0/0/1094,hmax=14528)+ 超档 40960 行
+[dbg  7866.863 ms] [hash-prof] dense_count        8.405 ms
+[dbg  7866.868 ms] [hash] 方案5:count pass 42054 dense 行(Σest=784322943 Σnnz=431436459)→ cnnz_scan 后直写终态
+[dbg  7888.726 ms] [hash-prof] accumulate        21.843 ms
+[dbg  7888.753 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  7888.845 ms] [hash-prof] cnnz_scan          0.072 ms
+[dbg  7888.848 ms] [hash] C_nnz=601205878 (est=1071295607, 1.78x over-alloc)
+[dbg  7888.850 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  7888.905 ms] [hash]   tier 5:1094 行(窗 14528 块宽 1024 smem 117KB)
+[dbg  7936.798 ms] [hash-prof] dense_direct      47.932 ms
+[dbg  7940.865 ms] [hash-prof] compact+sort       4.048 ms
+[dbg  8235.128 ms] [hash-prof] d2h              294.241 ms
+[dbg  8235.150 ms] [hash-prof] TOTAL(GPU)      380.086 ms
+[dbg  8235.163 ms] [hash] start (HASH_CAP=16384)
+[dbg  8237.035 ms] [hash-prof] h2d                1.854 ms
+[dbg  8237.038 ms] [hash] h2d
+[dbg  8237.046 ms] [hash] HASH_BI: B16 交织 4248286 项(+64.8MB)
+[dbg  8237.235 ms] [hash-prof] count_flop         0.120 ms
+[dbg  8237.242 ms] [adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[dbg  8237.245 ms] [hash] avg_product=131438.1 (total_flop=8157571640)
+[dbg  8237.520 ms] [hash-prof] mh_construct       0.265 ms
+[dbg  8237.522 ms] [hash] est_expand=1.80(total_flop=8157571640)
+[dbg  8238.726 ms] [hash-prof] mh_merge           1.190 ms
+[dbg  8238.759 ms] [hash-prof] est_scan           0.020 ms
+[dbg  8238.844 ms] [hash] diter bin=42054 行 / 62064
+[dbg  8238.846 ms] [hash] k7 bin=0 行 / 62064
+[dbg  8238.848 ms] [hash] bins: 0:6 4:6 5:8 6:57 7:121 8:1946 9:17866 13:42054 
+[dbg  8238.858 ms] [hash-prof] binning            0.083 ms
+[dbg  8238.870 ms] [hash] RTABLE: b9=2(0.89) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg  8238.963 ms] [hash] dstr_split 调用#5(dense_nr=42054)
+[dbg  8240.663 ms] [hash] §28 矩阵级判据:档内中位密度 1.69 → 结构内核
+[dbg  8240.787 ms] [hash] §22d 分流:档内 1094 行(每档 0/0/0/0/0/1094,hmax=14528)+ 超档 40960 行
+[dbg  8247.578 ms] [hash-prof] dense_count        8.695 ms
+[dbg  8247.583 ms] [hash] 方案5:count pass 42054 dense 行(Σest=784322943 Σnnz=431436459)→ cnnz_scan 后直写终态
+[dbg  8269.445 ms] [hash-prof] accumulate        21.847 ms
+[dbg  8269.456 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  8269.543 ms] [hash-prof] cnnz_scan          0.069 ms
+[dbg  8269.546 ms] [hash] C_nnz=601205878 (est=1071295607, 1.78x over-alloc)
+[dbg  8269.547 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  8269.601 ms] [hash]   tier 5:1094 行(窗 14528 块宽 1024 smem 117KB)
+[dbg  8318.551 ms] [hash-prof] dense_direct      48.991 ms
+[dbg  8322.592 ms] [hash-prof] compact+sort       4.029 ms
+[dbg  8617.099 ms] [hash-prof] d2h              294.479 ms
+[dbg  8617.158 ms] [hash-prof] TOTAL(GPU)      381.641 ms
+[dbg  8617.187 ms] [hash] start (HASH_CAP=16384)
+[dbg  8619.061 ms] [hash-prof] h2d                1.859 ms
+[dbg  8619.064 ms] [hash] h2d
+[dbg  8619.087 ms] [hash] HASH_BI: B16 交织 4248286 项(+64.8MB)
+[dbg  8619.278 ms] [hash-prof] count_flop         0.123 ms
+[dbg  8619.285 ms] [adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[dbg  8619.289 ms] [hash] avg_product=131438.1 (total_flop=8157571640)
+[dbg  8619.563 ms] [hash-prof] mh_construct       0.264 ms
+[dbg  8619.566 ms] [hash] est_expand=1.80(total_flop=8157571640)
+[dbg  8620.765 ms] [hash-prof] mh_merge           1.190 ms
+[dbg  8620.809 ms] [hash-prof] est_scan           0.030 ms
+[dbg  8620.901 ms] [hash] diter bin=42054 行 / 62064
+[dbg  8620.903 ms] [hash] k7 bin=0 行 / 62064
+[dbg  8620.906 ms] [hash] bins: 0:6 4:6 5:8 6:57 7:121 8:1946 9:17866 13:42054 
+[dbg  8620.916 ms] [hash-prof] binning            0.088 ms
+[dbg  8620.946 ms] [hash] RTABLE: b9=2(0.89) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg  8621.040 ms] [hash] dstr_split 调用#6(dense_nr=42054)
+[dbg  8622.894 ms] [hash] §28 矩阵级判据:档内中位密度 1.69 → 结构内核
+[dbg  8623.040 ms] [hash] §22d 分流:档内 1094 行(每档 0/0/0/0/0/1094,hmax=14528)+ 超档 40960 行
+[dbg  8629.672 ms] [hash-prof] dense_count        8.713 ms
+[dbg  8629.678 ms] [hash] 方案5:count pass 42054 dense 行(Σest=784322943 Σnnz=431436459)→ cnnz_scan 后直写终态
+[dbg  8651.593 ms] [hash-prof] accumulate        21.889 ms
+[dbg  8651.605 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  8651.729 ms] [hash-prof] cnnz_scan          0.106 ms
+[dbg  8651.732 ms] [hash] C_nnz=601205878 (est=1071295607, 1.78x over-alloc)
+[dbg  8651.734 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  8651.795 ms] [hash]   tier 5:1094 行(窗 14528 块宽 1024 smem 117KB)
+[dbg  8699.937 ms] [hash-prof] dense_direct      48.190 ms
+[dbg  8703.994 ms] [hash-prof] compact+sort       4.044 ms
+[dbg  8998.343 ms] [hash-prof] d2h              294.330 ms
+[dbg  8998.363 ms] [hash-prof] TOTAL(GPU)      380.826 ms
+[dbg  8998.374 ms] [hash] start (HASH_CAP=16384)
+[dbg  9000.242 ms] [hash-prof] h2d                1.853 ms
+[dbg  9000.246 ms] [hash] h2d
+[dbg  9000.255 ms] [hash] HASH_BI: B16 交织 4248286 项(+64.8MB)
+[dbg  9000.445 ms] [hash-prof] count_flop         0.123 ms
+[dbg  9000.450 ms] [adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[dbg  9000.453 ms] [hash] avg_product=131438.1 (total_flop=8157571640)
+[dbg  9000.727 ms] [hash-prof] mh_construct       0.264 ms
+[dbg  9000.730 ms] [hash] est_expand=1.80(total_flop=8157571640)
+[dbg  9001.915 ms] [hash-prof] mh_merge           1.177 ms
+[dbg  9001.948 ms] [hash-prof] est_scan           0.020 ms
+[dbg  9002.025 ms] [hash] diter bin=42054 行 / 62064
+[dbg  9002.027 ms] [hash] k7 bin=0 行 / 62064
+[dbg  9002.029 ms] [hash] bins: 0:6 4:6 5:8 6:57 7:121 8:1946 9:17866 13:42054 
+[dbg  9002.039 ms] [hash-prof] binning            0.075 ms
+[dbg  9002.049 ms] [hash] RTABLE: b9=2(0.89) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg  9002.148 ms] [hash] dstr_split 调用#7(dense_nr=42054)
+[dbg  9003.783 ms] [hash] §28 矩阵级判据:档内中位密度 1.69 → 结构内核
+[dbg  9003.904 ms] [hash] §22d 分流:档内 1094 行(每档 0/0/0/0/0/1094,hmax=14528)+ 超档 40960 行
+[dbg  9010.828 ms] [hash-prof] dense_count        8.766 ms
+[dbg  9010.834 ms] [hash] 方案5:count pass 42054 dense 行(Σest=784322943 Σnnz=431436459)→ cnnz_scan 后直写终态
+[dbg  9032.680 ms] [hash-prof] accumulate        21.831 ms
+[dbg  9032.692 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  9032.775 ms] [hash-prof] cnnz_scan          0.065 ms
+[dbg  9032.778 ms] [hash] C_nnz=601205878 (est=1071295607, 1.78x over-alloc)
+[dbg  9032.780 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  9032.831 ms] [hash]   tier 5:1094 行(窗 14528 块宽 1024 smem 117KB)
+[dbg  9080.854 ms] [hash-prof] dense_direct      48.061 ms
+[dbg  9084.881 ms] [hash-prof] compact+sort       4.015 ms
+[dbg  9379.476 ms] [hash-prof] d2h              294.575 ms
+[dbg  9379.492 ms] [hash-prof] TOTAL(GPU)      380.826 ms
+[dbg  9379.501 ms] [hash] start (HASH_CAP=16384)
+[dbg  9381.368 ms] [hash-prof] h2d                1.853 ms
+[dbg  9381.372 ms] [hash] h2d
+[dbg  9381.379 ms] [hash] HASH_BI: B16 交织 4248286 项(+64.8MB)
+[dbg  9381.567 ms] [hash-prof] count_flop         0.119 ms
+[dbg  9381.572 ms] [adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[dbg  9381.574 ms] [hash] avg_product=131438.1 (total_flop=8157571640)
+[dbg  9381.848 ms] [hash-prof] mh_construct       0.263 ms
+[dbg  9381.850 ms] [hash] est_expand=1.80(total_flop=8157571640)
+[dbg  9383.053 ms] [hash-prof] mh_merge           1.193 ms
+[dbg  9383.081 ms] [hash-prof] est_scan           0.016 ms
+[dbg  9383.161 ms] [hash] diter bin=42054 行 / 62064
+[dbg  9383.164 ms] [hash] k7 bin=0 行 / 62064
+[dbg  9383.167 ms] [hash] bins: 0:6 4:6 5:8 6:57 7:121 8:1946 9:17866 13:42054 
+[dbg  9383.177 ms] [hash-prof] binning            0.078 ms
+[dbg  9383.185 ms] [hash] RTABLE: b9=2(0.89) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg  9383.284 ms] [hash] dstr_split 调用#8(dense_nr=42054)
+[dbg  9384.911 ms] [hash] §28 矩阵级判据:档内中位密度 1.69 → 结构内核
+[dbg  9385.030 ms] [hash] §22d 分流:档内 1094 行(每档 0/0/0/0/0/1094,hmax=14528)+ 超档 40960 行
+[dbg  9392.391 ms] [hash-prof] dense_count        9.194 ms
+[dbg  9392.396 ms] [hash] 方案5:count pass 42054 dense 行(Σest=784322943 Σnnz=431436459)→ cnnz_scan 后直写终态
+[dbg  9414.266 ms] [hash-prof] accumulate        21.846 ms
+[dbg  9414.277 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  9414.358 ms] [hash-prof] cnnz_scan          0.063 ms
+[dbg  9414.360 ms] [hash] C_nnz=601205878 (est=1071295607, 1.78x over-alloc)
+[dbg  9414.362 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  9414.413 ms] [hash]   tier 5:1094 行(窗 14528 块宽 1024 smem 117KB)
+[dbg  9465.767 ms] [hash-prof] dense_direct      51.393 ms
+[dbg  9469.815 ms] [hash-prof] compact+sort       4.037 ms
+[dbg  9764.168 ms] [hash-prof] d2h              294.334 ms
+[dbg  9764.184 ms] [hash-prof] TOTAL(GPU)      384.389 ms
+[dbg  9764.193 ms] [hash] start (HASH_CAP=16384)
+[dbg  9766.060 ms] [hash-prof] h2d                1.853 ms
+[dbg  9766.063 ms] [hash] h2d
+[dbg  9766.070 ms] [hash] HASH_BI: B16 交织 4248286 项(+64.8MB)
+[dbg  9766.257 ms] [hash-prof] count_flop         0.118 ms
+[dbg  9766.262 ms] [adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[dbg  9766.265 ms] [hash] avg_product=131438.1 (total_flop=8157571640)
+[dbg  9766.538 ms] [hash-prof] mh_construct       0.262 ms
+[dbg  9766.541 ms] [hash] est_expand=1.80(total_flop=8157571640)
+[dbg  9767.742 ms] [hash-prof] mh_merge           1.193 ms
+[dbg  9767.770 ms] [hash-prof] est_scan           0.016 ms
+[dbg  9767.844 ms] [hash] diter bin=42054 行 / 62064
+[dbg  9767.846 ms] [hash] k7 bin=0 行 / 62064
+[dbg  9767.849 ms] [hash] bins: 0:6 4:6 5:8 6:57 7:121 8:1946 9:17866 13:42054 
+[dbg  9767.858 ms] [hash-prof] binning            0.073 ms
+[dbg  9767.866 ms] [hash] RTABLE: b9=2(0.89) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg  9767.963 ms] [hash] dstr_split 调用#9(dense_nr=42054)
+[dbg  9769.582 ms] [hash] §28 矩阵级判据:档内中位密度 1.69 → 结构内核
+[dbg  9769.700 ms] [hash] §22d 分流:档内 1094 行(每档 0/0/0/0/0/1094,hmax=14528)+ 超档 40960 行
+[dbg  9776.802 ms] [hash-prof] dense_count        8.924 ms
+[dbg  9776.807 ms] [hash] 方案5:count pass 42054 dense 行(Σest=784322943 Σnnz=431436459)→ cnnz_scan 后直写终态
+[dbg  9798.666 ms] [hash-prof] accumulate        21.846 ms
+[dbg  9798.677 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  9798.756 ms] [hash-prof] cnnz_scan          0.061 ms
+[dbg  9798.758 ms] [hash] C_nnz=601205878 (est=1071295607, 1.78x over-alloc)
+[dbg  9798.760 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  9798.809 ms] [hash]   tier 5:1094 行(窗 14528 块宽 1024 smem 117KB)
+[dbg  9847.996 ms] [hash-prof] dense_direct      49.224 ms
+[dbg  9852.019 ms] [hash-prof] compact+sort       4.012 ms
+[dbg 10145.916 ms] [hash-prof] d2h              293.878 ms
+[dbg 10145.933 ms] [hash-prof] TOTAL(GPU)      381.461 ms
+[dbg 10145.941 ms] [hash] start (HASH_CAP=16384)
+[dbg 10147.807 ms] [hash-prof] h2d                1.853 ms
+[dbg 10147.810 ms] [hash] h2d
+[dbg 10147.817 ms] [hash] HASH_BI: B16 交织 4248286 项(+64.8MB)
+[dbg 10148.014 ms] [hash-prof] count_flop         0.128 ms
+[dbg 10148.018 ms] [adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[dbg 10148.021 ms] [hash] avg_product=131438.1 (total_flop=8157571640)
+[dbg 10148.296 ms] [hash-prof] mh_construct       0.263 ms
+[dbg 10148.299 ms] [hash] est_expand=1.80(total_flop=8157571640)
+[dbg 10149.507 ms] [hash-prof] mh_merge           1.200 ms
+[dbg 10149.535 ms] [hash-prof] est_scan           0.015 ms
+[dbg 10149.606 ms] [hash] diter bin=42054 行 / 62064
+[dbg 10149.608 ms] [hash] k7 bin=0 行 / 62064
+[dbg 10149.610 ms] [hash] bins: 0:6 4:6 5:8 6:57 7:121 8:1946 9:17866 13:42054 
+[dbg 10149.620 ms] [hash-prof] binning            0.070 ms
+[dbg 10149.626 ms] [hash] RTABLE: b9=2(0.89) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg 10149.723 ms] [hash] dstr_split 调用#10(dense_nr=42054)
+[dbg 10151.298 ms] [hash] §28 矩阵级判据:档内中位密度 1.69 → 结构内核
+[dbg 10151.406 ms] [hash] §22d 分流:档内 1094 行(每档 0/0/0/0/0/1094,hmax=14528)+ 超档 40960 行
+[dbg 10158.739 ms] [hash-prof] dense_count        9.101 ms
+[dbg 10158.751 ms] [hash] 方案5:count pass 42054 dense 行(Σest=784322943 Σnnz=431436459)→ cnnz_scan 后直写终态
+[dbg 10180.599 ms] [hash-prof] accumulate        21.834 ms
+[dbg 10180.610 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg 10180.691 ms] [hash-prof] cnnz_scan          0.063 ms
+[dbg 10180.694 ms] [hash] C_nnz=601205878 (est=1071295607, 1.78x over-alloc)
+[dbg 10180.695 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg 10180.744 ms] [hash]   tier 5:1094 行(窗 14528 块宽 1024 smem 117KB)
+[dbg 10231.972 ms] [hash-prof] dense_direct      51.265 ms
+[dbg 10236.006 ms] [hash-prof] compact+sort       4.024 ms
+[dbg 10529.856 ms] [hash-prof] d2h              293.831 ms
+[dbg 10529.871 ms] [hash-prof] TOTAL(GPU)      383.645 ms
+[dbg 10529.879 ms] [hash] start (HASH_CAP=16384)
+[dbg 10531.746 ms] [hash-prof] h2d                1.852 ms
+[dbg 10531.749 ms] [hash] h2d
+[dbg 10531.757 ms] [hash] HASH_BI: B16 交织 4248286 项(+64.8MB)
+[dbg 10531.947 ms] [hash-prof] count_flop         0.121 ms
+[dbg 10531.951 ms] [adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[dbg 10531.953 ms] [hash] avg_product=131438.1 (total_flop=8157571640)
+[dbg 10532.227 ms] [hash-prof] mh_construct       0.263 ms
+[dbg 10532.230 ms] [hash] est_expand=1.80(total_flop=8157571640)
+[dbg 10533.488 ms] [hash-prof] mh_merge           1.250 ms
+[dbg 10533.516 ms] [hash-prof] est_scan           0.016 ms
+[dbg 10533.586 ms] [hash] diter bin=42054 行 / 62064
+[dbg 10533.588 ms] [hash] k7 bin=0 行 / 62064
+[dbg 10533.591 ms] [hash] bins: 0:6 4:6 5:8 6:57 7:121 8:1946 9:17866 13:42054 
+[dbg 10533.600 ms] [hash-prof] binning            0.070 ms
+[dbg 10533.607 ms] [hash] RTABLE: b9=2(0.89) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg 10533.700 ms] [hash] dstr_split 调用#11(dense_nr=42054)
+[dbg 10535.282 ms] [hash] §28 矩阵级判据:档内中位密度 1.69 → 结构内核
+[dbg 10535.392 ms] [hash] §22d 分流:档内 1094 行(每档 0/0/0/0/0/1094,hmax=14528)+ 超档 40960 行
+[dbg 10542.185 ms] [hash-prof] dense_count        8.566 ms
+[dbg 10542.189 ms] [hash] 方案5:count pass 42054 dense 行(Σest=784322943 Σnnz=431436459)→ cnnz_scan 后直写终态
+[dbg 10564.056 ms] [hash-prof] accumulate        21.853 ms
+[dbg 10564.068 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg 10564.149 ms] [hash-prof] cnnz_scan          0.063 ms
+[dbg 10564.152 ms] [hash] C_nnz=601205878 (est=1071295607, 1.78x over-alloc)
+[dbg 10564.154 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg 10564.203 ms] [hash]   tier 5:1094 行(窗 14528 块宽 1024 smem 117KB)
+[dbg 10613.185 ms] [hash-prof] dense_direct      49.018 ms
+[dbg 10617.225 ms] [hash-prof] compact+sort       4.029 ms
+[dbg 10911.209 ms] [hash-prof] d2h              293.966 ms
+[dbg 10911.226 ms] [hash-prof] TOTAL(GPU)      381.066 ms
+[dbg 10911.236 ms] [hash] start (HASH_CAP=16384)
+[dbg 10913.103 ms] [hash-prof] h2d                1.853 ms
+[dbg 10913.110 ms] [hash] h2d
+[dbg 10913.118 ms] [hash] HASH_BI: B16 交织 4248286 项(+64.8MB)
+[dbg 10913.313 ms] [hash-prof] count_flop         0.126 ms
+[dbg 10913.318 ms] [adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[dbg 10913.320 ms] [hash] avg_product=131438.1 (total_flop=8157571640)
+[dbg 10913.592 ms] [hash-prof] mh_construct       0.261 ms
+[dbg 10913.594 ms] [hash] est_expand=1.80(total_flop=8157571640)
+[dbg 10914.773 ms] [hash-prof] mh_merge           1.170 ms
+[dbg 10914.802 ms] [hash-prof] est_scan           0.017 ms
+[dbg 10914.873 ms] [hash] diter bin=42054 行 / 62064
+[dbg 10914.875 ms] [hash] k7 bin=0 行 / 62064
+[dbg 10914.877 ms] [hash] bins: 0:6 4:6 5:8 6:57 7:121 8:1946 9:17866 13:42054 
+[dbg 10914.887 ms] [hash-prof] binning            0.069 ms
+[dbg 10914.895 ms] [hash] RTABLE: b9=2(0.89) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg 10914.987 ms] [hash] dstr_split 调用#12(dense_nr=42054)
+[dbg 10916.554 ms] [hash] §28 矩阵级判据:档内中位密度 1.69 → 结构内核
+[dbg 10916.663 ms] [hash] §22d 分流:档内 1094 行(每档 0/0/0/0/0/1094,hmax=14528)+ 超档 40960 行
+[dbg 10923.408 ms] [hash-prof] dense_count        8.502 ms
+[dbg 10923.413 ms] [hash] 方案5:count pass 42054 dense 行(Σest=784322943 Σnnz=431436459)→ cnnz_scan 后直写终态
+[dbg 10945.281 ms] [hash-prof] accumulate        21.852 ms
+[dbg 10945.292 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg 10945.371 ms] [hash-prof] cnnz_scan          0.061 ms
+[dbg 10945.374 ms] [hash] C_nnz=601205878 (est=1071295607, 1.78x over-alloc)
+[dbg 10945.376 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg 10945.424 ms] [hash]   tier 5:1094 行(窗 14528 块宽 1024 smem 117KB)
+[dbg 10995.024 ms] [hash-prof] dense_direct      49.637 ms
+[dbg 10999.064 ms] [hash-prof] compact+sort       4.028 ms
+[dbg 11293.073 ms] [hash-prof] d2h              293.983 ms
+[dbg 11293.130 ms] [hash-prof] TOTAL(GPU)      381.559 ms
+[dbg 11293.160 ms] [hash] start (HASH_CAP=16384)
+[dbg 11295.031 ms] [hash-prof] h2d                1.857 ms
+[dbg 11295.034 ms] [hash] h2d
+[dbg 11295.056 ms] [hash] HASH_BI: B16 交织 4248286 项(+64.8MB)
+[dbg 11295.244 ms] [hash-prof] count_flop         0.121 ms
+[dbg 11295.249 ms] [adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[dbg 11295.251 ms] [hash] avg_product=131438.1 (total_flop=8157571640)
+[dbg 11295.526 ms] [hash-prof] mh_construct       0.265 ms
+[dbg 11295.528 ms] [hash] est_expand=1.80(total_flop=8157571640)
+[dbg 11296.739 ms] [hash-prof] mh_merge           1.202 ms
+[dbg 11296.779 ms] [hash-prof] est_scan           0.027 ms
+[dbg 11296.869 ms] [hash] diter bin=42054 行 / 62064
+[dbg 11296.871 ms] [hash] k7 bin=0 行 / 62064
+[dbg 11296.874 ms] [hash] bins: 0:6 4:6 5:8 6:57 7:121 8:1946 9:17866 13:42054 
+[dbg 11296.883 ms] [hash-prof] binning            0.086 ms
+[dbg 11296.911 ms] [hash] RTABLE: b9=2(0.89) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg 11298.807 ms] [hash] §28 矩阵级判据:档内中位密度 1.69 → 结构内核
+[dbg 11298.938 ms] [hash] §22d 分流:档内 1094 行(每档 0/0/0/0/0/1094,hmax=14528)+ 超档 40960 行
+[dbg 11306.055 ms] [hash-prof] dense_count        9.133 ms
+[dbg 11306.059 ms] [hash] 方案5:count pass 42054 dense 行(Σest=784322943 Σnnz=431436459)→ cnnz_scan 后直写终态
+[dbg 11327.939 ms] [hash-prof] accumulate        21.865 ms
+[dbg 11327.950 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg 11328.067 ms] [hash-prof] cnnz_scan          0.099 ms
+[dbg 11328.070 ms] [hash] C_nnz=601205878 (est=1071295607, 1.78x over-alloc)
+[dbg 11328.072 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg 11328.131 ms] [hash]   tier 5:1094 行(窗 14528 块宽 1024 smem 117KB)
+[dbg 11377.305 ms] [hash-prof] dense_direct      49.221 ms
+[dbg 11381.345 ms] [hash-prof] compact+sort       4.030 ms
+[dbg 11675.296 ms] [hash-prof] d2h              293.932 ms
+[dbg 11675.312 ms] [hash-prof] TOTAL(GPU)      381.838 ms
+[dbg 11675.323 ms] [hash] start (HASH_CAP=16384)
+[dbg 11677.189 ms] [hash-prof] h2d                1.852 ms
+[dbg 11677.192 ms] [hash] h2d
+[dbg 11677.200 ms] [hash] HASH_BI: B16 交织 4248286 项(+64.8MB)
+[dbg 11677.381 ms] [hash-prof] count_flop         0.112 ms
+[dbg 11677.385 ms] [adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[dbg 11677.389 ms] [hash] avg_product=131438.1 (total_flop=8157571640)
+[dbg 11677.660 ms] [hash-prof] mh_construct       0.260 ms
+[dbg 11677.662 ms] [hash] est_expand=1.80(total_flop=8157571640)
+[dbg 11678.804 ms] [hash-prof] mh_merge           1.133 ms
+[dbg 11678.832 ms] [hash-prof] est_scan           0.016 ms
+[dbg 11678.902 ms] [hash] diter bin=42054 行 / 62064
+[dbg 11678.904 ms] [hash] k7 bin=0 行 / 62064
+[dbg 11678.906 ms] [hash] bins: 0:6 4:6 5:8 6:57 7:121 8:1946 9:17866 13:42054 
+[dbg 11678.916 ms] [hash-prof] binning            0.068 ms
+[dbg 11678.923 ms] [hash] RTABLE: b9=2(0.89) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg 11680.570 ms] [hash] §28 矩阵级判据:档内中位密度 1.69 → 结构内核
+[dbg 11680.677 ms] [hash] §22d 分流:档内 1094 行(每档 0/0/0/0/0/1094,hmax=14528)+ 超档 40960 行
+[dbg 11687.154 ms] [hash-prof] dense_count        8.219 ms
+[dbg 11687.165 ms] [hash] 方案5:count pass 42054 dense 行(Σest=784322943 Σnnz=431436459)→ cnnz_scan 后直写终态
+[dbg 11708.998 ms] [hash-prof] accumulate        21.819 ms
+[dbg 11709.009 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg 11709.089 ms] [hash-prof] cnnz_scan          0.062 ms
+[dbg 11709.092 ms] [hash] C_nnz=601205878 (est=1071295607, 1.78x over-alloc)
+[dbg 11709.093 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg 11709.145 ms] [hash]   tier 5:1094 行(窗 14528 块宽 1024 smem 117KB)
+[dbg 11756.626 ms] [hash-prof] dense_direct      47.518 ms
+[dbg 11760.664 ms] [hash-prof] compact+sort       4.021 ms
+[dbg 12054.545 ms] [hash-prof] d2h              293.862 ms
+[dbg 12054.566 ms] [hash-prof] TOTAL(GPU)      378.943 ms
+[dbg 12054.578 ms] [hash] start (HASH_CAP=16384)
+[dbg 12056.447 ms] [hash-prof] h2d                1.854 ms
+[dbg 12056.451 ms] [hash] h2d
+[dbg 12056.459 ms] [hash] HASH_BI: B16 交织 4248286 项(+64.8MB)
+[dbg 12056.650 ms] [hash-prof] count_flop         0.123 ms
+[dbg 12056.655 ms] [adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[dbg 12056.657 ms] [hash] avg_product=131438.1 (total_flop=8157571640)
+[dbg 12056.930 ms] [hash-prof] mh_construct       0.262 ms
+[dbg 12056.932 ms] [hash] est_expand=1.80(total_flop=8157571640)
+[dbg 12058.169 ms] [hash-prof] mh_merge           1.228 ms
+[dbg 12058.200 ms] [hash-prof] est_scan           0.018 ms
+[dbg 12058.270 ms] [hash] diter bin=42054 行 / 62064
+[dbg 12058.272 ms] [hash] k7 bin=0 行 / 62064
+[dbg 12058.275 ms] [hash] bins: 0:6 4:6 5:8 6:57 7:121 8:1946 9:17866 13:42054 
+[dbg 12058.284 ms] [hash-prof] binning            0.070 ms
+[dbg 12058.292 ms] [hash] RTABLE: b9=2(0.89) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg 12059.943 ms] [hash] §28 矩阵级判据:档内中位密度 1.69 → 结构内核
+[dbg 12060.053 ms] [hash] §22d 分流:档内 1094 行(每档 0/0/0/0/0/1094,hmax=14528)+ 超档 40960 行
+[dbg 12066.974 ms] [hash-prof] dense_count        8.671 ms
+[dbg 12066.980 ms] [hash] 方案5:count pass 42054 dense 行(Σest=784322943 Σnnz=431436459)→ cnnz_scan 后直写终态
+[dbg 12088.851 ms] [hash-prof] accumulate        21.856 ms
+[dbg 12088.865 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg 12088.947 ms] [hash-prof] cnnz_scan          0.064 ms
+[dbg 12088.950 ms] [hash] C_nnz=601205878 (est=1071295607, 1.78x over-alloc)
+[dbg 12088.952 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg 12089.002 ms] [hash]   tier 5:1094 行(窗 14528 块宽 1024 smem 117KB)
+[dbg 12138.691 ms] [hash-prof] dense_direct      49.726 ms
+[dbg 12142.727 ms] [hash-prof] compact+sort       4.023 ms
+[dbg 12436.674 ms] [hash-prof] d2h              293.927 ms
+[dbg 12436.697 ms] [hash-prof] TOTAL(GPU)      381.822 ms
+[dbg 12436.709 ms] [hash] start (HASH_CAP=16384)
+[dbg 12438.578 ms] [hash-prof] h2d                1.854 ms
+[dbg 12438.581 ms] [hash] h2d
+[dbg 12438.592 ms] [hash] HASH_BI: B16 交织 4248286 项(+64.8MB)
+[dbg 12438.779 ms] [hash-prof] count_flop         0.118 ms
+[dbg 12438.784 ms] [adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[dbg 12438.787 ms] [hash] avg_product=131438.1 (total_flop=8157571640)
+[dbg 12439.059 ms] [hash-prof] mh_construct       0.261 ms
+[dbg 12439.061 ms] [hash] est_expand=1.80(total_flop=8157571640)
+[dbg 12440.292 ms] [hash-prof] mh_merge           1.222 ms
+[dbg 12440.322 ms] [hash-prof] est_scan           0.018 ms
+[dbg 12440.397 ms] [hash] diter bin=42054 行 / 62064
+[dbg 12440.399 ms] [hash] k7 bin=0 行 / 62064
+[dbg 12440.401 ms] [hash] bins: 0:6 4:6 5:8 6:57 7:121 8:1946 9:17866 13:42054 
+[dbg 12440.412 ms] [hash-prof] binning            0.073 ms
+[dbg 12440.420 ms] [hash] RTABLE: b9=2(0.89) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg 12442.057 ms] [hash] §28 矩阵级判据:档内中位密度 1.69 → 结构内核
+[dbg 12442.168 ms] [hash] §22d 分流:档内 1094 行(每档 0/0/0/0/0/1094,hmax=14528)+ 超档 40960 行
+[dbg 12448.994 ms] [hash-prof] dense_count        8.562 ms
+[dbg 12448.998 ms] [hash] 方案5:count pass 42054 dense 行(Σest=784322943 Σnnz=431436459)→ cnnz_scan 后直写终态
+[dbg 12470.914 ms] [hash-prof] accumulate        21.894 ms
+[dbg 12470.925 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg 12471.006 ms] [hash-prof] cnnz_scan          0.063 ms
+[dbg 12471.009 ms] [hash] C_nnz=601205878 (est=1071295607, 1.78x over-alloc)
+[dbg 12471.011 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg 12471.061 ms] [hash]   tier 5:1094 行(窗 14528 块宽 1024 smem 117KB)
+[dbg 12520.561 ms] [hash-prof] dense_direct      49.533 ms
+[dbg 12524.595 ms] [hash-prof] compact+sort       4.020 ms
+[dbg 12818.591 ms] [hash-prof] d2h              293.976 ms
+[dbg 12818.611 ms] [hash-prof] TOTAL(GPU)      381.596 ms
+[dbg 12818.624 ms] [hash] start (HASH_CAP=16384)
+[dbg 12820.493 ms] [hash-prof] h2d                1.853 ms
+[dbg 12820.496 ms] [hash] h2d
+[dbg 12820.505 ms] [hash] HASH_BI: B16 交织 4248286 项(+64.8MB)
+[dbg 12820.694 ms] [hash-prof] count_flop         0.120 ms
+[dbg 12820.698 ms] [adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[dbg 12820.701 ms] [hash] avg_product=131438.1 (total_flop=8157571640)
+[dbg 12820.973 ms] [hash-prof] mh_construct       0.262 ms
+[dbg 12820.976 ms] [hash] est_expand=1.80(total_flop=8157571640)
+[dbg 12822.155 ms] [hash-prof] mh_merge           1.171 ms
+[dbg 12822.186 ms] [hash-prof] est_scan           0.018 ms
+[dbg 12822.257 ms] [hash] diter bin=42054 行 / 62064
+[dbg 12822.259 ms] [hash] k7 bin=0 行 / 62064
+[dbg 12822.261 ms] [hash] bins: 0:6 4:6 5:8 6:57 7:121 8:1946 9:17866 13:42054 
+[dbg 12822.271 ms] [hash-prof] binning            0.070 ms
+[dbg 12822.279 ms] [hash] RTABLE: b9=2(0.89) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg 12823.940 ms] [hash] §28 矩阵级判据:档内中位密度 1.69 → 结构内核
+[dbg 12824.048 ms] [hash] §22d 分流:档内 1094 行(每档 0/0/0/0/0/1094,hmax=14528)+ 超档 40960 行
+[dbg 12831.036 ms] [hash-prof] dense_count        8.746 ms
+[dbg 12831.041 ms] [hash] 方案5:count pass 42054 dense 行(Σest=784322943 Σnnz=431436459)→ cnnz_scan 后直写终态
+[dbg 12852.823 ms] [hash-prof] accumulate        21.768 ms
+[dbg 12852.834 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg 12852.915 ms] [hash-prof] cnnz_scan          0.063 ms
+[dbg 12852.917 ms] [hash] C_nnz=601205878 (est=1071295607, 1.78x over-alloc)
+[dbg 12852.919 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg 12852.969 ms] [hash]   tier 5:1094 行(窗 14528 块宽 1024 smem 117KB)
+[dbg 12901.719 ms] [hash-prof] dense_direct      48.788 ms
+[dbg 12905.732 ms] [hash-prof] compact+sort       4.001 ms
+[dbg 13199.770 ms] [hash-prof] d2h              294.019 ms
+[dbg 13199.793 ms] [hash-prof] TOTAL(GPU)      380.881 ms
+[dbg 13199.805 ms] [hash] start (HASH_CAP=16384)
+[dbg 13201.673 ms] [hash-prof] h2d                1.853 ms
+[dbg 13201.676 ms] [hash] h2d
+[dbg 13201.686 ms] [hash] HASH_BI: B16 交织 4248286 项(+64.8MB)
+[dbg 13201.881 ms] [hash-prof] count_flop         0.126 ms
+[dbg 13201.886 ms] [adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[dbg 13201.888 ms] [hash] avg_product=131438.1 (total_flop=8157571640)
+[dbg 13202.162 ms] [hash-prof] mh_construct       0.263 ms
+[dbg 13202.166 ms] [hash] est_expand=1.80(total_flop=8157571640)
+[dbg 13203.338 ms] [hash-prof] mh_merge           1.163 ms
+[dbg 13203.367 ms] [hash-prof] est_scan           0.017 ms
+[dbg 13203.439 ms] [hash] diter bin=42054 行 / 62064
+[dbg 13203.441 ms] [hash] k7 bin=0 行 / 62064
+[dbg 13203.444 ms] [hash] bins: 0:6 4:6 5:8 6:57 7:121 8:1946 9:17866 13:42054 
+[dbg 13203.453 ms] [hash-prof] binning            0.071 ms
+[dbg 13203.460 ms] [hash] RTABLE: b9=2(0.89) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg 13205.117 ms] [hash] §28 矩阵级判据:档内中位密度 1.69 → 结构内核
+[dbg 13205.226 ms] [hash] §22d 分流:档内 1094 行(每档 0/0/0/0/0/1094,hmax=14528)+ 超档 40960 行
+[dbg 13212.239 ms] [hash-prof] dense_count        8.767 ms
+[dbg 13212.243 ms] [hash] 方案5:count pass 42054 dense 行(Σest=784322943 Σnnz=431436459)→ cnnz_scan 后直写终态
+[dbg 13234.175 ms] [hash-prof] accumulate        21.911 ms
+[dbg 13234.261 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg 13234.496 ms] [hash-prof] cnnz_scan          0.181 ms
+[dbg 13234.509 ms] [hash] C_nnz=601205878 (est=1071295607, 1.78x over-alloc)
+[dbg 13234.518 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg 13234.699 ms] [hash]   tier 5:1094 行(窗 14528 块宽 1024 smem 117KB)
+[dbg 13284.573 ms] [hash-prof] dense_direct      50.028 ms
+[dbg 13288.594 ms] [hash-prof] compact+sort       4.008 ms
+[dbg 13582.627 ms] [hash-prof] d2h              294.011 ms
+[dbg 13582.652 ms] [hash-prof] TOTAL(GPU)      382.401 ms
+[dbg 13582.666 ms] [hash] start (HASH_CAP=16384)
+[dbg 13584.536 ms] [hash-prof] h2d                1.855 ms
+[dbg 13584.540 ms] [hash] h2d
+[dbg 13584.553 ms] [hash] HASH_BI: B16 交织 4248286 项(+64.8MB)
+[dbg 13584.748 ms] [hash-prof] count_flop         0.127 ms
+[dbg 13584.753 ms] [adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[dbg 13584.756 ms] [hash] avg_product=131438.1 (total_flop=8157571640)
+[dbg 13585.029 ms] [hash-prof] mh_construct       0.263 ms
+[dbg 13585.032 ms] [hash] est_expand=1.80(total_flop=8157571640)
+[dbg 13586.219 ms] [hash-prof] mh_merge           1.179 ms
+[dbg 13586.255 ms] [hash-prof] est_scan           0.022 ms
+[dbg 13586.332 ms] [hash] diter bin=42054 行 / 62064
+[dbg 13586.334 ms] [hash] k7 bin=0 行 / 62064
+[dbg 13586.337 ms] [hash] bins: 0:6 4:6 5:8 6:57 7:121 8:1946 9:17866 13:42054 
+[dbg 13586.346 ms] [hash-prof] binning            0.076 ms
+[dbg 13586.355 ms] [hash] RTABLE: b9=2(0.89) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg 13588.076 ms] [hash] §28 矩阵级判据:档内中位密度 1.69 → 结构内核
+[dbg 13588.200 ms] [hash] §22d 分流:档内 1094 行(每档 0/0/0/0/0/1094,hmax=14528)+ 超档 40960 行
+[dbg 13595.090 ms] [hash-prof] dense_count        8.724 ms
+[dbg 13595.094 ms] [hash] 方案5:count pass 42054 dense 行(Σest=784322943 Σnnz=431436459)→ cnnz_scan 后直写终态
+[dbg 13616.981 ms] [hash-prof] accumulate        21.872 ms
+[dbg 13616.993 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg 13617.074 ms] [hash-prof] cnnz_scan          0.063 ms
+[dbg 13617.077 ms] [hash] C_nnz=601205878 (est=1071295607, 1.78x over-alloc)
+[dbg 13617.079 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg 13617.138 ms] [hash]   tier 5:1094 行(窗 14528 块宽 1024 smem 117KB)
+[dbg 13666.701 ms] [hash-prof] dense_direct      49.604 ms
+[dbg 13670.751 ms] [hash-prof] compact+sort       4.036 ms
+[dbg 13965.215 ms] [hash-prof] d2h              294.444 ms
+[dbg 13965.245 ms] [hash-prof] TOTAL(GPU)      382.264 ms
+[dbg 13965.259 ms] [hash] start (HASH_CAP=16384)
+[dbg 13967.131 ms] [hash-prof] h2d                1.856 ms
+[dbg 13967.136 ms] [hash] h2d
+[dbg 13967.149 ms] [hash] HASH_BI: B16 交织 4248286 项(+64.8MB)
+[dbg 13967.349 ms] [hash-prof] count_flop         0.132 ms
+[dbg 13967.355 ms] [adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[dbg 13967.357 ms] [hash] avg_product=131438.1 (total_flop=8157571640)
+[dbg 13967.630 ms] [hash-prof] mh_construct       0.262 ms
+[dbg 13967.633 ms] [hash] est_expand=1.80(total_flop=8157571640)
+[dbg 13968.818 ms] [hash-prof] mh_merge           1.176 ms
+[dbg 13968.849 ms] [hash-prof] est_scan           0.018 ms
+[dbg 13968.927 ms] [hash] diter bin=42054 行 / 62064
+[dbg 13968.929 ms] [hash] k7 bin=0 行 / 62064
+[dbg 13968.931 ms] [hash] bins: 0:6 4:6 5:8 6:57 7:121 8:1946 9:17866 13:42054 
+[dbg 13968.941 ms] [hash-prof] binning            0.076 ms
+[dbg 13968.950 ms] [hash] RTABLE: b9=2(0.89) b45=0(0.00) sz=1 → h69=1 h45=1 h55=1
+[dbg 13970.686 ms] [hash] §28 矩阵级判据:档内中位密度 1.69 → 结构内核
+[dbg 13970.805 ms] [hash] §22d 分流:档内 1094 行(每档 0/0/0/0/0/1094,hmax=14528)+ 超档 40960 行
+[dbg 13977.476 ms] [hash-prof] dense_count        8.514 ms
+[dbg 13977.480 ms] [hash] 方案5:count pass 42054 dense 行(Σest=784322943 Σnnz=431436459)→ cnnz_scan 后直写终态
+[dbg 13999.364 ms] [hash-prof] accumulate        21.868 ms
+[dbg 13999.378 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg 13999.494 ms] [hash-prof] cnnz_scan          0.070 ms
+[dbg 13999.497 ms] [hash] C_nnz=601205878 (est=1071295607, 1.78x over-alloc)
+[dbg 13999.499 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg 13999.552 ms] [hash]   tier 5:1094 行(窗 14528 块宽 1024 smem 117KB)
+[dbg 14048.531 ms] [hash-prof] dense_direct      49.019 ms
+[dbg 14052.579 ms] [hash-prof] compact+sort       4.034 ms
+[dbg 14346.840 ms] [hash-prof] d2h              294.240 ms
+[dbg 14346.864 ms] [hash-prof] TOTAL(GPU)      381.266 ms
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/ocean/square/gupta2.mtx...
+Input A: 62064 x 62064, nnz = 4248286, sparsity = 99.89%
+[SCOPE2] cfg warmup=10 bench=10 build=DBG rows=62064 cols=62064 nnz=4248286
+[adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[SCOPE2] adaptive round=0 call=381.3540 in=1.8655 out=293.9896 scan=0.0000 uploads=1 scope2=85.4988
+[adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[SCOPE2] adaptive round=1 call=381.9176 in=1.8701 out=294.0426 scan=0.0000 uploads=1 scope2=86.0049
+[adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[SCOPE2] adaptive round=2 call=382.1621 in=1.8696 out=293.9553 scan=0.0000 uploads=1 scope2=86.3372
+[adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[SCOPE2] adaptive round=3 call=379.2528 in=1.8656 out=293.8888 scan=0.0000 uploads=1 scope2=83.4984
+[adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[SCOPE2] adaptive round=4 call=382.1275 in=1.8678 out=293.9565 scan=0.0000 uploads=1 scope2=86.3032
+[adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[SCOPE2] adaptive round=5 call=381.9119 in=1.8677 out=294.0033 scan=0.0000 uploads=1 scope2=86.0408
+[adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[SCOPE2] adaptive round=6 call=381.1783 in=1.8676 out=294.0484 scan=0.0000 uploads=1 scope2=85.2623
+[adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[SCOPE2] adaptive round=7 call=382.8571 in=1.8664 out=294.0426 scan=0.0000 uploads=1 scope2=86.9480
+[adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[SCOPE2] adaptive round=8 call=382.5904 in=1.8694 out=294.4794 scan=0.0000 uploads=1 scope2=86.2416
+[adapt] n=62064 maxrow=8413 skew=122.9 → hash (pregate -7.68 fp=290795533 mr=8413 sk=122.9)
+[SCOPE2] adaptive round=9 call=381.6160 in=1.8711 out=294.2709 scan=0.0000 uploads=1 scope2=85.4740
+[SCOPE2] adaptive SUMMARY N=10 mean=85.7609 median=86.0229 min=83.4984 in_mean=1.8681 out_mean=294.0677 scan_mean=0.0000 call_mean=381.6968 C_nnz=601205878
