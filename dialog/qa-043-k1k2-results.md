@@ -78,3 +78,18 @@ c) 其他。
 
 **问题**:1) 交互归因你裁;2) 合件回退方案:是否先只翻 CA+DS(TZ 保持 1)重合一件再确认,
    定位 TZ0×CA 交互?3) dev2 确认轮设计要不要补"组合臂"条款(修订)?
+
+## dev3 异常定位补报(12-17 晨,本方读码+数据)
+
+**T_in 精确破案**:k3 的 h2d 上传段(hash 管线阵)翻倍,merge3 阵完全免疫——
+333SP in 18.84 vs 10.12(+8.7ms/轮均,10轮均值故非一次性);FEM 2.83 vs 1.55;
+bcsstm22 0.07 vs 0.01;1138_bus(merge3) 0.01 vs 0.01 平。
+
+hash 侧独有结构:CallArena ca(A_rows*56+16384, hash_side=true) 在 hash_product 开头
+(h2d 之前!)分配,函数 return 时析构。T_in(scope2)括住"输入设备缓冲分配+h2d"——
+arena 的 cudaMallocAsync 在 T_in 窗内。merge3 的 CallArena(ca(A_rows*128+4096, false))
+也在函数开头但 merge3 阵免疫——hash_side=true 与 false 的分配路径差异请查。
+
+**候选机制**(你裁):a) hash 侧 arena 的 drv_alloc 每轮触发池内新块(cudaFreeAsync 的
+释放可见性/stream 顺序);b) hash_side=true 走了不同分配器分支;c) arena 大块与 h2d 的
+cudaMemcpy(默认流同步)序列化。
