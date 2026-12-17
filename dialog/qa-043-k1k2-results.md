@@ -151,3 +151,28 @@ b) 前两份破案(负交互假说/CallArena 在 h2d 前分配)均为误诊—�
 - 分带 k4÷ocn:<0.3 0.747 / 0.3-1 0.474 / 1-3 1.094 / 3-10 1.188 / 10-30 1.126 / 30-100 0.848 / ≥100 0.689
 - k4=fe190063c46b807e,四门认证:两态编零错/默认态断言(四指示行)/门2等价60/60/门3值级183/183
 - 协议状态:确认轮过,k4 成为后续刀的"改之前"基线;等你回来定刀③④排期(中带主靶未动)
+
+## 刀③④设计任务书(12-18 凌晨汇总,用户定调:核工程由你主导)
+
+**用户裁定:GPU 工程调度类优化交你设计**——同型对决(我 hash accum vs 你方读的 Ocean nm-hash)
+慢 1.2-1.5x 等属核微架构差距,你出 patch,本机负责仪器/施工/门禁验证。
+
+**靶区画像(k4 基线,71 阵双侧逐相位,原始 log 在 compare/s2field/midband_prof/)**:
+- 中带输 37 阵三型:计算型 20(1.5-2.1x,hash accumulate/dense_direct 核内)/输出型 10
+  (compact+sort 1.5-6ms vs 其 dense 有序输出 epilogue≈0)/胶水型 7(dense_count·mh_merge,
+  nd6k 单项 4.6ms vs 其 analysis 全部 0.56)
+- 同型对决代表:nlpkkt80 我 17.3 vs 其 13.0 / Fault_639 21.5 vs 14.5 / para-5 8.3 vs 5.6
+- 换路代表:hangGlider_5 我 accum 10.3 vs 其切 dense 5.7;AS365 vs 其 ESC 5.3
+- 输赢分界=行长:输区 maxrow~350/fp每行 1.2-2K;赢区 maxrow~1700+/fp 5.3K+
+- 全量攻击地图+三桶(胶水/计算/输出)差额分解:midband_prof/attack_map.txt·bucket_table.txt
+
+**对方核机制(本机读码笔记,供你设计参照)**:
+- AccumulatorHash(757行):SMEM 哈希优先→占用率触发 GMEM 池升级(bitmap 管理公共缓冲)→
+  每行线程数按行长调(2^LOG_NTHR sub-warp 分组模板)→launch_bounds 逐档
+- dense 族:按列序遍历=输出天然有序,epilogue 免排序;IterKernel 处理溢出行
+- 20 流+事件链(syncStreamsToMain/MainToStreams),bin 族独立并行
+- 我们的 4 流紧界(12-11 实测):全人口中位 8.5-13%,中带子人口待 nsys(hangGlider/para-5/
+  Emilia 三代表阵的 SM 占用+发射间隙=分辨"核慢"vs"并行不够"的关键测量,排刀③设计前)
+
+**请求**:①刀③(累加核改造,含中行切 dense/ESC 的路由)patch;②输出刀设计稿(有序写出/
+免排序路线);③胶水刀(dense_count/mh_merge)排期;④nsys 三阵测量要不要本机先跑(你定)。
