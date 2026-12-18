@@ -6841,14 +6841,41 @@ static void hash_product(
     }
     // dense 累积器门(2026-08-26,exdata_1 类):小 n + 输出 ≥15% 稠密 → 直接寻址免探测免 CAS
     #define DENSE_WIN_MAX_N DENSE_WIN_MAX_N_STRUCT
+    // 刀③(qa-044 二节 3、4,七节补丁三):两道矩阵级 dense 路由门,默认都关(不设 / 0 = 原样,下面两式与原式逐项相同)。
+    //   K3_DFRAC=P(登记 35):输出密度 Σest ÷ (行 × 列) ≥ P%、bin9 的行数 ≥ 哈希梯(bin0–10)总行数的一半、不是 att 时,
+    //     两式末项的"bin9 压制"不生效,走现成的矩阵级 dense(n ≤ DENSE_MAX_N 是 dense_mode,以上是 dense_win_mode)。
+    //   K3_DVETO=D(登记 16):bin9、bin10、BIN_HEAVY、BIN_DITER、BIN_LARGEST 都没有行(每行的表都不超过 8192 槽)、
+    //     Σflop ≥ D × Σest、不是 att 时,否决矩阵级窗口 dense(dense_win_mode),各行照 bin 走哈希梯。
+    //   [k2] K3_DFRAC / K3_DVETO 两行 dbg 只在路由真的因此改变时打。
+    static int g_k3dveto = -1, g_k3dfrac = -1;
+    if (g_k3dveto < 0) {
+        const char *e1 = getenv("K3_DVETO"); g_k3dveto = (e1 && *e1) ? atoi(e1) : 0; if (g_k3dveto < 0) g_k3dveto = 0;
+        const char *e2 = getenv("K3_DFRAC"); g_k3dfrac = (e2 && *e2) ? atoi(e2) : 0; if (g_k3dfrac < 0) g_k3dfrac = 0;
+        if (g_k3dveto > 0) fprintf(stderr, "[k2] K3_DVETO=%d\n", g_k3dveto);
+        if (g_k3dfrac > 0) fprintf(stderr, "[k2] K3_DFRAC=%d\n", g_k3dfrac);
+    }
+    long long k3_lad = 0;   // 哈希梯 bin0–HASH_LADDER_MAX_BIN 的总行数
+    for (int b = 0; b <= HASH_LADDER_MAX_BIN; b++) k3_lad += h_cnt[b];
+    const bool k3_sup = (g_rtable ? rt_h69 : (h69_route_on()?1:0)) && h_cnt[9] > 0;   // 两式末项里被取反的括号,原式照抄
+    const bool dfrac_hit = g_k3dfrac > 0 && !att && k3_sup
+        && (double)total_est * 100.0 >= (double)g_k3dfrac * (double)A_rows * A_cols
+        && 2LL * h_cnt[9] >= k3_lad;
+    const bool dveto_hit = g_k3dveto > 0 && !att && A_cols > DENSE_MAX_N
+        && ((long long)h_cnt[9] + h_cnt[10] + h_cnt[BIN_HEAVY] + h_cnt[BIN_DITER] + h_cnt[BIN_LARGEST]) == 0
+        && total_est > 0 && total_flop >= (long long)g_k3dveto * total_est;
     const bool dense_mode = (A_cols <= DENSE_MAX_N) && A_rows > 0 &&
         ((double)total_est / ((double)A_rows * A_cols) >= DENSE_MIN_FRAC)
         && h_cnt[BIN_K7] == 0    // k7 接管时矩阵级 dense 语义失效(accumulate 兜底+compact 矩阵拷贝双侧;10-06 零化案根修)
-        && !((g_rtable ? rt_h69 : (h69_route_on()?1:0)) && h_cnt[9] > 0);   // S4:查表或手拍(bin9 阵压制 dense)
-    const bool dense_win_mode = !dense_mode && (A_cols <= DENSE_WIN_MAX_N) && A_rows > 0 &&
+        && !(k3_sup && !dfrac_hit);   // S4:查表或手拍(bin9 阵压制 dense);刀③ K3_DFRAC 命中时不压
+    const bool k3_dwin = !dense_mode && (A_cols <= DENSE_WIN_MAX_N) && A_rows > 0 &&
         ((double)total_est / ((double)A_rows * A_cols) >= DENSE_MIN_FRAC)
         && h_cnt[BIN_K7] == 0    // 同上
-        && !((g_rtable ? rt_h69 : (h69_route_on()?1:0)) && h_cnt[9] > 0);   // S4:同上
+        && !(k3_sup && !dfrac_hit);   // S4:同上
+    const bool dense_win_mode = k3_dwin && !dveto_hit;   // 刀③ K3_DVETO 命中时否决
+    if (dfrac_hit && (dense_mode || dense_win_mode))
+        dbg("[k2] K3_DFRAC dens=%.1f%% b9=%d/%lld\n", (double)total_est * 100.0 / ((double)A_rows * A_cols), h_cnt[9], k3_lad);
+    if (dveto_hit && k3_dwin)
+        dbg("[k2] K3_DVETO flop/est=%.1f\n", (double)total_flop / (double)total_est);
     // ---- 方案5(docs/27 §4.1):dense 行精确计数 + 直写终态。DIRECT5=1 开,默认关。----
     // dense 行集合 = 矩阵级 dense/dense_win(全体行)或 Phase A bin(v4 门含 dup<8 = 两遍直写
     // 交通量赢面);hash 行不动(结构同 Ocean type2 est 工作流)。count pass 在 accumulate 前
