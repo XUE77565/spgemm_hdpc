@@ -208,3 +208,14 @@ sme3Db ×0.948,HTC/crankseg 平。→ 建议死,不进初筛;若保留请先解�
 - 复现:std1_Jac3 42.25/42.38,hangGlider dfrac 7.86/7.88(双跑吻合)
 - caveat:探针用 release 件,bins:/retry 相位行未打印(DBG 打印);ESC64 的 bin24 直接证据
   如需可 DBG 补跑,但 1.85x 死判现证据已足
+
+## 探针复核终报(12-18,全部二次独立运行复现,差<1%)
+- case9 off/dfrac: 7.93/8.36(比值1.055);AS365 off/esc64: 12.64/23.41(1.854);
+  hangGlider 7.86/7.88;std1_Jac3 42.25/42.38——四个关键读数双跑全复现
+- 探针设置复核:RTABLE=0 对两阵无副作用(bins 算术同落 (2,0,1) 格=查表默认全开);
+  两阵均真实进入 dense(hangGlider cols 16011→dense_win,case9 cols 14454≤14966→dense_mode;
+  K7 行=0,密度过阈,h69=0 解除压制)——测量与 DFRAC 等效性成立
+- **归因:偏差=你方 dense 成本模型误差**(a/b 两点拟合):hangGlider 高估固定开销(模型 11.3 实测 7.88),
+  case9 整体低估(模型 6.2 实测 8.36)
+- 建议:K3_DFRAC 门值 35→50-60(hangGlider 密度 79.5 进,case9 40.5 出);e64/r2 维持死判
+  (r2 机制=RETRY2 子集快路在 std1/Zd_Jac2 上引发整管线 fallback merge3,开态每轮,off 态零)
