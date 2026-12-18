@@ -8651,6 +8651,32 @@ static void hash_product(
             if (d_retry_needs_sort) {
                 // docs/54:retry 免排序路径 —— hash_global 乱序输出 → csort 善后
                 if (d_retry_n > 0 && d_retry_n <= A_rows) {
+                    // 刀③(qa-044 二节 2、七节补丁一;K3_RETRYCS=1 开,不设 / 0 = 原样):重试行按实际行长分流——
+                    // row_nnz ≤ CSC_CAP(2048)的走计数排序载体(bin5/bin6 的现役载体),其余照旧走下面那一句。
+                    // 两个载体的契约相同:按行号取 row_off/row_nnz/row_ptr,键的低 32 位当列号,有序写 dC;
+                    // 计数排序要求行长 ≤ CAP(分流保证)、键互不相同(重试表的 CAS 保证)。多一次同步,只在有重试行时付。
+                    static int g_k3rcs = -1;
+                    if (g_k3rcs < 0) {
+                        const char *e = getenv("K3_RETRYCS"); g_k3rcs = (e && *e && atoi(e) > 0) ? 1 : 0;
+                        if (g_k3rcs) fprintf(stderr, "[k2] K3_RETRYCS=1\n");
+                    }
+                    if (g_k3rcs) {
+                        int *rs = decltype(rs)(dev_alloc((size_t)(2 + 2 * d_retry_n) * sizeof(int)));   // 两个计数 + 两张行表
+                        CHECK_CUDA(cudaMemsetAsync(rs, 0, 2 * sizeof(int)));
+                        cs_part_kernel<<<(d_retry_n + 255) / 256, 256>>>(d_retry_rows, d_retry_n, d_row_nnz, CSC_CAP, rs, rs + 1, rs + 2, rs + 2 + d_retry_n);
+                        int h2[2];
+                        CHECK_CUDA(cudaMemcpyAsync(h2, rs, 2 * sizeof(int), cudaMemcpyDeviceToHost));
+                        CHECK_CUDA(cudaDeviceSynchronize());
+                        if (h2[0] > 0)
+                            launch_csort_counting<CSC_TPB, CSC_CAP>(h2[0], rs + 2, d_retry_off, d_row_nnz, dC_rp,
+                                          d_retry_key, d_retry_val, dC_ci, d_val, nullptr);
+                        if (h2[1] > 0)
+                            launch_csort<CSORT_TPB_B, CSORT_IPT_B>(h2[1], rs + 2 + d_retry_n, d_retry_off, d_row_nnz, dC_rp,
+                                          (unsigned long long*)d_retry_key, (double*)d_retry_val,
+                                          dC_ci, d_val, nullptr);
+                        dbg("[k2] K3_RETRYCS lo=%d hi=%d\n", h2[0], h2[1]);
+                        dev_free(rs);
+                    } else
                     // 用适中的 csort 配置(retry 行的 row_nnz 通常 ≤ 16384)
                     launch_csort<CSORT_TPB_B, CSORT_IPT_B>(d_retry_n, d_retry_rows, d_retry_off, d_row_nnz, dC_rp,
                                           (unsigned long long*)d_retry_key, (double*)d_retry_val,
