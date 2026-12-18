@@ -1,0 +1,223 @@
+qa-044 刀③ 补丁二:中行瘦核(开关 K3_MID,默认 0 = 原样)。设计见 dialog/qa-044-knife3-design.md 二节 1、七节补丁二。只改 src/spgemm_kernel_hash.cu。
+次序:打在补丁一之后(基 = spgemm_kernel_hash.cu 9f6d64d8bfa705798179563cc522334fa6bb161a)。
+应用后 blob(git hash-object)应为:
+  src/spgemm_kernel_hash.cu   76082f618ac8e4d35bf16b51219718dd1e55fc46
+patch-id(git patch-id --stable):191627ec577da9e5d77bac4bd705f36f0ab3d85c
+新核 hash_mid_kernel<LOG_NTHR, HT_P, B16ON, INPL> 定义在 hash_bm2_kernel 之后(两个 TU 共享的 device 模板区),只在 TU-61 的 hash_accum_c61 里发射,
+  共四个实例:<6, 512, 0/1, 1>(bin4,64 线程)与 <7, 1024, 0/1, 0>(bin5,128 线程);动态 SMEM 6144 / 12288 B,不加 cudaFuncSetAttribute。
+  hash_heavy_kernel 的定义与基逐字相同。
+不设 / 0:mid4、mid5 恒假,hh_flip 与原式相同,发射走原来那一串 HH_LAUNCH(原文一字未改,只是前面多了一个 if 的 else)。调用、次序、dbg 行不变。
+K3_MID=1 / 2 / 3(位掩码,1 = bin5,2 = bin4):被门普查整 bin 翻掉(hh_leg = 1)、不是 att、没开 SPEC99_OCH 的 bin5 / bin4 改发 hash_mid_kernel,
+  这个 bin 不再发 hash_heavy。bin4(INPL = 1)表内原地紧缩再秩排序、有序写 tmp,hh_flip 仍为 2(收尾直拷);
+  bin5(INPL = 0)无序紧缩写 tmp,hh_flip 改为 1(收尾对整个 bin 发 launch_csort_counting<CSC_TPB, CSC_CAP>)。收尾侧代码不改。
+  进程里第一次用到时 stderr 多一行 "[k2] K3_MID=<值>";DBG 件每次改发前多一行 "[k2] K3_MID bin=<4 或 5> rows=<行数>"。
+没有在我方机器上编译、运行或做语法检查;只核了 git apply --check、应用后的 blob 与 patch-id,以及 hash_heavy_kernel 的定义与基逐字相同。
+
+diff --git a/src/spgemm_kernel_hash.cu b/src/spgemm_kernel_hash.cu
+index 9f6d64d8bfa705798179563cc522334fa6bb161a..76082f618ac8e4d35bf16b51219718dd1e55fc46 100644
+--- a/src/spgemm_kernel_hash.cu
++++ b/src/spgemm_kernel_hash.cu
+@@ -4745,6 +4745,147 @@ __global__ __launch_bounds__((1 << LOG_NTHR), (2048 >> LOG_NTHR)) void hash_bm2_
+     }
+ }
+ 
++// ═════ 刀③(qa-044 二节 1、七节补丁二):中行瘦核 hash_mid_kernel ═════
++// K3_MID 打开、且 bin4/bin5 被门普查整 bin 翻(hh_leg=1)时,代替 hash_heavy_kernel 发射;hash_heavy_kernel 本体一字不动。
++// 一行一块。累加环照 hash_heavy 抄(Knuth 乘法取槽、2 的幂掩码、线性探测、满表登记溢出);分组同其组自适应,改 32 位算术;
++// 不做 k 序旋转,按原次序走。不读 g_hh_sorted_d、g_fus_unsort_d。只在 TU-61 实例化(hash_accum_c61 里的发射)。
++//   INPL=0(bin5:<7,1024>,128 线程):无序紧缩写 tmp,票号取自 SMEM 计数器,末尾写一次 row_nnz;收尾侧 hh_flip=1 → 整 bin 计数排序。
++//   INPL=1(bin4:<6,512>,64 线程):表内原地紧缩,再 O(k²) 秩排序,有序写 tmp(同融合行契约:row_nnz=k;k>槽宽登记溢出、不写输出)。
++// 动态 SMEM = HT_P × 12 B(列 int + 值 double),不到 48 KB,不用 opt-in。
++template<int LOG_NTHR, int HT_P, int B16ON, int INPL>
++__global__ __launch_bounds__((1 << LOG_NTHR), (2048 >> LOG_NTHR)) void hash_mid_kernel(
++    const int *__restrict__ A_rp, const int *__restrict__ A_ci, const double *__restrict__ A_val,
++    const int *__restrict__ B_rp, const int *__restrict__ B_ci, const double *__restrict__ B_val,
++    const uint4 *__restrict__ B16,
++    const int *row_ids, const long long *d_off,
++    unsigned long long *tmp_key, double *tmp_val, int *row_nnz,
++    int *overflow_flag, int *ovf_rows, int *ovf_cnt, int *row_ovf,
++    const int *d_flop, const int *d_maxbl, unsigned long long *rowtime)
++{
++    static_assert(HT_P > 0 && (HT_P & (HT_P - 1)) == 0, "hash_mid_kernel: HT_P must be a power of 2");
++    static_assert(HT_P % (1 << LOG_NTHR) == 0, "hash_mid_kernel: HT_P must be a multiple of the block width");
++    extern __shared__ __align__(8) int smem_mid[];          // [HT_P] 列 | [HT_P] 值(HT_P 为偶数,值区 8B 对齐)
++    __shared__ int s_cnt;                                   // 提取用的票号计数器
++    const int tid = threadIdx.x;
++    const unsigned long long rt0 = rowtime ? clock64() : 0;
++    int *sh_col = smem_mid;
++    double *sh_val = (double *)(smem_mid + HT_P);
++    for (int s = tid; s < HT_P; s += blockDim.x) { sh_col[s] = -1; sh_val[s] = 0.0; }   // 清表(同 hash_heavy)
++    if (tid == 0) s_cnt = 0;
++    __syncthreads();                                       // 栅栏 1
++
++    const int i = row_ids[blockIdx.x];
++    const int rs = A_rp[i], re = A_rp[i + 1];
++    const long long base = d_off[i];
++    const int cap = (int)(d_off[i + 1] - d_off[i]);       // 行 est 槽宽
++    if (tid == 0) row_nnz[i] = 0;
++
++    {   // 分组:同 hash_heavy 的组自适应,只把 64 位除法与 max_sub、iters 改成 32 位(d_flop 本来就是 int)
++        const int a_len = re - rs;
++        const int prods = d_flop[i];
++        const int max_bl = d_maxbl[i] + 1;
++        int avg = (int)((unsigned)max(prods - max_bl, 0) / (unsigned)max(a_len - 1, 1));
++        if (avg < 1) avg = 1;
++        int lg = 31 - __clz((unsigned)avg);
++        if (lg < 2) lg = 2;
++        if (lg > LOG_NTHR) lg = LOG_NTHR;
++        int max_sub = (max_bl + (1 << lg) - 1) >> lg;
++        int iters = (a_len + (1 << (LOG_NTHR - lg)) - 1) >> (LOG_NTHR - lg);
++        while (max_sub > iters * 2 && lg < LOG_NTHR) {      // 组太小:最长 B 行拖尾
++            lg++; max_sub = (max_bl + (1 << lg) - 1) >> lg;
++            iters = (a_len + (1 << (LOG_NTHR - lg)) - 1) >> (LOG_NTHR - lg);
++        }
++        while (iters > max_sub * 2 && lg > 2) {             // 组太大:A 侧并行度浪费
++            lg--; max_sub = (max_bl + (1 << lg) - 1) >> lg;
++            iters = (a_len + (1 << (LOG_NTHR - lg)) - 1) >> (LOG_NTHR - lg);
++        }
++        const int group_size = 1 << lg;
++        const int num_groups = blockDim.x >> lg;
++        const int my_group = tid >> lg;
++        const int my_id = tid & (group_size - 1);
++
++        for (int p = rs + my_group; p < re; p += num_groups) {   // 原次序,没有 cnt / rot / stride / 取模
++            const int k = A_ci[p];
++            const double a_ik = A_val[p];
++            const int ks = B_rp[k], ke = B_rp[k + 1];
++            for (int q = ks + my_id; q < ke; q += group_size) {
++                int j; double bv;
++                if (B16ON) {                       // 交织 B:一次 128b 携带 col+val
++                    const uint4 e = B16[q];
++                    j = (int)e.x; bv = __hiloint2double(e.w, e.z);
++                } else { j = B_ci[q]; bv = B_val[q]; }
++                const double v = a_ik * bv;
++                constexpr unsigned HH_MSK = (unsigned)(HT_P - 1);
++                unsigned slot = ((unsigned)(j * 2654435761u)) & HH_MSK;
++                int probes = 0;
++                while (true) {
++                    const int entry = sh_col[slot];
++                    if (entry == j) { atomicAdd(&sh_val[slot], v); break; }
++                    if (entry == -1) {
++                        const int prev = atomicCAS(&sh_col[slot], -1, j);
++                        if (prev == -1 || prev == j) { atomicAdd(&sh_val[slot], v); break; }
++                    }
++                    slot = (slot + 1) & HH_MSK;
++                    if (++probes >= HT_P) {                 // 满表:retry 机具(同 hash_heavy)
++                        atomicExch(overflow_flag, 1);
++                        if (!atomicExch(&row_ovf[i], 1)) { const int p2 = atomicAdd(ovf_cnt, 1); ovf_rows[p2] = i; }
++                        break;
++                    }
++                }
++            }
++        }
++    }
++    __syncthreads();                                       // 栅栏 2
++
++    if (INPL == 0) {
++        // 无序紧缩写(同 hash_heavy 的 legacy 提取,票号改用 SMEM 计数器)
++        for (int s = tid; s < HT_P; s += blockDim.x) {
++            if (sh_col[s] != -1) {
++                const int pos = atomicAdd(&s_cnt, 1);
++                if (pos >= cap) {                          // est 低估:槽宽外不写,交 retry 机具
++                    atomicExch(overflow_flag, 1);
++                    if (!atomicExch(&row_ovf[i], 1)) { const int p2 = atomicAdd(ovf_cnt, 1); ovf_rows[p2] = i; }
++                    break;
++                }
++                tmp_key[base + pos] = ((unsigned long long)i << 32) | (unsigned int)sh_col[s];
++                tmp_val[base + pos] = sh_val[s];
++            }
++        }
++        __syncthreads();
++        if (tid == 0) row_nnz[i] = s_cnt;                  // 溢出行会被 retry 覆盖
++    } else {
++        // 原地紧缩(同 Ocean compactAndSort):每轮读一个块宽的槽,过栅栏,把非空的写回表的前部。
++        // 不变式:本轮写的位置 pos < 到本轮为止读过的非空槽数 ≤ (轮号 + 1) × 块宽,这些槽都已读完;
++        // 下一轮读的槽都在 (轮号 + 1) × 块宽 及之后。所以每轮一个栅栏就够。
++        for (int b0 = 0; b0 < HT_P; b0 += blockDim.x) {
++            const int c = sh_col[b0 + tid];
++            const double v = sh_val[b0 + tid];
++            __syncthreads();                               // 本轮的槽全部读完
++            if (c != -1) { const int pos = atomicAdd(&s_cnt, 1); sh_col[pos] = c; sh_val[pos] = v; }
++        }
++        __syncthreads();
++        const int kf = s_cnt;
++        if (tid == 0) row_nnz[i] = kf;                     // 溢出行会被 retry 覆盖
++        if (kf > cap) {                                    // est 低估:登记溢出,不写输出
++            if (tid == 0) {
++                atomicExch(overflow_flag, 1);
++                if (!atomicExch(&row_ovf[i], 1)) { const int p2 = atomicAdd(ovf_cnt, 1); ovf_rows[p2] = i; }
++            }
++        } else {
++            // 秩排序:表内键互不相同(CAS 去重),"比我小的键数"就是位次,是 [0, kf) 上的一一对应
++            for (int x = tid; x < kf; x += blockDim.x) {
++                const int my = sh_col[x];
++                int r = 0;
++                for (int y = 0; y < kf; y++) r += ((unsigned)sh_col[y] < (unsigned)my);
++                tmp_key[base + r] = ((unsigned long long)i << 32) | (unsigned int)my;
++                tmp_val[base + r] = sh_val[x];
++            }
++        }
++    }
++    __syncthreads();
++    if (rowtime && tid == 0) rowtime[i] = clock64() - rt0;   // 完整核时间(含提取),同 hash_heavy 口径
++}
++
+ // ===== P1 TU-61 出口(study/58 附录A.1 v2)=====
+ // cutover 段将在此移入 bi≥4 accumulate 梯(HashAccumCtx + 名字别名,移动体文本不动)
+ // + HH_SORTED loader(本 TU cubin 的 g_hh_sorted_d 副本,探针P3)+ TB_TAG 版 SPA_LAUNCH0。
+@@ -5498,6 +5639,12 @@ void hash_accum_c61(HashAccumCtx &c, int bi) {
+                     if (g_h55 < 0) { const char *e = getenv("HASH_H55"); g_h55 = (e && *e) ? atoi(e) : 1; }   // Gv3v2 转正默认 1;HASH_H55=0 逃生门
+                     static int g_h69 = -1;   // 刀①'(study/59):bin9→HH(16253) 默认 1(五阵定谳 §刀①');bin6→HH(2719) 需 H69=2(未验证人口不默认翻);HASH_H69=0 逃生门
+                     if (g_h69 < 0) { const char *e = getenv("HASH_H69"); g_h69 = (e && *e) ? atoi(e) : 1; }
++                    static int g_k3mid = -1;   // 刀③(qa-044 二节 1、七节补丁二):K3_MID 位掩码,1=bin5、2=bin4、3=两样;不设 / 0 = 原样
++                    if (g_k3mid < 0) {
++                        const char *e = getenv("K3_MID"); g_k3mid = (e && *e) ? atoi(e) : 0;
++                        if (g_k3mid < 0) g_k3mid = 0;
++                        if (g_k3mid > 0) fprintf(stderr, "[k2] K3_MID=%d\n", g_k3mid);
++                    }
+                     // AI Router 部署试点覆写:优先级=显式env > AI > 默认(静态只判一次env是否显式设置)
+                     static int s_env_h45 = -1, s_env_h55 = -1, s_env_h69 = -1;   // -1=未显式
+                     if (s_env_h69 < 0) {
+@@ -5532,8 +5679,12 @@ void hash_accum_c61(HashAccumCtx &c, int bi) {
+                             dbg("[%s] Gv4 门普查: bin%d 门控Σflop=%lld / 总%lld → HH legacy提取(位图免)\n", tag, bi, h_gf[0], h_gf[1]);
+                         }
+                     }
++                    // 刀③ K3_MID:被普查翻掉的 bin5 / bin4 改发 hash_mid_kernel(下面 HH_LAUNCH 那一串之前)。两个量都为假时下一行
++                    // 的 hh_flip 与原式相同。bin5 换成无序写 → hh_flip=1(收尾整 bin 计数排序);bin4 仍是有序写 → hh_flip=2(直拷)。
++                    const bool mid5 = (g_k3mid & 1) && hh_elig && hh_leg && bi == 5 && !att && !g_s99och;
++                    const bool mid4 = (g_k3mid & 2) && hh_elig && hh_leg && bi == 4 && !att && !g_s99och;
+                     c.hh_used = (hh_elig && !hh_leg) ? 1 : 0;   // Gv4 出参:本 bin 实际走位图有序直写?
+-                    c.hh_flip = hh_leg ? ((bi == 4 || bi == 5) ? 2 : 1) : 0;   // Gv4.1/Gv5a:1=legacy+载体;2=fused 排序直写(bins4/5,study/69 刀一)→compact 走 copy
++                    c.hh_flip = hh_leg ? ((bi == 4 || (bi == 5 && !mid5)) ? 2 : 1) : 0;   // Gv4.1/Gv5a:1=legacy+载体;2=fused 排序直写(bins4/5,study/69 刀一)→compact 走 copy;刀③ mid5 → 1
+                     // 想法二 v3(study/69 §二十八):两遍式独立核,opt-in。HH_BM2 未设/0(默认)时 c.rows2 为空,本段不执行,
+                     // 下面的 hash_heavy 发射与改动前逐字相同。划分已由 hash_product 在 binning 后做好(c.rows2:本 bin 的
+                     // 行表,前 b_tr 行=合格行);这里只做 bin 级取舍:当前形态允许(位图形态;或 HH_BM2_L1=1 时的 legacy
+@@ -5617,6 +5768,28 @@ void hash_accum_c61(HashAccumCtx &c, int bi) {
+                         // 195+32KB=227.8≤232448B 极限压线,单块/SM 本就如此);occupancy:bin4 6+8=14KB
+                         // →16 块=线程帽不降,bin7 56KB/4 块、bin8 112KB/2 块皆不变(电池复核)
+                         // Gv4.1:hh_leg=1 时发射免位图 smem(=原几何,与基线逐位同形态)
++                        if (n > 0 && (mid4 || mid5)) {   // 刀③ K3_MID:这个 bin 只发 hash_mid_kernel,不再发 hash_heavy(动态 SMEM < 48 KB,不 opt-in)
++                            dbg("[k2] K3_MID bin=%d rows=%d\n", bi, n);
++                            if (mid4) {   // bin4:64 线程、512 槽(6 KB)、每 SM 32 块;原地紧缩 + 秩排序,有序写
++                                if (dB16) hash_mid_kernel<6, 512, 1, 1><<<n, 64, 512 * 12, cur_s>>>(
++                                    dA_rp, dA_ci, dA_val, dB_rp, dB_ci, dB_val, dB16, rows_ptr, d_off,
++                                    d_tmp_key, d_tmp_val, d_row_nnz, d_overflow, d_ovf_rows, d_ovf_cnt, d_row_ovf,
++                                    d_flop, d_maxbl, d_rt);
++                                else      hash_mid_kernel<6, 512, 0, 1><<<n, 64, 512 * 12, cur_s>>>(
++                                    dA_rp, dA_ci, dA_val, dB_rp, dB_ci, dB_val, nullptr, rows_ptr, d_off,
++                                    d_tmp_key, d_tmp_val, d_row_nnz, d_overflow, d_ovf_rows, d_ovf_cnt, d_row_ovf,
++                                    d_flop, d_maxbl, d_rt);
++                            } else {      // bin5:128 线程、1024 槽(12 KB)、每 SM 16 块;无序写,交计数排序载体
++                                if (dB16) hash_mid_kernel<7, 1024, 1, 0><<<n, 128, 1024 * 12, cur_s>>>(
++                                    dA_rp, dA_ci, dA_val, dB_rp, dB_ci, dB_val, dB16, rows_ptr, d_off,
++                                    d_tmp_key, d_tmp_val, d_row_nnz, d_overflow, d_ovf_rows, d_ovf_cnt, d_row_ovf,
++                                    d_flop, d_maxbl, d_rt);
++                                else      hash_mid_kernel<7, 1024, 0, 0><<<n, 128, 1024 * 12, cur_s>>>(
++                                    dA_rp, dA_ci, dA_val, dB_rp, dB_ci, dB_val, nullptr, rows_ptr, d_off,
++                                    d_tmp_key, d_tmp_val, d_row_nnz, d_overflow, d_ovf_rows, d_ovf_cnt, d_row_ovf,
++                                    d_flop, d_maxbl, d_rt);
++                            }
++                        } else
+                         if (n > 0) {   // 想法二 v3:合格行全被两遍式核吃完时 n=0,不发射空网格(默认路径 n 恒 >0)
+                         if (bi == 7)      HH_LAUNCH(9, 4096, 2048, hh_leg, 0);
+                         else if (bi == 8) HH_LAUNCH(10, 8192, 4096, hh_leg, 0);

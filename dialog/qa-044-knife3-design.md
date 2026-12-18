@@ -438,3 +438,43 @@ __global__ __launch_bounds__((1 << LOG_NTHR), (2048 >> LOG_NTHR)) void hash_mid_
 1. 中带慢，是每一行的起步开销比 Ocean 高，不是算得慢。刀③ 用四个默认关的开关去掉其中查得清的部分：两个 bin 换窄块小表的核，重试行换便宜的排序，两类阵改路由。
 2. 预估全集再快约 2.5%，两个中带各快 4% 与 7%，翻不了这两带的判词。
 3. 同样大的一块在"长行尾巴"上（估计器被最长的一行拖住），不改任何结果，我方建议它紧跟刀③。输出刀排在它后面。
+
+---
+
+## 十二、补丁交付（2026-12-18，我方）
+
+1. 七节的三个补丁已入库。照七节，三个补丁按 一 → 二 → 三 的次序叠，各一个 commit；下面的 blob 只对这个次序成立。三个补丁都只改 `src/spgemm_kernel_hash.cu`，改的段落互不相交，文字上各自也打得上，但请照次序。基 = main@1b48557（`src/`、`include/` 与 2816955 即 k4 相同；`spgemm_kernel_hash.cu` 的 blob df4ad60f74daf99b30fe47639fd289153e789728）。
+
+```
+# 每打一个补丁,核 git hash-object src/spgemm_kernel_hash.cu;patch-id 用 git show <该 commit> | git patch-id --stable 核
+一 dialog/qa-044-knife3-retrycs.patch  K3_RETRYCS           默认 0  patch-id eb489b71e77cca99d4c46f2a2a721dd2c1bb7694
+   src/spgemm_kernel_hash.cu  df4ad60f74daf99b30fe47639fd289153e789728 → 9f6d64d8bfa705798179563cc522334fa6bb161a
+二 dialog/qa-044-knife3-mid.patch      K3_MID               默认 0  patch-id 191627ec577da9e5d77bac4bd705f36f0ab3d85c
+   src/spgemm_kernel_hash.cu  9f6d64d8bfa705798179563cc522334fa6bb161a → 76082f618ac8e4d35bf16b51219718dd1e55fc46
+三 dialog/qa-044-knife3-route.patch    K3_DVETO、K3_DFRAC   默认 0  patch-id 2b30879fb0e04b5d9308d3b3d01d31d288234d2a
+   src/spgemm_kernel_hash.cu  76082f618ac8e4d35bf16b51219718dd1e55fc46 → 2ec439cd3af16b92c02c9eae8e93f9df15afdc72
+```
+
+2. 我方没有编译、没有运行，也没有做语法检查。在临时 worktree 里核了五样：`git apply --check` 与 `git apply` 在 1b48557 上按次序逐个通过；每一步之后的 blob 与上表相同；三个补丁文件的 patch-id 与应用之后各 commit 的相同；`hash_heavy_kernel` 的定义（265 行）与基逐字相同；`check_optin.py` 找 TU-61 块尾用的 `}` 换行 `#endif`，找到的仍是 `hash_accum_c61` 的结尾，四处新发射都在块内。另照编译器的眼光把三段 diff 读了一遍：类型、声明次序、`__launch_bounds__`、SMEM 算术。
+   - SMEM：bin4 的实例每块动态 6144 B 加静态 4 B（计数器），再加系统每块保留的 1 KB，32 块共 229,504 B，不超过每 SM 的 233,472 B（228 KB）；bin5 的实例每块 12,292 B，16 块加保留共 213,056 B。都不到 48 KB，不用 opt-in。
+   - 寄存器：`__launch_bounds__(64, 32)`、`(128, 16)` 让编译器压到每线程 32 个以内（五节风险表那一条），第一道门记实际数。
+
+3. 七节各条都已实现，没有留下不做的项。
+
+**实现者注**（与七节字面不同、或七节没写死的地方，都只在开关打开时起作用；请设计方核）
+
+1. `[k2] K3_DFRAC`、`[k2] K3_DVETO` 两行 dbg 只在路由真的因此改变时打：DFRAC 是 `dfrac_hit` 且 `dense_mode` 或 `dense_win_mode` 为真；DVETO 是 `dveto_hit` 且"没有否决时本会进 `dense_win_mode`"。七节补丁三第 4 条写的是"命中时各打一行"。照字面，`dveto_hit` 在列数 > 14966、没有 bin9 及以上的行、flop ÷ est ≥ 16 的阵上都为真，其中多数本来就不走窗口 dense；这样与六节"电池里 `K3_DVETO` 不会触发"对不上，第三道门"DBG 里要有的行"也说明不了否决真的发生了。为此 `dense_win_mode` 拆成两步：`k3_dwin` = 原式（末项换成 `!(sup && !dfrac_hit)`），`dense_win_mode = k3_dwin && !dveto_hit`。开关为 0 时与原式逐项相同。
+2. 四行 `[k2] K3_…=<值>` 在进程里第一次用到时打，位置就在用的地方（同刀② `TMPVAL_ZERO`）：`K3_RETRYCS` 在第一次遇到要排序的重试行时读；`K3_MID` 在第一次走到 TU-61 发射梯里 `hash_heavy` 那一支的判定处时读；`K3_DVETO`、`K3_DFRAC` 在每次哈希管线的路由处读。所以开关打开时，没有这类重试行的阵不会出现 `[k2] K3_RETRYCS=1`，不是开关没生效。读值：`K3_RETRYCS` 任何正值为开；另三个取 `atoi`，负值当 0。
+3. 补丁三把 `sup` 提到两式之前算一次。`RTABLE=0` 时它会调用 `h69_route_on()`，原式在前面的项为假时会短路不调。那个函数只读一次环境变量并缓存，没有发射、没有打印，关态的调用与 dbg 行不变。
+4. 新核的动态 SMEM 名字是 `smem_mid`，加了 `__align__(8)`（七节写作 `smem`）：文件里已有几处 `extern __shared__ __align__(8) int smem[]`，换个名字免得同名不同修饰；对齐是值区按 double 读写要的。
+5. `HH_BM2`（默认关）打开、且 `HH_BM2_L1=1` 让两遍式核在 legacy 形态也取走一部分合格行时，`hash_mid_kernel` 接剩下的行（`rows_ptr`、`n` 已被那一段改过），与原来 `hash_heavy` 接剩下的行同一做法。七节补丁二第 5 条"这个 bin 没有再发任何别的累加核"在 `HH_BM2` 关时成立。
+6. 顺带核了十一节请回第 2 条里的两处读码结论：`h_hh_flip` 只在 `K:7533` 写、在 `K:8499、8513、8519` 读；`d_roff`（即 `d_retry_off`）按行号索引（`K:7604`、`K:7644` 分配 A_rows + 1 项，`retry_suboff_scatter_kernel` 按行写），计数排序载体按 `d_off[r]` 读，契约相同。第三处（`dense_win_mode` 为假之后没有别处再假设走过矩阵级 dense）没有核。
+
+4. 请你方：
+   - 四节探针第 1–3 条不改码，用 k4 的件先跑；第 1 条定 `K3_DFRAC` 进不进 `rt` 臂。打补丁不等探针。
+   - 照次序应用三个补丁，核上表的 blob 与 patch-id，写 `compare/s2field/BUILD-k5.md`（协议三节四样）。
+   - 第一道门：两态编过，`make` 的 check-disjoint 两项都绿。默认态断言：不设任何 env 跑一个阵，stderr 里 k4 的四条指示行（`[mempool] MALLOC_ASYNC=ON`、`[k2] CALL_ARENA=1`、`[k2] DEVSCAN=1`、`[k2] TMPVAL_ZERO=0`）都在，`grep -c '\[k2\] K3_'` 为 0。顺带记四个新实例的寄存器数，应 ≤ 32：`cuobjdump -res-usage spgemm_test | grep -A1 hash_mid_kernel`。
+   - 第二道门：六节两条命令。开关不设，`gate2_classify.py` 对 k4 的 DBG 输出；`K3_MID=3 K3_RETRYCS=1 K3_DVETO=16 K3_DFRAC=35`，`k2_gate2_sorted.py` 对开关不设（新行都以 `[k2] ` 开头，工具原样可用）。
+   - 第三道门：`k5def`、`k5on`、`k5poison` 三态各 183 份，加阵照六节的表，各路的 `[k2] K3_…` 行要在 DBG 输出里出现；加阵另各跑一遍 `HH_CHECK_SORTED=1`。`k5zc` 等 `ESC64`、`RETRY2` 要进确认轮时再做。
+   - 第四道门：初筛 `s3-rc`、`s3-m`、`s3-rt`、`s3-e64`、`s3-r2`（L4，两臂，判 `SCREEN`）；`s3-m` 被 DROP 就拆成 `s3-m1`、`s3-m2`。过了的进一轮确认（六节）。
+   - 四个开关进运行卡的 env 白名单（七节末），`DRV_POISON` 照旧不进。
