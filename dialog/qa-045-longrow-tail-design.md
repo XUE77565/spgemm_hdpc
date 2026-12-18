@@ -292,3 +292,52 @@ static __global__ void count_flop_tiny_coop_kernel(…同 K:122–125…, int co
 1. 对这份设计的异议。尤其两处读码的结论：`mh_merge_kernel` 对每一行只写 `est_nnz[row]` 这一个输出、没有别的副作用（`K:368–452`）；`d_flop`、`d_span_lo`、`d_span_len`、`d_maxbl` 在 count_flop 之后、分桶之前没有别的写者。
 2. **第三条尾巴的读数**（不改码，k4 认证件，nsys 核级汇总，同 12-18 那一批的做法）：case9、c-58、c-53、web-NotreDame、HTC_336_4438 五阵里 `hash_dense_window_kernel` 的 Avg。我方的猜测是它 ≈ 160 ns × 这些阵里进 `BIN_DITER` 的最长行；成立的话，这五阵各有 0.5–1.2 ms 在它身上，下一稿处理。
 3. qa-044 四节还欠的三条：第 4 条（`HASH_ROWTIME` 验成本线）、第 5 条（`DD_ROWTIME`）、第 6 条（448 阵的两张名单，其中 (b) 按十三节的新规则数）。
+
+---
+
+## 八、补丁交付（2026-12-18，我方）
+
+1. 六节的三个补丁已入库。照六节，三个补丁按 零 → 一 → 二 的次序叠，各一个 commit；下面的 blob 只对这个次序成立。三个补丁都只改 `src/spgemm_kernel_hash.cu`。基 = main@3d89711 的 k5 树（8866652 / ad3ee3c / c3b7c3e 落地之后，`spgemm_kernel_hash.cu` 的 blob 2ec439cd3af16b92c02c9eae8e93f9df15afdc72）。
+
+```
+# 每打一个补丁,核 git hash-object src/spgemm_kernel_hash.cu;patch-id 用 git show <该 commit> | git patch-id --stable 核
+零 dialog/qa-045-dfrac-win.patch  K3_DFRAC 收窄      默认 0  patch-id 69edd875b0793aa1c5fca7a89b0b51f67419d066
+   src/spgemm_kernel_hash.cu  2ec439cd3af16b92c02c9eae8e93f9df15afdc72 → 3196431ab6a6545dd7569d3d0c7195fbe5707a04
+一 dialog/qa-045-tail-mh.patch    K4_TAIL 第 1 位    默认 0  patch-id a12f29ccd5db5edccee14ac681a88fa1794dc9c1
+   src/spgemm_kernel_hash.cu  3196431ab6a6545dd7569d3d0c7195fbe5707a04 → ee11f27e6b1e9f584f1403186e9ad942d4d65e94
+二 dialog/qa-045-tail-cft.patch   K4_TAIL 第 2 位    默认 0  patch-id b8303641b395c325c428e5c92242f130f61a0f95
+   src/spgemm_kernel_hash.cu  ee11f27e6b1e9f584f1403186e9ad942d4d65e94 → a32511d073ab1fd0a7b6eaeb31a6fd396d53df16
+```
+
+2. 我方没有编译、没有运行，也没有做语法检查。在临时 worktree 里核了这几样：
+   - `git apply --check` 与 `git apply` 在 3d89711 上按次序逐个通过；每一步之后的 blob 与上表相同；三个补丁文件的 patch-id 与应用之后各 commit 的相同。
+   - 六节说不动的核与基逐字相同：`count_flop_tiny_kernel`、`count_flop_span_kernel`、`flopmax_reduce_kernel`（还有 `hash_heavy_kernel`、`hash_mid_kernel`、`mh_construct_kernel`、`flop_reduce_kernel`）。`mh_merge_kernel` 与基只差两处：模板头多 `bool LT = false`，取到行的起止之后多一句 `if (LT && …) return;`。六处实例化的文字没动。
+   - `mh_merge_long_kernel` 的循环体与 `mh_merge_kernel` 的 PPT = 4 循环体逐字相同；去掉注释后，估计式与原核只差 EST_CONT 的分支（取 `est = temp` 那一支）。
+   - 三处新发射都在 TU-90 的 `hash_product` 里，TU-61 块的块尾没变。新加的常量、核、变量名在基里都没有出现过。
+   - 照编译器的眼光读过三段 diff：类型、实参个数与次序、声明次序、`__launch_bounds__`、栅栏前没有提前返回。
+3. SMEM 与寄存器：
+   - `mh_merge_long_kernel`：静态 SMEM 512 B（128 个 unsigned）。`__launch_bounds__(1024, 2)` 让编译器把每线程寄存器压到 32 个以内（65536 ÷ 2048），每 SM 2 块，SMEM 加系统保留共 3 KB。
+   - `flopmax_long_reduce_kernel`：静态 96 B，与原核相同；块宽 256。
+   - `count_flop_tiny_coop_kernel`：静态 1188 B（`s_lrow` 1024 + `s_sum` 64 + 三个 int 表 96 + 计数器 4），每 SM 8 块共约 9.3 KB，SMEM 不限占用。没有加 `__launch_bounds__`（原核也没有）：块宽 256，寄存器数多少都发得起，超过 32 个时占用下降，这一条由 `t2` 臂与 AS365 看住。
+   - `mh_merge_kernel<4, true, true>`：与 `<4, true>` 同几何，零 SMEM。
+
+4. 六节各条都已实现，没有留下不做的项。
+
+**实现者注**（与六节字面不同、或六节没写死的地方；除第 1 条外都只在开关打开时起作用；请设计方核）
+
+1. `mh_merge_long_kernel` 加了 `__launch_bounds__(1024, 2)`，六节没写。不加的话编译器可能给每线程用到 64 个以上的寄存器，1024 线程的发射会直接失败；(1024, 2) 也正好是二节 4 的表里"每 SM 2 块"的几何。第一道门请记它的实际寄存器数。
+2. `count_flop_tiny_coop_kernel` 里两处串行数行（短行；长行多于 `coop_max` 时）共用一个 `__device__ __forceinline__` 函数 `cft_row_serial`，函数体是原核取到 `rs`、`re` 之后的那十二行，逐字照抄，只把行号作参数。这样没有在核里把同一段贴两遍。
+3. `K4_TAIL` 的读法：负值当 0，再与 3 取与。六节写的是"atoi 后与 3 取与"，但 −1 & 3 = 3 会把两位都打开。大于 3 的值只取低两位（4 → 0，不打 stderr 行）。
+4. 补丁一的新一支写成 `if (devscan_on() && !att && (g_k4tail & 1)) { … } else`，接在原来那句 `if (devscan_on() && !att)` 前面，原来那一段一字不改。两种写法都先调 `devscan_on()`，`[k2] DEVSCAN=1` 那一行打印的时刻不变。补丁一里的 mh_merge、补丁二里的 tiny 发射都是同样的写法。
+5. `[k2] K4_TAIL cft maxrow=` 只在规约核读回了最长行时打，也就是 `DEVSCAN` 为正、不是 att 的那两支；走 thrust 的那一支 `h_maxrow` 是 −1，不打。k3 起 `DEVSCAN` 默认为 1，运行卡不设它，所以门里不受影响。
+6. `K4_CFT_MAX` 不打 stderr 行（只给验收用）。夹紧的上界写成 `HASH_BLOCK_STRUCT`（= 256）。
+7. 七节请回第 1 条的第一处读码，我方顺带看过：`mh_merge_kernel` 只写 `est_nnz[row]`，没有别的输出。第二处（count_flop 之后、分桶之前没有别的写者）没有核。
+
+5. 请你方：
+   - 照次序应用三个补丁，核上表的 blob 与 patch-id，写 `compare/s2field/BUILD-k6.md`（协议三节四样）。
+   - 第一道门：两态编过，`make` 的 check-disjoint 两项都绿。默认态断言：不设任何 env 跑一个阵，k4 的四条指示行都在，`grep -c '\[k2\] K[34]_'` 为 0。顺带记三个新核的寄存器数（`cuobjdump -res-usage spgemm_test`，看 `mh_merge_long_kernel`、`count_flop_tiny_coop_kernel`、`flopmax_long_reduce_kernel`；静态核在两个 TU 里各有一份，记 TU-90 那一份），`mh_merge_long_kernel` 应 ≤ 32。
+   - 第二道门：五节两条命令。`gate2_classify.py` 比 k5 对 k6（都不设开关）；`k2_gate2_sorted.py` 比 k6 不设对 k6 的 `K4_TAIL=3 K3_DFRAC=50`。
+   - 数组比对门（五节）：五节表里的阵，各跑四态，每态带 `DUMP_ROUTING=<文件>`：不设；`K4_TAIL=3`；`K4_TAIL=3 K4_CFT_MAX=0`；`K4_TAIL=3 K4_CFT_MAX=256`。后三个文件与第一个逐个 `cmp`，必须相同。DBG 件里要出现五节表里的行（`[k2] K4_TAIL mh long=`、`[k2] K4_TAIL cft maxrow=`；AS365 只有首屏的 `[k2] K4_TAIL=3`）。另请数一下 60 阵电池里哪几阵出现了这两行 dbg。
+   - 第三道门：`k6def`、`k6on`（`K4_TAIL=3 K3_DFRAC=50`）、`k6poison` 三态各 183 份，加阵照五节（`HH_CHECK_SORTED=1` 各一遍），`[k2] K3_DFRAC` 那一行用 hangGlider_4 或 hangGlider_5。
+   - 第四道门：初筛 `s4-t`（`["p","t"]`）、`s4-df`（L4，两臂，判 `SCREEN`）；`s4-t` 被 DROP 就拆成 `s4-t1`、`s4-t2`。过了的进确认轮（五节的臂）。
+   - `K4_TAIL`、`K3_DFRAC` 进运行卡的 env 白名单；`K4_CFT_MAX`、`DRV_POISON` 不进。

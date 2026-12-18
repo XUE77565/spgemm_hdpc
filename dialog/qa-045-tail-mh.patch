@@ -1,0 +1,235 @@
+qa-045 刀④ 件 k6 补丁一:mh_merge 的长行(开关 K4_TAIL 第 1 位,默认 0 = 原样)。设计见 dialog/qa-045-longrow-tail-design.md 二节 1、六节补丁一。只改 src/spgemm_kernel_hash.cu。
+次序:打在补丁零之后(基 = spgemm_kernel_hash.cu 3196431ab6a6545dd7569d3d0c7195fbe5707a04)。
+应用后 blob(git hash-object)应为:
+  src/spgemm_kernel_hash.cu   ee11f27e6b1e9f584f1403186e9ad942d4d65e94
+patch-id(git patch-id --stable):a12f29ccd5db5edccee14ac681a88fa1794dc9c1
+新增:常量 MH_LONG_THR 512、MH_LONG_CAP 16384;核 mh_merge_long_kernel(一块一行,1024 线程,__launch_bounds__(1024, 2),静态 SMEM 512 B);
+  核 flopmax_long_reduce_kernel(flopmax_reduce_kernel 照抄,多登记行长 > 512 的行号与条数)。
+  mh_merge_kernel 的模板头加 bool LT = false,LT 实例在取到行的起止之后跳过元素数 > 512 的行;现有六处实例化的文字不动。
+不设 / 0:没有新核被发射;count_flop 之后的规约照旧是 flopmax_reduce_kernel、ca.take 16 B;mh_merge 照旧一句 mh_merge_launch(原文一字未改,
+  只是前面多了一个 if 的 else)。调用、次序、dbg 行不变。
+K4_TAIL=1 或 3:DEVSCAN 为正、不是 att 时规约换成变体(ca.take 32 B,同一次读回多拿长行条数 h_nlong;第一次用到时裸分配 64 KB 的长行表,进程级不释放);
+  mh_merge 处四条同时成立(0 < h_nlong ≤ 16384、h_nlong ≤ 2 × (最长行 − 512)、mh_k == 128 且 EST_CONT、不是 PIPEFUSE)时
+  发 mh_merge_kernel<4, true, true> 加 mh_merge_long_kernel<<<h_nlong, 1024>>>,否则原样。
+  stderr 第一次读到时多一行 "[k2] K4_TAIL=<值>";DBG 件在启用时多一行 "[k2] K4_TAIL mh long=<条数> maxrow=<最长行>"。
+没有在我方机器上编译、运行或做语法检查;只核了 git apply --check、应用后的 blob 与 patch-id,以及新核的循环体、估计式与 mh_merge_kernel 逐字相同(EST_CONT 取 true 那一支)。
+
+diff --git a/src/spgemm_kernel_hash.cu b/src/spgemm_kernel_hash.cu
+index 3196431ab6a6545dd7569d3d0c7195fbe5707a04..ee11f27e6b1e9f584f1403186e9ad942d4d65e94 100644
+--- a/src/spgemm_kernel_hash.cu
++++ b/src/spgemm_kernel_hash.cu
+@@ -296,6 +296,9 @@ __device__ __forceinline__ unsigned int murmur_hash3(unsigned int key) {
+ 
+ // MinHash 概率基数估计(partition bottom-k sketch)
+ #define MH_EMPTY 0xffffffffu
++// 刀④(qa-045 二节 1,K4_TAIL 第 1 位):元素数 > MH_LONG_THR 的行交 mh_merge_long_kernel;长行表容量 MH_LONG_CAP
++#define MH_LONG_THR 512
++#define MH_LONG_CAP 16384
+ 
+ // Phase 1:对 B(=A)每行建 MinHash sketch(线性扫 CSR,O(nnz))。每元素 atomicMin keep 最小完整 hash(uint32)。
+ static __global__ void mh_construct_kernel(
+@@ -349,7 +352,9 @@ static __global__ void mh_construct_kernel(
+ // smem 与两处 __syncthreads 整体消失;②EST_CONT 模板特化(生产恒 1 → snap 死码);
+ // ③尾部降 SP(估计器固有 CV 9%,float 1e-7 误差零风险)。数学(逐 partition min、
+ // linear counting / 算术均值公式、flop 封顶)与 legacy 逐位同源。
+-template <int PPT, bool EST_CONT>
++// 刀④(qa-045 六节补丁一):LT=true 的实例跳过元素数 > MH_LONG_THR 的行(那些行由 mh_merge_long_kernel 写 est);
++// 默认 false,现有六处实例化的文字与机器码不变(只是符号名多一个模板参数)。
++template <int PPT, bool EST_CONT, bool LT = false>
+ __global__ void mh_merge_kernel(
+     const int *A_row_ptr, const int *A_col_ind,
+     int A_rows,
+@@ -384,6 +389,7 @@ __global__ void mh_merge_kernel(
+ 
+     const int start_elem = A_row_ptr[row];
+     const int end_elem = A_row_ptr[row + 1];
++    if (LT && end_elem - start_elem > MH_LONG_THR) return;   // 刀④:长行交 mh_merge_long_kernel(整 warp 同判,早退安全)
+     if (PPT == 4) {
+     // 逐引用 B 行,vectorized uint4 min-merge(与 legacy 逐位一致;min 全程在寄存器)
+     for (int e = start_elem; e < end_elem; e++) {
+@@ -453,6 +459,86 @@ __global__ void mh_merge_kernel(
+     }
+ }
+ 
++// ═════ 刀④(qa-045 二节 1、六节补丁一):mh_merge 的长行核 ═════
++// 一块一行(行号取自 flopmax_long_reduce_kernel 登记的长行表),1024 线程 = 32 个 warp。warp w 取这一行里下标 ≡ w (mod 32)
++// 的元素,每个 lane 照 mh_merge_kernel<4, …> 的写法持 4 个分区的最小值(lane l 管分区 4l…4l+3);128 个最小值用 atomicMin
++// 并进 SMEM 表,过栅栏后 warp 0 读回寄存器,走与 mh_merge_kernel 逐字相同的估计式(EST_CONT = true 那一支),写 est_nnz[行]。
++// 每个分区的最小值与 warp、次序无关,所以 est 与 mh_merge_kernel<4, true> 逐位相同。
++static __global__ void __launch_bounds__(1024, 2) mh_merge_long_kernel(
++    const int *A_row_ptr, const int *A_col_ind, const unsigned int *b_mh, const int *row_flop,
++    double expand, int *est_nnz, const int *lrows,
++    double rexp_lo, double rexp_hi, int rexp_elo, int rexp_ehi)
++{
++    constexpr int PPT = 4;
++    constexpr int K = PPT * WARP_SIZE;                 // 128
++    constexpr float K_SCALE = (float)((double)MH_M / (double)K);
++    static_assert(MH_M == 128, "mh_merge_long_kernel assumes MH_M == 128 (PPT = 4)");
++    __shared__ unsigned int smin[MH_M];
++    const int warp = threadIdx.x >> 5, lane = threadIdx.x & 31;
++    const int nw = blockDim.x >> 5;
++    const int row = lrows[blockIdx.x];
++    if (warp == 0) {
++        #pragma unroll
++        for (int k = 0; k < PPT; k++) smin[lane * PPT + k] = MH_EMPTY;
++    }
++    __syncthreads();
++
++    unsigned int rmin[PPT];
++    #pragma unroll
++    for (int k = 0; k < PPT; k++) rmin[k] = MH_EMPTY;
++    for (int e = A_row_ptr[row] + warp; e < A_row_ptr[row + 1]; e += nw) {   // warp w 取下标 ≡ w (mod nw) 的元素
++        int row_b = A_col_ind[e];
++        const uint4 *bsk4 = (const uint4*)(b_mh + (size_t)row_b * MH_M);
++        uint4 v = bsk4[lane];
++        if (v.x < rmin[0]) rmin[0] = v.x;
++        if (v.y < rmin[1]) rmin[1] = v.y;
++        if (v.z < rmin[2]) rmin[2] = v.z;
++        if (v.w < rmin[3]) rmin[3] = v.w;
++    }
++    #pragma unroll
++    for (int k = 0; k < PPT; k++) atomicMin(&smin[lane * PPT + k], rmin[k]);
++    __syncthreads();
++    if (warp != 0) return;                             // 之后只有 warp 0,没有栅栏
++    #pragma unroll
++    for (int k = 0; k < PPT; k++) rmin[k] = smin[lane * PPT + k];
++
++    // 以下照 mh_merge_kernel 的归约+估计逐字抄(EST_CONT = true)
++    float sum_min = 0.f;
++    int V = 0;
++    #pragma unroll
++    for (int k = 0; k < PPT; k++)
++        if (rmin[k] != MH_EMPTY) { sum_min += (float)rmin[k]; V++; }
++    for (int off = WARP_SIZE / 2; off > 0; off >>= 1) {
++        sum_min += __shfl_down_sync(0xFFFFFFFF, sum_min, off);
++        V += __shfl_down_sync(0xFFFFFFFF, V, off);
++    }
++
++    if (lane == 0) {
++        float E;
++        int v = V;
++        if (v == 0) {
++            E = 0.f;
++        } else if (v < K) {
++            E = (float)K * logf((float)K / (float)(K - v)) * K_SCALE;   // linear counting(小范围)
++        } else {
++            E = (float)K * K * 4294967296.f / sum_min * K_SCALE;
++        }
++        float ex = (float)expand;
++        if (rexp_ehi > 0) {   // 行级 expand:两锚点 log 线性插值
++            float t = (E <= (float)rexp_elo) ? 0.0f
++                   : (E >= (float)rexp_ehi) ? 1.0f
++                   : (logf(E) - logf((float)rexp_elo)) / (logf((float)rexp_ehi) - logf((float)rexp_elo));
++            ex = (float)rexp_lo + ((float)rexp_hi - (float)rexp_lo) * t;
++        }
++        int temp = (int)(E * ex);
++        if (temp < 1) temp = 1;
++        int est = temp;                                // EST_CONT = true
++        int fl = row_flop[row];
++        if (fl > 0 && est > fl) est = fl;
++        est_nnz[row] = est;
++    }
++}
++
+ // Ocean-C v1(docs/64 机制 C):采样行精确 distinct(SMEM 开放寻址计数)→ est/exact 定点比值。
+ // 一行一块;行太轻(est<512)/太重(distinct 装不下 8192 表)→ 写 0 = 无效样本。
+ // host 取 q05 → 数据驱动 expand 替换手调 1.15/1.4(Ana2 的 safe=avg−z·√var 同哲学)。
+@@ -570,6 +656,38 @@ static __global__ void flopmax_reduce_kernel(const int *d_flop, const int *A_rp,
+         if (t == 0) { atomicAdd(&out[0], v); atomicMax(&out[1], (unsigned long long)w); }
+     }
+ }
++// 刀④(qa-045 二节 1、六节补丁一,K4_TAIL 第 1 位):flopmax_reduce_kernel 的变体,照抄,只多一件事——
++// 行长 > thr 的行原子计数进 out[2],前 lcap 条的行号写进 lrows。out 是 4 个 unsigned long long,须先清零;
++// out[0]、out[1] 的含义与算法不变(out[3] 不用,凑 32 B)。
++static __global__ void flopmax_long_reduce_kernel(const int *d_flop, const int *A_rp, int A_rows, unsigned long long *out,
++                                                  int *lrows, int lcap, int thr) {
++    __shared__ unsigned long long s[8];
++    __shared__ int m[8];
++    int t = threadIdx.x;
++    unsigned long long p = 0;
++    int mx = 0;
++    for (int i = blockIdx.x * blockDim.x + t; i < A_rows; i += gridDim.x * blockDim.x) {
++        p += (unsigned long long)d_flop[i];
++        int len = A_rp[i + 1] - A_rp[i];
++        if (len > mx) mx = len;
++        if (len > thr) { unsigned long long pos = atomicAdd(&out[2], 1ULL); if (pos < (unsigned long long)lcap) lrows[pos] = i; }
++    }
++    for (int off = 16; off; off >>= 1) {
++        p += __shfl_down_sync(0xffffffff, p, off);
++        mx = max(mx, __shfl_down_sync(0xffffffff, mx, off));
++    }
++    if (t % 32 == 0) { s[t / 32] = p; m[t / 32] = mx; }
++    __syncthreads();
++    if (t < 8) {
++        unsigned long long v = s[t];
++        int w = m[t];
++        for (int off = 4; off; off >>= 1) {
++            v += __shfl_down_sync(0xff, v, off);
++            w = max(w, __shfl_down_sync(0xff, w, off));
++        }
++        if (t == 0) { atomicAdd(&out[0], v); atomicMax(&out[1], (unsigned long long)w); }
++    }
++}
+ 
+ // localLoadBalance 移植(docs/27 §4.2,Ocean AccumulatorCommon.cuh:67 同款语义):
+ // 按行 (a_len, flop, max_b_len) 动态选 2^log_nthr 线程/k —— 起步均值【排除最长 B 行】(它是
+@@ -6022,6 +6140,15 @@ static void hash_product(
+     // d_flop/d_maxbl 已随重叠管线提前分配(h2dovl=0 时同此,零语义差)
+     long long total_flop = 0;
+     int h_maxrow = -1;   // 刀②(DEVSCAN):规约核顺带读回的 A 最长行;-1 = 这一支没有求
++    long long h_nlong = 0;   // 刀④(qa-045,K4_TAIL 第 1 位):元素数 > MH_LONG_THR 的行数;只在带规约核变体的那一支赋值,别处恒 0
++    static int *s_k4_lrows = nullptr;   // 刀④:长行表(MH_LONG_CAP 个 int),进程级裸分配、不释放(同 s_est_ll)
++    // 刀④(qa-045 二节、六节):K4_TAIL 位掩码,1 = mh_merge 的长行交 mh_merge_long_kernel,2 = count_flop_tiny 换块内合作核;不设 / 0 = 原样
++    static int g_k4tail = -1;
++    if (g_k4tail < 0) {
++        const char *e = getenv("K4_TAIL"); const int v = (e && *e) ? atoi(e) : 0;
++        g_k4tail = v > 0 ? (v & 3) : 0;
++        if (g_k4tail > 0) fprintf(stderr, "[k2] K4_TAIL=%d\n", g_k4tail);
++    }
+     // PIPEFUSE step-1(docs/58):count_flop 后不再 host 回传 —— device 规约 total_flop + avg 门,
+     // construct/merge 无条件背靠背 launch(门命中自退化),host 读数推迟到 binning 已有同步。
+     // 动机:reduce 的 host 空档 = GPU 掉频空档(DVFS toll,docs/57),消它让 mh 链在热频率衔接。
+@@ -6072,6 +6199,20 @@ static void hash_product(
+             row_span_kernel<<<(A_rows + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(dA_rp, dA_ci, A_rows, dB_rp, dB_ci, d_span_lo, d_span_len, d_maxbl);
+         }
+         CHECK_CUDA(cudaGetLastError());
++        if (devscan_on() && !att && (g_k4tail & 1)) {   // 刀④ K4_TAIL 第 1 位:规约核的变体,同一次读回里多拿长行的条数(没有多出同步与发射)
++            if (!s_k4_lrows) CHECK_CUDA(cudaMalloc((void **)&s_k4_lrows, (size_t)MH_LONG_CAP * sizeof(int)));   // 裸分配(同 s_est_ll:不随 arena 归零)
++            unsigned long long *d_fm = (unsigned long long *)ca.take(4 * sizeof(unsigned long long));
++            CHECK_CUDA(cudaMemset(d_fm, 0, 4 * sizeof(unsigned long long)));
++            const int fm_grid = A_rows > 0 ? (A_rows + 255) / 256 : 1;
++            flopmax_long_reduce_kernel<<<fm_grid, 256>>>(d_flop, dA_rp, A_rows, d_fm, s_k4_lrows, MH_LONG_CAP, MH_LONG_THR);
++            CHECK_CUDA(cudaGetLastError());
++            unsigned long long h_fm[4];
++            CHECK_CUDA(cudaMemcpy(h_fm, d_fm, sizeof(h_fm), cudaMemcpyDeviceToHost));
++            dev_free(d_fm);   // CALL_ARENA 开着时是空操作
++            total_flop = (long long)h_fm[0];
++            h_maxrow = (int)h_fm[1];
++            h_nlong = (long long)h_fm[2];   // 可能 > MH_LONG_CAP(表只存前 MH_LONG_CAP 条);启用条件里挡掉
++        } else
+         if (devscan_on() && !att) {   // 刀②(DEVSCAN):一个规约核出 Σflop 与最长行,替 thrust::reduce(它的临时分配、两个核、回读)
+             unsigned long long *d_fm = (unsigned long long *)ca.take(2 * sizeof(unsigned long long));
+             CHECK_CUDA(cudaMemset(d_fm, 0, 2 * sizeof(unsigned long long)));
+@@ -6214,7 +6355,22 @@ static void hash_product(
+         // (bcsstk30 教训:1.15 下 143 行欠估 → retry 0.74ms = 总预算 30%,1.76× 落后主因)
+         int samp_stride = 0;
+         if (samp_stride == 0) {
++            // 刀④(qa-045 二节 1,K4_TAIL 第 1 位):长行全在表里(0 < 条数 ≤ MH_LONG_CAP)、条数 ≤ 2 × (最长行 − MH_LONG_THR)、
++            // 默认的 128 分区连续 est、不是 PIPEFUSE 时,原核换成 LT 实例(跳过长行)+ 长行核(一块一行)。否则原样。
++            const bool k4_mh = (g_k4tail & 1) && h_nlong > 0 && h_nlong <= MH_LONG_CAP
++                && h_nlong <= 2LL * ((long long)h_maxrow - MH_LONG_THR) && mh_k == MH_M && g_est_cont && !pfuse;
+             prof("mh_merge", [&]{
++                if (k4_mh) {
++                    mh_merge_kernel<4, true, true><<<dim3((A_rows + merge_r - 1) / merge_r), dim3((unsigned)p2_block), 0>>>(
++                        dA_rp, dA_ci, A_rows, d_mh, d_flop, est_expand, d_est, 0, nullptr,
++                        g_rexp == 1 ? rexp_lo : 0.0, g_rexp == 1 ? rexp_hi : 0.0,
++                        g_rexp == 1 ? rexp_elo : 0, g_rexp == 1 ? rexp_ehi : 0, A_rows);
++                    mh_merge_long_kernel<<<(int)h_nlong, 1024>>>(
++                        dA_rp, dA_ci, d_mh, d_flop, est_expand, d_est, s_k4_lrows,
++                        g_rexp == 1 ? rexp_lo : 0.0, g_rexp == 1 ? rexp_hi : 0.0,
++                        g_rexp == 1 ? rexp_elo : 0, g_rexp == 1 ? rexp_ehi : 0);
++                    dbg("[k2] K4_TAIL mh long=%lld maxrow=%d\n", h_nlong, h_maxrow);
++                } else
+                 mh_merge_launch((A_rows + merge_r - 1) / merge_r, 0, pfuse ? d_avg_gate : nullptr,
+                                 g_rexp == 1 ? rexp_lo : 0.0, g_rexp == 1 ? rexp_hi : 0.0,
+                                 g_rexp == 1 ? rexp_elo : 0, g_rexp == 1 ? rexp_ehi : 0, A_rows);
