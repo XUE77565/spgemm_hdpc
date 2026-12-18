@@ -189,3 +189,14 @@ b) 前两份破案(负交互假说/CallArena 在 h2d 前分配)均为误诊—�
 - 胶水核(serialized 单核):dense_count 4.50(nd6k)/34.44(TSOPF)·count_flop_tiny 2.52(mult_dcop)·mh_merge 0.7-4.2
 
 **对刀③设计的最终输入**:①主靶=我方 hash 累加核中行区改造(对标 hashNumeric);②dense_direct 中区弱区需交叉点分析+中区改走 hash 或改造;③输出刀=pkustk10/web-Google 族的免排序路线;④胶水刀=dense_count/count_flop_tiny;⑤多流/流深正式降优先级。
+
+## qa-044 探针 1-3 回报(12-18,k4 认证件,17 份对照 log 在 compare/s2field/probes_qa044/)
+
+**探针1(DFRAC 前提)**:hangGlider_5 ×0.479(16.46→7.88,远超你方 ×0.82 预估);
+case9 ×1.046(不达标);对照 TSC_OPF_300 ×1.277(预期变慢,证实风险)。
+→ 不满足"两阵都快 10%"。但 hangGlider 型超额兑现,疑分界在密度(79.5% vs 40.5%),
+门值抬到 50-60 或可只抓 hangGlider 型——请裁 K3_DFRAC 进不进臂/怎么改门。
+**探针2(ESC64)**:AS365 ×1.850(更慢),hugetric ×1.002(无触发)。→ 建议死,不进初筛。
+**探针3(RETRY2)**:std1_Jac3 ×14.687、Zd_Jac2 ×15.592(2.9ms→42ms,疑似重试风暴),
+sme3Db ×0.948,HTC/crankseg 平。→ 建议死,不进初筛;若保留请先解释两阵雪崩机制。
+探针4(HASH_ROWTIME 成本线)与探针5(DD_ROWTIME)随后;十一节 2 的三处读码核对随后。
