@@ -1,0 +1,34 @@
+CHECK run rows: PASS csv 33 行,名单 33 行
+CHECK run order: PASS 次序与名单逐行相同
+CHECK run unique: PASS 不重复 33
+CHECK run run_id: PASS ['s3-rc']
+CHECK run drv_blob: PASS ['752e296ecbebf413']
+CHECK run card_blob: PASS ['09711cf83f12dccd']
+CHECK run rowidx: PASS 
+CHECK run start_ts: PASS 2026-12-18 11:40:30 … 2026-12-18 12:05:13
+CHECK run arms: PASS ['p', 'rc']
+CHECK run p.status: PASS {'OK': 33}
+CHECK run p.5proc: PASS 不合小阵规则的行 0
+CHECK run rc.status: PASS {'OK': 33}
+CHECK run rc.5proc: PASS 不合小阵规则的行 0
+
+== 初筛: d = ln(rc ÷ p),role=sample,按名单的带
+  带 <0.3    名单   4 排除  0  n=  4  GM=0.9746  (0.8930,1.0636)  mean(d)=-0.0258 2se=0.0874
+  带 0.3-1   名单   4 排除  0  n=  4  GM=0.9581  (0.8965,1.0239)  mean(d)=-0.0428 2se=0.0664
+  带 1-3     名单   5 排除  0  n=  5  GM=1.0064  (0.9919,1.0211)  mean(d)=+0.0064 2se=0.0145
+  带 3-10    名单   6 排除  0  n=  6  GM=0.9985  (0.9957,1.0013)  mean(d)=-0.0015 2se=0.0028
+  带 10-30   名单   5 排除  0  n=  5  GM=1.0074  (0.9960,1.0190)  mean(d)=+0.0074 2se=0.0114
+  带 30-100  名单   4 排除  0  n=  4  GM=0.9962  (0.9894,1.0030)  mean(d)=-0.0038 2se=0.0068
+  带 >=100   名单   4 排除  0  n=  4  GM=0.9960  (0.9889,1.0031)  mean(d)=-0.0041 2se=0.0071
+  全集(按 band_pop 分层加权,ΣP=427)  GM=0.9939  (0.9824,1.0055)  mean(d)=-0.0061 2se=0.0116
+
+== 逐阵 |d| > 5% 的行与 watch 行(6 行;只列出,不进判定)
+  bcsstm22                 sample rc÷p = 1.0729
+  brainpc2                 watch  rc÷p = 1.0011
+  bcsstk23                 sample rc÷p = 0.9308
+  bcsstm25                 sample rc÷p = 0.9307
+  can_268                  sample rc÷p = 0.8861
+  bcsstm11                 sample rc÷p = 0.8846
+
+初筛不出采纳;PASS-TO-CONFIRM 只表示这把刀进确认轮
+SCREEN rc/p: PASS-TO-CONFIRM  全集 mean(d)=-0.0061 2se=0.0116
