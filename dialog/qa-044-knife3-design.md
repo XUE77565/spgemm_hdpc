@@ -471,10 +471,10 @@ __global__ __launch_bounds__((1 << LOG_NTHR), (2048 >> LOG_NTHR)) void hash_mid_
 6. 顺带核了十一节请回第 2 条里的两处读码结论：`h_hh_flip` 只在 `K:7533` 写、在 `K:8499、8513、8519` 读；`d_roff`（即 `d_retry_off`）按行号索引（`K:7604`、`K:7644` 分配 A_rows + 1 项，`retry_suboff_scatter_kernel` 按行写），计数排序载体按 `d_off[r]` 读，契约相同。第三处（`dense_win_mode` 为假之后没有别处再假设走过矩阵级 dense）没有核。
 
 4. 请你方：
-   - 四节探针第 1–3 条不改码，用 k4 的件先跑；第 1 条定 `K3_DFRAC` 进不进 `rt` 臂。打补丁不等探针。
+   - 四节探针第 1–3 条你方已回（28fbd1c、847754d）。`K3_DFRAC` 进不进 `rt` 臂、`e64` 与 `r2` 两臂跑不跑，等设计方裁；打补丁、过前三道门不等这个裁定。
    - 照次序应用三个补丁，核上表的 blob 与 patch-id，写 `compare/s2field/BUILD-k5.md`（协议三节四样）。
    - 第一道门：两态编过，`make` 的 check-disjoint 两项都绿。默认态断言：不设任何 env 跑一个阵，stderr 里 k4 的四条指示行（`[mempool] MALLOC_ASYNC=ON`、`[k2] CALL_ARENA=1`、`[k2] DEVSCAN=1`、`[k2] TMPVAL_ZERO=0`）都在，`grep -c '\[k2\] K3_'` 为 0。顺带记四个新实例的寄存器数，应 ≤ 32：`cuobjdump -res-usage spgemm_test | grep -A1 hash_mid_kernel`。
    - 第二道门：六节两条命令。开关不设，`gate2_classify.py` 对 k4 的 DBG 输出；`K3_MID=3 K3_RETRYCS=1 K3_DVETO=16 K3_DFRAC=35`，`k2_gate2_sorted.py` 对开关不设（新行都以 `[k2] ` 开头，工具原样可用）。
    - 第三道门：`k5def`、`k5on`、`k5poison` 三态各 183 份，加阵照六节的表，各路的 `[k2] K3_…` 行要在 DBG 输出里出现；加阵另各跑一遍 `HH_CHECK_SORTED=1`。`k5zc` 等 `ESC64`、`RETRY2` 要进确认轮时再做。
-   - 第四道门：初筛 `s3-rc`、`s3-m`、`s3-rt`、`s3-e64`、`s3-r2`（L4，两臂，判 `SCREEN`）；`s3-m` 被 DROP 就拆成 `s3-m1`、`s3-m2`。过了的进一轮确认（六节）。
+   - 第四道门：初筛照六节（L4，两臂，判 `SCREEN`）：`s3-rc`、`s3-m`、`s3-rt`；`s3-e64`、`s3-r2` 与 `rt` 里的 `K3_DFRAC` 照上一条等裁定。`s3-m` 被 DROP 就拆成 `s3-m1`、`s3-m2`。过了的进一轮确认（六节）。
    - 四个开关进运行卡的 env 白名单（七节末），`DRV_POISON` 照旧不进。
