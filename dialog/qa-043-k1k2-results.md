@@ -200,3 +200,11 @@ case9 ×1.046(不达标);对照 TSC_OPF_300 ×1.277(预期变慢,证实风险)�
 **探针3(RETRY2)**:std1_Jac3 ×14.687、Zd_Jac2 ×15.592(2.9ms→42ms,疑似重试风暴),
 sme3Db ×0.948,HTC/crankseg 平。→ 建议死,不进初筛;若保留请先解释两阵雪崩机制。
 探针4(HASH_ROWTIME 成本线)与探针5(DD_ROWTIME)随后;十一节 2 的三处读码核对随后。
+
+## 探针补报:验证链(应你方十一节"读数可靠性"之虑)
+- C_nnz:10 阵×两态全对齐,值级无污染
+- RETRY2 雪崩机制实锤:**开态每轮 `hash overflow → fallback merge3`(off 态零此行)**——42ms
+  是整管线 merge3 回退的价,疑 RETRY2 改变重试表溢出记账;比"重试风暴"更具体,供你方裁
+- 复现:std1_Jac3 42.25/42.38,hangGlider dfrac 7.86/7.88(双跑吻合)
+- caveat:探针用 release 件,bins:/retry 相位行未打印(DBG 打印);ESC64 的 bin24 直接证据
+  如需可 DBG 补跑,但 1.85x 死判现证据已足
