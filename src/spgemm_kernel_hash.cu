@@ -6230,7 +6230,7 @@ static void hash_product(
     // 刀④(qa-045 二节、六节):K4_TAIL 位掩码,1 = mh_merge 的长行交 mh_merge_long_kernel,2 = count_flop_tiny 换块内合作核;不设 / 0 = 原样
     static int g_k4tail = -1;
     if (g_k4tail < 0) {
-        const char *e = getenv("K4_TAIL"); const int v = (e && *e) ? atoi(e) : 0;
+        const char *e = getenv("K4_TAIL"); const int v = (e && *e) ? atoi(e) : 1;   // 合件k7(dev6 t1 ADOPT -1.37%):默认1=mh长行核(t2弃),K4_TAIL=0逃生门
         g_k4tail = v > 0 ? (v & 3) : 0;
         if (g_k4tail > 0) fprintf(stderr, "[k2] K4_TAIL=%d\n", g_k4tail);
     }
