@@ -6842,8 +6842,9 @@ static void hash_product(
     // dense 累积器门(2026-08-26,exdata_1 类):小 n + 输出 ≥15% 稠密 → 直接寻址免探测免 CAS
     #define DENSE_WIN_MAX_N DENSE_WIN_MAX_N_STRUCT
     // 刀③(qa-044 二节 3、4,七节补丁三):两道矩阵级 dense 路由门,默认都关(不设 / 0 = 原样,下面两式与原式逐项相同)。
-    //   K3_DFRAC=P(登记 35):输出密度 Σest ÷ (行 × 列) ≥ P%、bin9 的行数 ≥ 哈希梯(bin0–10)总行数的一半、不是 att 时,
-    //     两式末项的"bin9 压制"不生效,走现成的矩阵级 dense(n ≤ DENSE_MAX_N 是 dense_mode,以上是 dense_win_mode)。
+    //   K3_DFRAC=P(登记 50):输出密度 Σest ÷ (行 × 列) ≥ P%、bin9 的行数 ≥ 哈希梯(bin0–10)总行数的一半、不是 att 时,
+    //     两式末项的"bin9 压制"不生效,走现成的矩阵级 dense。只解除 dense_win_mode(列数 > DENSE_MAX_N)的压制,
+    //     dense_mode 照旧压(qa-044 十三节第 1 条)。
     //   K3_DVETO=D(登记 16):bin9、bin10、BIN_HEAVY、BIN_DITER、BIN_LARGEST 都没有行(每行的表都不超过 8192 槽)、
     //     Σflop ≥ D × Σest、不是 att 时,否决矩阵级窗口 dense(dense_win_mode),各行照 bin 走哈希梯。
     //   [k2] K3_DFRAC / K3_DVETO 两行 dbg 只在路由真的因此改变时打。
@@ -6857,7 +6858,7 @@ static void hash_product(
     long long k3_lad = 0;   // 哈希梯 bin0–HASH_LADDER_MAX_BIN 的总行数
     for (int b = 0; b <= HASH_LADDER_MAX_BIN; b++) k3_lad += h_cnt[b];
     const bool k3_sup = (g_rtable ? rt_h69 : (h69_route_on()?1:0)) && h_cnt[9] > 0;   // 两式末项里被取反的括号,原式照抄
-    const bool dfrac_hit = g_k3dfrac > 0 && !att && k3_sup
+    const bool dfrac_hit = g_k3dfrac > 0 && !att && A_cols > DENSE_MAX_N && k3_sup
         && (double)total_est * 100.0 >= (double)g_k3dfrac * (double)A_rows * A_cols
         && 2LL * h_cnt[9] >= k3_lad;
     const bool dveto_hit = g_k3dveto > 0 && !att && A_cols > DENSE_MAX_N
