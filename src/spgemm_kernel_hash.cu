@@ -5844,7 +5844,7 @@ void hash_accum_c61(HashAccumCtx &c, int bi) {
                     if (g_h69 < 0) { const char *e = getenv("HASH_H69"); g_h69 = (e && *e) ? atoi(e) : 1; }
                     static int g_k3mid = -1;   // 刀③(qa-044 二节 1、七节补丁二):K3_MID 位掩码,1=bin5、2=bin4、3=两样;不设 / 0 = 原样
                     if (g_k3mid < 0) {
-                        const char *e = getenv("K3_MID"); g_k3mid = (e && *e) ? atoi(e) : 0;
+                        const char *e = getenv("K3_MID"); g_k3mid = (e && *e) ? atoi(e) : 1;   // 合件k6(dev5 ADOPT -1.34%):默认1=bin5瘦核,K3_MID=0逃生门回原样
                         if (g_k3mid < 0) g_k3mid = 0;
                         if (g_k3mid > 0) fprintf(stderr, "[k2] K3_MID=%d\n", g_k3mid);
                     }
