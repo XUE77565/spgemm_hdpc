@@ -366,3 +366,49 @@ dev7 已推:k7 确认(p/p0 NODIFF,p/ocn 0.9233 与你预登记 0.922 命中)。c
    巨文件拆分明确不做(赛后)。请裁范围+补丁归属(你出或我出你审)。
 另问:dense 中区你此前"等 DD_ROWTIME 逐行周期再定"——本周期还做吗?还是随输出刀
 顺带、或明确停?
+
+---
+
+## 整理刀死码盘点(三请③的施工弹药,12-21 主机侧实测)
+
+三处全部逐行定位完毕(k7=6c6573c7 工作树,spgemm_kernel_hash.cu 行号):
+
+**① t2(count_flop 块内合作核,K4_TAIL 第 2 位)——最干净,~122 行**
+- 定义:`120-122`(CFT_LONG_THR/CFT_COOP_MAX 两宏)+ `147-250`(cft_row_serial
+  helper + count_flop_tiny_coop_kernel,照抄原核体)
+- 调度:`6276-6290`(K4_CFT_MAX env + k4_cft 分支,折叠后 else-if 链回原核原样)
+- 尾巴:`6314`/`6327` 两行 dbg
+- 交叉引用:脚本/门禁/compare 侧零引用(已 grep 验);K4_TAIL 语义 3 值→0/1,
+  k7 指纹断言"恰=1"不受影响。等价风险:极低。
+
+**② RETRY2(spec85 R1/R1b/R1c/R1d)——最大,~280-340 行,施工风险最高**
+- kernel 定义:`3088-3178`(retry2_gprobe/gextract 91 行)+ `3270-3336`
+  (rsub_gather/suboff_scatter + retry_fused_off_kernel 67 行)
+- R1d 声明区:`6626-6668`(持久 arena 五组指针);引用散布 6632-8165
+- 调用区 `8038-8250`:g_retry2 决策点**至少 6 处散布**(fused/off 选择、R1d 惰性
+  扩容、pinned 双读、全局路 S 段、gprobe/gextract 发射、else 支恢复)——R1d 的
+  s_rslot_p 三元在原路径 else 支里也有,折叠须逐点还原纯原路径,非一刀块删
+- 保留勿删:retry_prep_kernel(8044 原路径无条件用)、retry_slot_kernel(!g_retry2
+  支用)、int_to_ll/gather_flop(有非 retry 调用点 6547/7168)
+- **等价门注意:阵单必须含 retry 触发阵(h_ovf>0 的 hash 溢出行阵)**,否则删错
+  测不出。触发阵名单可从历史 DUMP/dbg 翻。
+
+**③ ESC64(study/50)——~60-80 行,连带裁定 ESC128**
+- 槽位:BIN_ESC64=24、BIN_ESC128=25 是 N_BINS=26 的**尾部两个槽**;两档默认关
+  (g_esc64/g_esc128 默认 0,`6670-6675` env 解析)→默认态零行为
+- 摘除点:`3516-3521`(两个 else-if bid 分支)、`6670-6675`、`7731-7752`
+  (esc_rank 发射分支,64/128 **共享一支**)、`327-328`(define+N_BINS 26→24)、
+  `8900` 统计行
+- 优势:槽在尾部,N_BINS 收缩不挪任何活 bin 的号;默认态没人进 24/25 →
+  DUMP_ROUTING 删除前后逐位同,等价门强论据
+- **ESC8/16/32(BIN 21-23,g_esc 默认 1)是活代码,绝不碰**
+- 请裁:只删 ESC64 还是连带 ESC128?(共享发射分支,单删 64 要拆 7731 的 `||`;
+  128 同为默认关死档,连带删更整)
+
+合计 ~460-540 行,与三请③预估 -500~800 一致。施工顺序建议 ①→③→②(由易到难),
+每块独立走"两态编+check-disjoint+默认态断言+排序比对 DIFF=0+三态 183 阵"等价
+流水线,全部绿后合成一把进 p/p0 值级确认。
+
+门禁侧自查已完成:脚本/门禁/compare 的 .py/.sh 对 ESC64/RETRY2/K4_TAIL/K4_CFT
+零引用(仅历史 csv/log 数据文件);唯一注意=DUMP_ROUTING 与门3 数组比对若硬编码
+bin 列数(26 列)需同步改,施工时核。
