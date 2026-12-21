@@ -1,0 +1,70 @@
+[dbg     0.001 ms] main entry, initializing CUDA context...
+[dbg   298.217 ms] CUDA context ready
+[dbg   298.366 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/ocean/square/AS365.mtx
+[dbg  5530.978 ms] read done: 3799275 x 3799275, nnz=22736152
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[k2] DEVSCAN=1
+[dbg  8892.019 ms] [hash] start (HASH_CAP=16384)
+[mempool] MALLOC_ASYNC=ON(cudaMallocAsync + releaseThreshold=MAX)
+[k2] CALL_ARENA=1
+[dbg  8909.754 ms] [hash-prof] h2d               10.412 ms
+[dbg  8909.763 ms] [hash] h2d
+[dbg  8920.439 ms] [hash] HASH_BI: B16 交织 22736152 项(+346.9MB)
+[k2] K4_TAIL=3
+[dbg  8922.016 ms] [hash-prof] count_flop         1.234 ms
+[dbg  8922.042 ms] [adapt] n=3799275 maxrow=14 skew=2.3 → hash (pregate -9.28 fp=136060856 mr=14 sk=2.3)
+[dbg  8922.045 ms] [hash] avg_product=36.6 (total_flop=138906828)
+[dbg  8922.048 ms] [hash] 低均度 → est=精确 flop(免 MinHash)
+[dbg  8922.307 ms] [hash-prof] est_scan           0.230 ms
+[dbg  8992.971 ms] [hash] DUMP_ROUTING → /tmp/k6_arr/AS365.t3c0 (3799275 行)
+[dbg  8992.979 ms] [hash] diter bin=0 行 / 3799275
+[dbg  8992.981 ms] [hash] k7 bin=0 行 / 3799275
+[dbg  8992.984 ms] [hash] bins: 0:3052417 2:476 3:3 21:3 22:3162 23:743214 
+[dbg  8993.001 ms] [hash-prof] binning           70.648 ms
+[dbg  8994.284 ms] [hash] RTABLE: b9=0(0.00) b45=0(0.00) sz=2 → h69=1 h45=1 h55=1
+[k2] TMPVAL_ZERO=0
+[k2] K3_MID=1
+[dbg  9006.391 ms] [hash-prof] accumulate         9.939 ms
+[dbg  9006.405 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  9006.524 ms] [hash-prof] cnnz_scan          0.099 ms
+[dbg  9006.527 ms] [hash] C_nnz=74616587 (est=138906828, 1.86x over-alloc)
+[dbg  9006.529 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  9009.970 ms] [hash-prof] compact+sort       2.533 ms
+[dbg  9041.793 ms] [hash-prof] d2h               31.805 ms
+[dbg  9041.811 ms] [hash-prof] TOTAL(GPU)      126.900 ms
+[dbg  9041.816 ms] warmup done
+[dbg  9041.824 ms] T4f adaptive self_product: start
+[dbg  9041.826 ms] [hash] start (HASH_CAP=16384)
+[dbg  9052.252 ms] [hash-prof] h2d               10.405 ms
+[dbg  9052.256 ms] [hash] h2d
+[dbg  9052.264 ms] [hash] HASH_BI: B16 交织 22736152 项(+346.9MB)
+[dbg  9053.838 ms] [hash-prof] count_flop         1.222 ms
+[dbg  9053.846 ms] [adapt] n=3799275 maxrow=14 skew=2.3 → hash (pregate -9.28 fp=136060856 mr=14 sk=2.3)
+[dbg  9053.848 ms] [hash] avg_product=36.6 (total_flop=138906828)
+[dbg  9053.851 ms] [hash] 低均度 → est=精确 flop(免 MinHash)
+[dbg  9053.935 ms] [hash-prof] est_scan           0.059 ms
+[dbg  9054.409 ms] [hash] diter bin=0 行 / 3799275
+[dbg  9054.411 ms] [hash] k7 bin=0 行 / 3799275
+[dbg  9054.413 ms] [hash] bins: 0:3052417 2:476 3:3 21:3 22:3162 23:743214 
+[dbg  9054.422 ms] [hash-prof] binning            0.466 ms
+[dbg  9054.432 ms] [hash] RTABLE: b9=0(0.00) b45=0(0.00) sz=2 → h69=1 h45=1 h55=1
+[dbg  9062.430 ms] [hash-prof] accumulate         7.984 ms
+[dbg  9062.441 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  9062.498 ms] [hash-prof] cnnz_scan          0.040 ms
+[dbg  9062.500 ms] [hash] C_nnz=74616587 (est=138906828, 1.86x over-alloc)
+[dbg  9062.502 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  9065.003 ms] [hash-prof] compact+sort       2.490 ms
+[dbg  9096.819 ms] [hash-prof] d2h               31.803 ms
+[dbg  9096.829 ms] [hash-prof] TOTAL(GPU)       54.470 ms
+[dbg  9096.832 ms] T4f adaptive self_product: done (C_nnz=74616587)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/ocean/square/AS365.mtx...
+Input A: 3799275 x 3799275, nnz = 22736152, sparsity = 100.00%
+===============WARMINGUP (1 rounds)===============[adapt] n=3799275 maxrow=14 skew=2.3 → hash (pregate -9.28 fp=136060856 mr=14 sk=2.3)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=3799275 maxrow=14 skew=2.3 → hash (pregate -9.28 fp=136060856 mr=14 sk=2.3)
+Result C: 3799275 x 3799275, nnz = 74616587, sparsity = 100.00%
+Time: 55.009 ms
+
+=== All tests completed ===

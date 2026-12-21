@@ -1,0 +1,82 @@
+[dbg     0.001 ms] main entry, initializing CUDA context...
+[dbg   304.203 ms] CUDA context ready
+[dbg   304.344 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/ocean/square/c-58.mtx
+[dbg   420.805 ms] read done: 37595 x 37595, nnz=552557
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[k2] DEVSCAN=1
+[dbg  5244.885 ms] [hash] start (HASH_CAP=16384)
+[mempool] MALLOC_ASYNC=ON(cudaMallocAsync + releaseThreshold=MAX)
+[k2] CALL_ARENA=1
+[dbg  5259.835 ms] [hash-prof] h2d                0.478 ms
+[dbg  5259.844 ms] [hash] h2d
+[dbg  5288.347 ms] [hash] HASH_BI: B16 交织 552557 项(+8.4MB)
+[k2] K4_TAIL=3
+[dbg  5288.674 ms] [hash-prof] count_flop         0.294 ms
+[dbg  5288.706 ms] [adapt] n=37595 maxrow=5058 skew=344.1 → hash (pregate -4.40 fp=8121272 mr=5058 sk=344.1)
+[dbg  5288.710 ms] [hash] avg_product=2096.3 (total_flop=78809187)
+[dbg  5288.846 ms] [hash-prof] mh_construct       0.039 ms
+[dbg  5288.855 ms] [hash] est_expand=1.80(total_flop=78809187)
+[dbg  5288.934 ms] [k2] K4_TAIL mh long=2 maxrow=5058
+[dbg  5289.003 ms] [hash-prof] mh_merge           0.129 ms
+[dbg  5289.168 ms] [hash-prof] est_scan           0.149 ms
+[dbg  5290.705 ms] [hash] DUMP_ROUTING → /tmp/k6_arr/c-58.t3c0 (37595 行)
+[dbg  5290.717 ms] [hash] diter bin=2 行 / 37595
+[dbg  5290.719 ms] [hash] k7 bin=0 行 / 37595
+[dbg  5290.723 ms] [hash] bins: 0:4052 2:1413 3:5273 4:3486 5:1667 6:562 7:84 8:7513 9:855 13:2 19:181 21:3491 22:5430 23:3586 
+[dbg  5290.737 ms] [hash-prof] binning            1.528 ms
+[dbg  5292.580 ms] [hash] RTABLE: b9=1(0.03) b45=1(0.21) sz=1 → h69=1 h45=1 h55=1
+[dbg  5292.668 ms] [hash] 方案5 规模门:跳过(dense_nr=2 Σest=66033/53622783, flop=399942)
+[dbg  5292.683 ms] [hash-prof] dense_count        0.072 ms
+[dbg  5292.685 ms] [hash] 方案5:count pass 0 dense 行(Σest=0 Σnnz=0)→ cnnz_scan 后直写终态
+[k2] TMPVAL_ZERO=0
+[k2] K3_MID=1
+[dbg  5312.346 ms] [hash-prof] accumulate        18.534 ms
+[dbg  5312.370 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5312.496 ms] [hash-prof] cnnz_scan          0.102 ms
+[dbg  5312.499 ms] [hash] C_nnz=40461781 (est=53622783, 1.33x over-alloc)
+[dbg  5312.502 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  5314.680 ms] [hash-prof] compact+sort       1.485 ms
+[dbg  5333.422 ms] [hash-prof] d2h               18.719 ms
+[dbg  5333.437 ms] [hash-prof] TOTAL(GPU)       41.529 ms
+[dbg  5333.440 ms] warmup done
+[dbg  5333.453 ms] T4f adaptive self_product: start
+[dbg  5333.455 ms] [hash] start (HASH_CAP=16384)
+[dbg  5333.730 ms] [hash-prof] h2d                0.257 ms
+[dbg  5333.732 ms] [hash] h2d
+[dbg  5333.738 ms] [hash] HASH_BI: B16 交织 552557 项(+8.4MB)
+[dbg  5333.816 ms] [hash-prof] count_flop         0.063 ms
+[dbg  5333.825 ms] [adapt] n=37595 maxrow=5058 skew=344.1 → hash (pregate -4.40 fp=8121272 mr=5058 sk=344.1)
+[dbg  5333.828 ms] [hash] avg_product=2096.3 (total_flop=78809187)
+[dbg  5333.861 ms] [hash-prof] mh_construct       0.021 ms
+[dbg  5333.863 ms] [hash] est_expand=1.80(total_flop=78809187)
+[dbg  5333.873 ms] [k2] K4_TAIL mh long=2 maxrow=5058
+[dbg  5333.959 ms] [hash-prof] mh_merge           0.087 ms
+[dbg  5333.990 ms] [hash-prof] est_scan           0.019 ms
+[dbg  5334.065 ms] [hash] diter bin=2 行 / 37595
+[dbg  5334.067 ms] [hash] k7 bin=0 行 / 37595
+[dbg  5334.070 ms] [hash] bins: 0:4052 2:1413 3:5273 4:3486 5:1667 6:562 7:84 8:7513 9:855 13:2 19:181 21:3491 22:5430 23:3586 
+[dbg  5334.079 ms] [hash-prof] binning            0.075 ms
+[dbg  5334.089 ms] [hash] RTABLE: b9=1(0.03) b45=1(0.21) sz=1 → h69=1 h45=1 h55=1
+[dbg  5334.121 ms] [hash] 方案5 规模门:跳过(dense_nr=2 Σest=66033/53622783, flop=399942)
+[dbg  5334.133 ms] [hash-prof] dense_count        0.032 ms
+[dbg  5334.135 ms] [hash] 方案5:count pass 0 dense 行(Σest=0 Σnnz=0)→ cnnz_scan 后直写终态
+[dbg  5338.392 ms] [hash-prof] accumulate         4.245 ms
+[dbg  5338.403 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  5338.447 ms] [hash-prof] cnnz_scan          0.027 ms
+[dbg  5338.450 ms] [hash] C_nnz=40461781 (est=53622783, 1.33x over-alloc)
+[dbg  5338.459 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  5339.864 ms] [hash-prof] compact+sort       1.394 ms
+[dbg  5357.209 ms] [hash-prof] d2h               17.333 ms
+[dbg  5357.219 ms] [hash-prof] TOTAL(GPU)       23.553 ms
+[dbg  5357.222 ms] T4f adaptive self_product: done (C_nnz=40461781)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/ocean/square/c-58.mtx...
+Input A: 37595 x 37595, nnz = 552557, sparsity = 99.96%
+===============WARMINGUP (1 rounds)===============[adapt] n=37595 maxrow=5058 skew=344.1 → hash (pregate -4.40 fp=8121272 mr=5058 sk=344.1)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=37595 maxrow=5058 skew=344.1 → hash (pregate -4.40 fp=8121272 mr=5058 sk=344.1)
+Result C: 37595 x 37595, nnz = 40461781, sparsity = 97.14%
+Time: 23.771 ms
+
+=== All tests completed ===
