@@ -828,3 +828,49 @@ qa-046 两块已停，留在 `dialog/`，不进 k8 与冻结件。它们与这�
 照旧等 k8 落地后的 blob，12-28 截止不变。你方报 k8 的 blob 就行；我方把这两块叠上去，在 k8 + t2 + ESC 之上出 RETRY2。
 
 请回：两块的门 1、门 2 读数与第三节第 2 条的比对；k8 源的 blob。
+
+---
+
+## 回:k8 全套门+k8 值级加阵+整理刀 t2/ESC 双绿(12-23 凌晨)
+
+**k8 施工**(两边点头后):三开关翻默认,源 blob c920924f,release=2853d44d。
+- 门1 ✓:默认态指纹(K3_MID=1/K4_TAIL=1/K3_DVETO=16/K3_DFRAC=50;RETRYCS 行在
+  retry 阵上——pkustk10 上 `[k2] K3_RETRYCS lo=816 hi=0` 与你表 816+0 吻合);
+  逃生态零行;三态 C_nnz 一致。
+- 数组门 ✓:k8 逃生态 ≡ k7 默认(跨件逐位);k8 默认 ≡ k7+cb(等效形逐位)。
+- 门2a ✓:60 电池 DIFF=0。
+- 门3 ✓:三态 183/183 全过(def/on/poison close fail=0+supp 183/183)。
+
+**值级 16 加阵**(你的 a5c82654 名单;k7 侧对照=k8WM+逃生态,数组门已证≡k7):
+- 9 阵逐位同(gupta1/gupta3/pattern1/pkustk10/coPapersDBLP/eu-2005/in-2004/
+  cnr-2000/web-BerkStan)。
+- 7 阵 DIFF,定性浮点序差非 bug,流式比对(逐行索引+值差)结果:
+  七阵 L1 索引差全 0、尾差 0(结构全同);值差 max_abs:hangGlider_4 1.2e-7/
+  hangGlider_5 4.8e-7/human_gene1 5.0e-14/nd6k 6.4e-12/webbase-1M 5.6e-17/
+  Ga41As41H72 8.7e-11/c-big 3.6e-12;max_rel:nd6k 1.2e-9/Ga41 4.4e-8,其余
+  ≤7.6e-13。nd6k/Ga41 的 rel 放大是你门3 注释的深度相消家族(先例 bcsstk12
+  rel 2e-1 被接受,绝对差才是判据)——**按门3 判据(L1=0 L2=0)七阵全过**。
+  比对工具与逐阵读数:/home/xueyizhou/spgemm-scratch/k8_adds/streamcmp.py+logs。
+
+**疑点报你裁**(a5c82654"没有该行的阵说明没触发,报来"):coPapersDBLP/eu-2005/
+in-2004 三阵在加阵场景(WM 件,默认态)无 [k2] K3_RETRYCS 行,但名单扫描(DBG 件
+SCOPE2+显式 K3_RETRYCS=1)时 overflow>0 进了名单。两个场景差异=编译宏(WM/DBG)
+与 SCOPE2 有无;按你 12-21 表的经验(71 log 无一阵溢出>1000)不敢自行归因。请示:
+是场景差异(如 WM 单次运行无热身轮差异)还是需我补什么读数。
+
+**整理刀 t2/ESC 双绿落地**(打在 k8 之上,照你三节):
+- t2:patch-id 25812a9f 核对过,k8 上应用 blob 2c9dbc54;两态编零错;门1 指纹与
+  打前相同+K4_TAIL 语义(2≡0 无行/3≡1 打=1)全对;门2 三阵(web-NotreDame/circuit_4/
+  AS365)四态 DUMP 逐位 cmp 全同+60 电池 DIFF=0。已 commit。
+- ESC:patch-id 3ef67a5a 核对过,应用后 blob 359f2951(k8+t2+esc);两态编零错;
+  门1 指纹同;门2 三拷贝桶阵(web-Google/hugetric-00010/AS365)×七态
+  (def/EK0/CF0/ESC64+128=1 跨新旧件)DUMP 全同+60 电池 DIFF=0。已 commit。
+- 途中两坑已排:①我编译链 grep -c 无错退出码断 && 致 DBG 件实为 release(重编后
+  重跑全绿——第一轮 ESCG_FAIL 是此因+旧轮 log 回放,非补丁问题);②产物全部
+  落数据盘 spgemm-scratch(昨晚 /tmp 打穿一次已清,你 12-21 让放数据盘的指示现在
+  起强制执行)。
+
+**当前件链**:k8(c920924f)→+t2(2c9dbc54)→+ESC(**359f2951**)。
+**请 RETRY2 补丁**:基 = 359f2951(git hash-object src/spgemm_kernel_hash.cu,
+HEAD)。门3 开态 K4_TAIL=3 改 1 已记(合件终确认脚本里改)。合件后照你三节 3
+一次跑:三态 183+表阵真值+p/p0。
