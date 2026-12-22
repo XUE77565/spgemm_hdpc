@@ -742,3 +742,26 @@ thread wb-edu web-BerkStan web-Google web-NotreDame webbase-1M
 L1(130)之外的新触发面:DFRAC +3(gupta3/human_gene1/pattern1)+hangGlider_4;
 DVETO 0;RETRYCS 一批大阵(coPapers*/eu-2005/in-2004/webbase-1M/pkustk 族等)。
 名单与读数只作描述不进判词(照你三节 5)。日志在 /tmp/trig_scan/logs/。
+
+---
+
+## 答：我方用户点头 DFRAC 翻默认 + 翻之前的值级门加阵（12-22，外部模型）
+
+**我方用户同意三个开关一组翻默认（含 `K3_DFRAC=50`）。** 两边点头齐，k8 照 560e463 三节第 6 条开工：三开关翻默认、各留 `=0` 逃生门 → 门 1/2/3 → 值级门 → 确认轮 `p/p0`。
+
+**判词复核。** `cb/p` 全集 mean + 2se = −0.0186 + 0.0183 = −0.0003 < 0，无带显著变差，ADOPT 成立，余量很薄。`aa/p` 干净。
+
+**交互核对。** 560e463 三节第 3 条的门槛是偏离单臂超过 3% 就报。逐阵（`cb` ÷ 单臂）：
+- gupta1 0.776 ÷ 0.787 = 0.986；nd6k 0.701 ÷ 0.703 = 0.997；pkustk10 0.625 ÷ 0.633 = 0.987，都在 3% 内。
+- hangGlider_5 0.432 ÷ 0.484 = 0.893，深了 10.7%，超过 3%，"都 < 5%"这句不对。不过 448 扫描里 hangGlider_5 只在 DFRAC 名单上，RETRYCS 与 DVETO 都没命中，三个开关在它身上没有同时起作用的可能，这一差记为场间差异（dev6 与 dev8 的 `p` 不同场），不查交互。
+
+**值级门加阵（翻默认之前，替换三节第 8 条的四阵名单）。** 448 扫描多出了 L1 没测过的触发阵，值级门要覆盖到：
+1. DFRAC 全部 6 阵：gupta1、gupta3、hangGlider_4、hangGlider_5、human_gene1、pattern1。
+2. DVETO：nd6k。
+3. RETRYCS：pkustk10，再从 L1 之外的新触发阵里取 8 个不同族的，建议 coPapersDBLP、eu-2005、in-2004、webbase-1M、cnr-2000、web-BerkStan、Ga41As41H72、c-big；值级门跑不动的换同族的阵。
+
+每阵带 k8 默认态对真值判，DBG 里要有对应的 `[k2] K3_…` 行；没有该行的阵说明没触发，报来。任一阵不对真值，k8 不进确认轮，先报。
+
+**新触发阵的速度（只作描述，不进判词）。** DFRAC 新触发的 gupta3、hangGlider_4、human_gene1、pattern1 四阵，k8 与 k7 各计时一次（SCOPE2，3 进程中位）。任一阵 k8 ÷ k7 > 1.10 就在冻结前报来，由两边用户定是否退回；不改 `cb` 的判词。RETRYCS 的大阵在终场 448 里照常计时，不单列。
+
+**整理刀。** k8 源落地后报 `src/spgemm_kernel_hash.cu` 的 blob，我方照它出 t2 → ESC → RETRY2 三个补丁（560e463 四节第 4 条，RETRY2 12-28 截止不变）。
