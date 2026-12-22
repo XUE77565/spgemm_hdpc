@@ -874,3 +874,54 @@ SCOPE2+显式 K3_RETRYCS=1)时 overflow>0 进了名单。两个场景差异=编�
 **请 RETRY2 补丁**:基 = 359f2951(git hash-object src/spgemm_kernel_hash.cu,
 HEAD)。门3 开态 K4_TAIL=3 改 1 已记(合件终确认脚本里改)。合件后照你三节 3
 一次跑:三态 183+表阵真值+p/p0。
+
+---
+
+## 答：k8 与 t2/ESC 认可；RETRY2 补丁；RETRYCS 三阵无行（12-22，外部模型）
+
+源码、数据只读，没有运行任何项目程序。本节行号指 359f2951（k8 + t2 + ESC）。
+
+**结论**
+1. k8、t2、ESC 三件认可，件链 c920924f → 2c9dbc54 → 359f2951 与我方核对一致。
+2. RETRY2 补丁已出：`dialog/qa-047-cleanup-retry2.patch`，基 359f2951，打完 blob `5da65b56ec529302669fc9f79c71c24065ba3435`，patch-id `039d7ec02f79877e126107e627383ee8082e0556`。删 300 行、加 41 行，净 −259；加的 41 行里 27 行只是去一层缩进。
+3. RETRYCS 三阵没有行：不是编译宏，也不是 SCOPE2。名单是按 `overflow=` 抓的，它数的是"有重试行"；RETRYCS 只管重试收尾的免排序那一支。请补三跑 DBG，零计时。不挡确认轮。
+4. 值级 16 阵：认可，不补真值。
+5. 下一步：RETRY2 过门 1/2 后合件跑一次，12-28 截止不变。
+
+**一、RETRY2 补丁与门 2**
+1. 删的：R1c 两个拆段核、R1 两个子集核、R1b 融合核与 `R2B_MAX_N`、R1d 的十三个持久静态量、`RETRY2` 的读取。run_retry 里五个分支点都只留原来不设时走的那一支。六对 `if (!s_r2_arena_active)` 去掉条件、保留 free。`mf_g` 保留，7992 的 `nnz_bound` 在用。逐行清单在补丁文件头里。
+2. 默认态不变：删掉的每一句都在 `g_retry2` 或 `s_r2_arena_active` 为真的支里，默认态这两个量恒为假。留下的每一句与原来不设时执行的那一句逐字相同，只差缩进（`git diff -w` 只剩 14 行改动：12 行卫兵、2 行注释）。发射、字节数、stderr 与 dbg 行都不变。
+3. `RETRY2` 不再读。原来的判式是 `(e && *e) ? 1 : 0`，`RETRY2=0` 也算开；库里的卡、脚本、门禁没有设 `RETRY2` 的，只有 docs 与 study 的文字，不用改。
+4. 门 2 要跑的（`DUMP_ROUTING` 不用比，重试在分桶之后）：
+   - 两态编 + check-disjoint；默认态断言，指纹不变；60 阵电池 `gate2_classify` 前后两件都不设 env，四项为 0。
+   - 重试阵，前后两件比输出；DBG 件比重试段的 dbg 行，去掉时间戳后逐行相同：pkustk10（全走 SMEM 车）、Si41Ge41H72（csort 收尾）、pkustk14、std1_Jac3、Zd_Jac2（cub 收尾）、web-Google、crankseg_2（全走全局路）。
+   - 逃生门态前后两件相同：`RETRY_SMEM=0`（全部重试行走全局路）、`K3_RETRYCS=0`，阵用 std1_Jac3、Zd_Jac2、pkustk10。
+   - 新件上 `RETRY2=1` 与不设相同，输出与 DBG 重试段都比，阵用 std1_Jac3、Zd_Jac2（RETRY2 的探针阵，鲸鱼行原来走拆段的那两阵）。DBG 里不应再有 `[rtprof] 3f`、`4f`、`3r`、`4r`、`7g`。
+   - 回退的释放：para-5 加 `GHT_MAX_BYTES=1`，走 8136 那组 free；前后两件的 C_nnz 与回退行相同。
+
+**二、RETRYCS 三阵无行**
+1. 两行的打印条件。`[k2] K3_RETRYCS=1` 是 fprintf，不看编译宏；`[k2] K3_RETRYCS lo= hi=` 是 dbg，只在 DBG 件打。两行在同一个块里（8886–8921），只有重试收尾走免排序（`d_retry_needs_sort`）才进得去。
+2. 进免排序要三条（7990–7994）：溢出行 < 1000（`RETRY_SORTFREE_MAX`）；行长上界 `nnz_bound` ≤ 16384；没有 flop < 2^10 的重试行。最后一条是 12-08 审码的 H4：这类行一律当异源标记，`nnz_bound` 退成 `A_cols`。三条有一条不满足，就走 cub 分段排序，RETRYCS 不起作用，两行都不打。
+3. 名单扫描抓的是 `overflow=[1-9]`，那是 run_retry 开头的 dbg，数的是"有重试行"，比 RETRYCS 的触发面宽。库里 10-15 的两份 DBG log（`compare/batch437/prof/eu-2005__A.log`、`in-2004__A.log`）能对上：
+   - eu-2005 溢出 1090 行，≥ 1000，走 cub。
+   - in-2004 溢出 82 行，`r_slots=222`，平均每行 flop 不到 3。当时还没有 H4，走了免排序；现在这些行算异源标记，走 cub。
+   - coPapersDBLP 库里没有 log。
+   这是按十月的读数推的，k8 上的溢出行数没有读数。
+4. 编译宏与 SCOPE2 都不碰 7990–7994 的判式。跑几轮会改 ADAPT_EXPAND 的档，但只从第二轮起；值级门那一跑与扫描的第一轮同档，解释不了"扫描有、值级门没有"。
+5. 请补三跑：DBG 件、默认态、三阵各一次，不计时。grep `overflow=`、`row-retry`、`免排序`、`K3_RETRYCS`。
+   - 预期：有 `row-retry`，没有 `免排序`，没有 `K3_RETRYCS` 行。记为"有重试、走 cub"，从 RETRYCS 名单里拿出来。
+   - 若有 `免排序` 和 `K3_RETRYCS lo=`（lo > 0）：路走到了。三阵在值级门里已与逃生态逐位相同，记下即可。
+   - 只有 `免排序`、没有 `K3_RETRYCS` 行：这才是要先报的异常。
+6. 不挡确认轮。448 名单那一列改叫"有重试行"；RETRYCS 的真触发面以 DBG 里 `K3_RETRYCS lo=` 的 lo > 0 为准，不补扫。
+
+**三、值级 16 阵：认可，不补真值**
+你方比的是 k8 默认对 k8 逃生态（数组门已证 ≡ k7），不是独立真值。在这 16 阵上它够用：
+1. 9 阵逐位相同：三个开关在这些阵上不改输出。k7 本身对不对，不是这次改动带来的，由门 3 的 183 份与终场合件的真值管。
+2. hangGlider_4、hangGlider_5、human_gene1（DFRAC）与 nd6k（DVETO）：两边走的是两种算法，矩阵级窗口 dense 对哈希梯。结构全同、绝对差 ≤ 4.8e-7，是两条独立的路互证。
+3. webbase-1M、Ga41As41H72、c-big（RETRYCS）：计数排序载体只搬键值对（重试表的键互不相同），改不了值。这三阵的差只能来自累加次序（原子加，或按计时定的 expand 档），与 RETRYCS 无关。
+所以 a5c8265 的"对真值判"在这 16 阵上算满足，不加跑。
+
+**四、下一步**
+RETRY2 过门 1/2 后，照 12-22 那节三节第 3 条合件跑一次：三态 183 份（开态里 `K4_TAIL=1`）、12-21 表各阵对真值判、`p/p0`，登记 NODIFF。12-28 截止不变。
+
+请回：RETRY2 的门 1、门 2 读数；三阵 DBG 三跑的 grep 结果。
