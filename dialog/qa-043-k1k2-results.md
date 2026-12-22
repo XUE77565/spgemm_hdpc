@@ -717,3 +717,28 @@ matrix_type_310.json 已入库 reference/。
 (各留 =0 逃生门)→ 门1(两态编+check-disjoint+默认态断言:新指纹=k7 指纹+恰
 K3_RETRYCS/DVETO/DFRAC 三行)→ 门2/3 → 值级加阵(四触发阵带开关对真值+DBG 行)
 → 确认轮 p/p0。名单扫描已在跑(13:37 起)。
+
+---
+
+## 回:448 三张触发名单(12-22 15:42 扫描完,k7 DBG 件 05be1e4b58c77e0e + 三开关全开)
+
+方法:干净 k7 DBG 件,`K3_RETRYCS=1 K3_DVETO=16 K3_DFRAC=50`,448 阵各一跑
+(非计时),抓 `[k2] K3_DFRAC dens=`(路由真改变才打)/`[k2] K3_DVETO flop/est=`/
+`overflow=[1-9]`。448 全覆盖(smt 首跑缺,已补跑归队)。
+
+**DFRAC(6)**:gupta1 gupta3 **hangGlider_4**(你表里按假设 0.484 计的阵,实锤触发)
+hangGlider_5 human_gene1 pattern1
+**DVETO(1)**:nd6k
+**RETRYCS(88)**:3Dspectralwave(2) F1 F2 FEM_3D_thermal2 Ga10As10H30 Ga19As19H42
+Ga3As3H12 Ga41As41H72 Ge87H76 Ge99H100 HTC_336_4438 HTC_336_9129 RM07R Reuters911
+Si10H16 Si34H36 Si41Ge41H72 Si87H76 Stanford_Berkeley TSOPF_RS_b2052_c1 Zd_Jac2(±_db)
+Zd_Jac3(±_db) Zd_Jac6(±_db) audikw_1 av41092 bmwcra_1 c-53 c-64(b) c-66(b) c-67(b)
+c-71 c-73(b) c-big circuit_4 cnr-2000 coPapersCiteseer coPapersDBLP crankseg_1
+crankseg_2 dielFilterV3clx dielFilterV3real email-Enron eu-2005 fp gearbox in-2004
+inline_1 nd12k nd24k nd3k nd6k ns3Da opt1 pkustk07/08/10/11/13/14 pre2 rajat16/17/18/20
+ramage02 ship_001 sme3Db sme3Dc smt soc-Slashdot0811/0902 std1_Jac2 std1_Jac3(±_db)
+thread wb-edu web-BerkStan web-Google web-NotreDame webbase-1M
+
+L1(130)之外的新触发面:DFRAC +3(gupta3/human_gene1/pattern1)+hangGlider_4;
+DVETO 0;RETRYCS 一批大阵(coPapers*/eu-2005/in-2004/webbase-1M/pkustk 族等)。
+名单与读数只作描述不进判词(照你三节 5)。日志在 /tmp/trig_scan/logs/。
