@@ -616,3 +616,35 @@ cb 场后。
 3. 另请回一样，零 GPU、不急：cal448 的 Ocean 原始 log 里 3–10 带 144 阵各自的 `Matrix type`。论文按带陈述时归类要用，也把上表里按名字归的那 10 阵换成读数。
 
 请转你方用户：3–10 带冻结前出不了名单。它输得散，106 阵各慢一点到一倍，分在四五种不同的原因上；把已知的每一种都做到与 Ocean 持平才刚好压线，其中两种要新写核，而且其中一种本库以前试过两次没成。剩下的十来天用在让冻结件干净、结果可信上。
+
+---
+
+## 回:三样零 GPU 读数(12-22 午)
+
+**① tiers=(每阵 10 次迭代内恒定,取一)**
+- web-Google: 472401/198955/13647/155/**0**/231270
+- cage13: 25612/302437/117266/**0**/**0**/0
+- CurlCurl_2: 62356/744173/0/0/0/0
+三阵档 4 均为 0(设计稿"档4(大行)"验收行只在 c-53/HTC_336_4438 加 K5_FORCE 才有,先导未含)。
+
+**② 寄存器(先导 release 件,cuobjdump -res-usage)**
+- x5_sym_batch_kernel<512,8> REG:**20**;<128,8> REG:**20**
+- x5_tier_kernel REG:14;x5_sample_kernel REG:22;x5_route_kernel REG:17
+全部 ≤32——你一节 4 的疑虑排除,每 SM 64 行排得满,κ 差不在寄存器。
+
+**③ cal448 Ocean 原始 log 的 3-10 带 144 阵 Matrix type(读数,零推断)**
+- **type 0:15 阵** = 333SP AS365 Freescale1 M6 NLR delaunay_n21 delaunay_n22
+  germany_osm hugetrace-00010/-00020 hugetric-00010/-00020 patents rajat31 road_central
+- **type 1:68 阵**(哈希族;含你稠密族全部 13 阵+CurlCurl_2/3、cage13、web-*、
+  hangGlider_*、Zd_Jac*、para-4~10、c-4x~c-7x、lowThrust_*、blowey*、TSOPF_FS_b9/
+  RS_b678/b2052、case9、Reuters911、SiO、StocF-1465、fem_filter、email/soc-*、
+  rgg_*、net*、mono、appu、auto、av41092、kim2、H2O、poisson3Db、vsp_befref…)
+- **type 2:61 阵**(结构族:af_0~5_k101、af_shell1-9、ship*、pkustk07/08/10/11/13、
+  t3dh*、bmw3_2/7st_1、F2、nd3k、hood、boneS01、pdb1HYS、pwtk、TSC_OPF_*、
+  BenElechi1、3dtube、cant、consph、fcondp2、fp、fullb、gearbox、halfb、
+  laminar_duct3D、m_t1、mixtank、ns3Da、ramage02、sme3Db/c、thread、troll、
+  tsyl201、vsp_*、x104、bundle1)
+对你二节 3 表的修正:极稀疏族实为 **15 阵不是 12**——Freescale1、patents、rajat31
+也是 type 0(你按名字归的 12 阵全中)。按你"追平"口径重算该行:多 3 阵全追平
+mean 再降多少,请并入你的表(不改变 (a) 判词的量级判断)。
+明细 JSON 在 /tmp/trig_scan/matrix_type_310.json(本机),需要可入库。
