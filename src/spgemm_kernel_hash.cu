@@ -7107,8 +7107,8 @@ static void hash_product(
     //   [k2] K3_DFRAC / K3_DVETO 两行 dbg 只在路由真的因此改变时打。
     static int g_k3dveto = -1, g_k3dfrac = -1;
     if (g_k3dveto < 0) {
-        const char *e1 = getenv("K3_DVETO"); g_k3dveto = (e1 && *e1) ? atoi(e1) : 0; if (g_k3dveto < 0) g_k3dveto = 0;
-        const char *e2 = getenv("K3_DFRAC"); g_k3dfrac = (e2 && *e2) ? atoi(e2) : 0; if (g_k3dfrac < 0) g_k3dfrac = 0;
+        const char *e1 = getenv("K3_DVETO"); g_k3dveto = (e1 && *e1) ? atoi(e1) : 16; if (g_k3dveto < 0) g_k3dveto = 0;   // 合件k8(dev8 cb ADOPT -1.86%,两边用户点头):默认16;=0逃生
+        const char *e2 = getenv("K3_DFRAC"); g_k3dfrac = (e2 && *e2) ? atoi(e2) : 50; if (g_k3dfrac < 0) g_k3dfrac = 0;   // 合件k8(同上):默认50;=0逃生
         if (g_k3dveto > 0) fprintf(stderr, "[k2] K3_DVETO=%d\n", g_k3dveto);
         if (g_k3dfrac > 0) fprintf(stderr, "[k2] K3_DFRAC=%d\n", g_k3dfrac);
     }
@@ -9115,7 +9115,7 @@ static void hash_product(
                     // 计数排序要求行长 ≤ CAP(分流保证)、键互不相同(重试表的 CAS 保证)。多一次同步,只在有重试行时付。
                     static int g_k3rcs = -1;
                     if (g_k3rcs < 0) {
-                        const char *e = getenv("K3_RETRYCS"); g_k3rcs = (e && *e && atoi(e) > 0) ? 1 : 0;
+                        const char *e = getenv("K3_RETRYCS"); g_k3rcs = (e && *e) ? (atoi(e) > 0 ? 1 : 0) : 1;   // 合件k8(同上):默认1;K3_RETRYCS=0逃生
                         if (g_k3rcs) fprintf(stderr, "[k2] K3_RETRYCS=1\n");
                     }
                     if (g_k3rcs) {
