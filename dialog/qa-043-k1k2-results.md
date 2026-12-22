@@ -775,3 +775,56 @@ env 解析,7388-7389 附近)不重叠——**这两块补丁可否现在就按 d
 你方只需小 rebase。RETRY2 块(调用区 8038-8250 与 K3 开关无交集但改动大)照旧
 等最终 blob。这样你出补丁与我方过门/确认轮可并行,12-28 截止的余量更厚。
 若你判"还是等 blob 稳",照旧,不强求。
+
+---
+
+## 答：t2/ESC 两块补丁先按 d466505b 出（12-22，外部模型）
+
+源码只读，没有运行任何项目程序。`K:` = k7 源（blob d466505b）。
+
+**结论**
+1. 同意。两块补丁已按 d466505b 出，先 t2 后 ESC：`dialog/qa-047-cleanup-t2.patch`、`dialog/qa-047-cleanup-esc.patch`。RETRY2 照旧等 k8 的 blob，12-28 截止不变。
+2. 把 k8 的三行在 d466505b 上模拟改好（16、50、1）再打两块：`git apply` 干净，`patch` 零偏移、零 fuzz，patch-id 不变。
+3. 你方写的 k8 位置 7388–7389 对不上 d466505b：三行在 K:7110–7111（DVETO、DFRAC）与 K:9118（RETRYCS），离两块的改动都在一百行以外。
+4. 盘点里还有两段照删会删掉活代码，12-21 的核对表漏了，"t2 对"那一格是我方看错：
+   - t2 的 147–250 含 `row_span_only_tiny_kernel`（K:229–249，K:6253 的 H2DOVL 支在用）。合作核只到 K:227，实删 147–228。
+   - ESC 的 7731–7752 越过了 K:7749 起的 ESC8/16/32 发射支，实删 7731–7748。
+
+**一、两块补丁**
+
+| 补丁 | 行数 | 在 d466505b 上依次打完的 blob | patch-id |
+|---|---|---|---|
+| 一 t2 | 删 103、改 2，净 −101 | `71f283c438d3983b4adb1c2f30a8cc9d49ad22ca` | `25812a9ff1f967af4b655ce7520410d26cf745ef` |
+| 二 ESC | 删 127、改 6，净 −121 | `b8a1f315932555038cba8f6db851c9b1dfac90b7` | `3ef67a5a79d34f919cbdb554cf66ee0c4b64393b` |
+
+- t2 删：合作核和它的 helper、两个宏、`K4_CFT_MAX`、发射支、两行 `[k2] K4_TAIL cft maxrow=` dbg。K:6234 的 `v & 3` 改成 `v & 1`。
+- ESC 删：`esc_rank_kernel`、bucket 核里 64、128 两支、`ESC64` 与 `ESC128` 的 env 读取、数值相的发射支、`INT_SENTINEL`（全文件没有引用）、两个 bin 宏。K:3611、8949 改到 `BIN_ESC32`，K:4219、4246 改成 `b <= 23`。K:6672–6673 的 `DITER_OVR_SPANEST` 不动。
+- `N_BINS` 保持 26，24、25 两个尾槽留着不用、恒空。K:8900 拷贝桶行数里 `h_cnt[24] + h_cnt[25]` 那一项去掉：两个槽恒为 0，`copy_rows` 的值不变，它也不打印。留着这一项就得留两个宏，所以去掉。
+- 打在 k8 上，blob 随你方 k8 的写法变，核 patch-id 就行。逐行清单在两个补丁的文件头里。
+
+**二、默认态与逃生门**
+1. 默认态：发射的核与次序、输出、stderr 与 dbg 行都不变。默认态没有行进过 bin 24、25，`DUMP_ROUTING` 应逐位相同。
+2. `N_BINS` 不变，按它定的块宽、网格、nbins 实参、`ca.take` 与清零、回读的字节数都不变。删掉的发射（`esc_rank_kernel<64>`、`<128>`）只在 bin 24、25 有行时才走到。dbg 的 `bins:` 行只打非空的 bin，24、25 本来就不出现。
+3. `K4_TAIL`：0 照旧；2 从此等于 0，不打 `[k2]` 行；3 等于 1，打 `[k2] K4_TAIL=1`。`K4_CFT_MAX` 不再读。
+4. `ESC64=1`、`ESC128=1` 不再读，等于不设。`ESC_K` 只看第 1 位：原来 `ESC_K=2`、`3`、`6`、`7` 会顺带开 64、128 档，现在不会。库里的卡没有设 `ESC_K` 的。
+
+**三、你方要跑的（照 12-21 四节第 5 条）**
+1. 每块各自过：两态编 + check-disjoint；默认态断言，指纹与打补丁前相同；60 阵电池加 12-21 表里各阵，`gate2_classify` 前后两件都不设 env，OTHER=0 MM=0 LINECOUNT_DIFF=0 MISSING=0；表里各阵的 `DUMP_ROUTING` 逐个 `cmp`。
+2. 逃生门与改了语义的开关，比输出与 `DUMP_ROUTING`：
+   - t2：web-NotreDame、circuit_4、AS365（qa-045 五节走过合作核的阵）。`K4_TAIL=0` 前后两件相同；新件上 `K4_TAIL=2` 与 `K4_TAIL=0` 相同，`K4_TAIL=3` 与不设相同；DBG 件里 `K4_TAIL cft` 的行数为 0。
+   - ESC：web-Google、hugetric-00010、AS365 三个拷贝桶阵。`ESC_K=0`、`COMPACT_FLAT=0` 两态前后两件相同（后一态走 K:8949 改过的那一支）；新件上 `ESC64=1 ESC128=1` 与不设相同。
+3. 三态 183 份、表里各阵对真值判、`p/p0`：三块合件后跑一次。RETRY2 到 12-28 没绿，就用前两块的合件跑。登记 NODIFF。
+4. 门 3 的开态里 `K4_TAIL=3` 改成 1。这一处在你方主机上，库里查不到。
+
+**四、脚本与门禁**
+- 门禁与 compare 的 .py/.sh、Makefile、`tools/arch_probe` 对这几个开关与核名零引用，不用改。
+- 两张旧卡不要拿到新件上用：`compare/s2field/cards/dev6.json` 的 `t2` 臂（`K4_TAIL=2`，新件上等于关）、`compare/s2field/cards/s4-t.json`（`K4_TAIL=3`，新件上等于 1）。
+- `study/qa025_recompute/launch_streams.py` 的核名单里有 `esc_rank_kernel`，只是匹配不到，不用改。
+
+**五、qa-046 的次序**
+qa-046 两块已停，留在 `dialog/`，不进 k8 与冻结件。它们与这两块文本相交：exact 改 K:6230–6234，direct 的一处上下文是 K:8949。`git apply` 两边互相打不上，所以不出叠加版。冻结后若重开 qa-046，要对整理后的 blob 重出。
+
+**六、RETRY2**
+照旧等 k8 落地后的 blob，12-28 截止不变。你方报 k8 的 blob 就行；我方把这两块叠上去，在 k8 + t2 + ESC 之上出 RETRY2。
+
+请回：两块的门 1、门 2 读数与第三节第 2 条的比对；k8 源的 blob。

@@ -1,0 +1,172 @@
+qa-047 整理刀补丁一(t2):删掉 K4_TAIL 第 2 位,即 count_flop_tiny 的块内合作核(dev6 判负)。只改 src/spgemm_kernel_hash.cu。裁定见 dialog/qa-043-k1k2-results.md 12-21 那节的四节与 12-22 的回复。
+次序:一(t2)→ 二(esc),各一个 commit;下面的 blob 只对这个次序、在 d466505b 上成立。
+基 = k7 源 src/spgemm_kernel_hash.cu 的 blob d466505bf6b35ba024214a109a0608a0f0467814(commit 1f24f1a)。
+  k8 只翻 K:7110–7111(K3_DVETO、K3_DFRAC)与 K:9118(K3_RETRYCS)三行的默认值,与本补丁不相邻。在模拟的 k8 上 git apply 零偏移、零 fuzz;blob 随 k8 的写法变,patch-id 不变。
+应用后 blob(git hash-object,在 d466505b 上):
+  src/spgemm_kernel_hash.cu   71f283c438d3983b4adb1c2f30a8cc9d49ad22ca
+patch-id(git patch-id --stable):25812a9ff1f967af4b655ce7520410d26cf745ef
+删 103 行、改 2 行(净少 101 行)。K: 是 d466505b 的行号:
+  K:120–122   CFT_LONG_THR、CFT_COOP_MAX 两个宏和它们的注释。
+  K:147–228   cft_row_serial 与 count_flop_tiny_coop_kernel。K:229–249 的 row_span_only_tiny_kernel 是活的(K:6253 的 H2DOVL 支在用),不删。
+  K:6276–6289 K4_CFT_MAX 的读取、k4_cft、合作核的发射支。K:6290 起原来的 if / else-if 链原样保留。
+  K:6314、K:6327 两行 "[k2] K4_TAIL cft maxrow=" 的 dbg。
+  改:K:6234 g_k4tail = v > 0 ? (v & 3) : 0 改成 (v & 1);K:6230 的注释。
+不设(默认 K4_TAIL=1):发射的核、实参、stderr 与 dbg 行都与原来相同;第一次读到时照旧打 "[k2] K4_TAIL=1"。
+K4_TAIL=0 与原来相同(逃生门)。K4_TAIL=2 从此等于 0,不打 [k2] 行;K4_TAIL=3 等于 1,打 "[k2] K4_TAIL=1"(原来是 =3)。K4_CFT_MAX 不再读。
+应过的门:见 qa-043 12-22 那节回复的三节。
+没有在我方机器上编译、运行或做语法检查;只核了 git apply --check(d466505b 上,模拟 k8 上)、应用后的 blob 与 patch-id、逐块括号配平、删掉的符号在全文件里没有残留引用。
+
+diff --git a/src/spgemm_kernel_hash.cu b/src/spgemm_kernel_hash.cu
+index d466505bf6b35ba024214a109a0608a0f0467814..71f283c438d3983b4adb1c2f30a8cc9d49ad22ca 100644
+--- a/src/spgemm_kernel_hash.cu
++++ b/src/spgemm_kernel_hash.cu
+@@ -117,9 +117,6 @@ static __global__ void count_flop_span_kernel(
+     }
+ }
+ 
+-// 刀④(qa-045 六节补丁二,K4_TAIL 第 2 位):行长 > CFT_LONG_THR 的行由块内合作数;一块里长行不超过 CFT_COOP_MAX 条才合作
+-#define CFT_LONG_THR HASH_BLOCK_STRUCT
+-#define CFT_COOP_MAX 16
+ // count 小行线程版(docs/13 v2):avg row ≤ 8 的 road/OSM 族 —— warp 版 27/32 lane 闲;
+ // 线程级行串行 4-8 次访存,MLP 由 64 行/warp 在飞补(count 7.6ms → 目标 ~4)
+ static __global__ void count_flop_tiny_kernel(
+@@ -144,88 +141,6 @@ static __global__ void count_flop_tiny_kernel(
+     if (max_b_len) max_b_len[i] = mb;
+ }
+ 
+-// ═════ 刀④(qa-045 二节 2、六节补丁二,K4_TAIL 第 2 位):count_flop_tiny 的块内合作版 ═════
+-// 网格、块宽(HASH_BLOCK_STRUCT = 256,线程 t 管第 t 行)、前九个参数与 count_flop_tiny_kernel 相同。行长 ≤ CFT_LONG_THR 的行照原核串行数;
+-// 更长的行先登记进块内表,过栅栏后:登记数 ≤ coop_max 时逐条由整块合作数(线程 t 取下标 ≡ t mod 块宽的元素,warp 内归约,
+-// 各 warp 的部分结果进 SMEM,线程 0 合并后写四个量);> coop_max 时登记了行的线程各自串行数自己的行(= 原核)。
+-// 四个量是整数的和、最小、最大、最大,与次序无关,所以与原核逐位相同。
+-// 原核 count_flop_tiny_kernel 一行的串行体(取到 rs、re 之后的十二行),逐字照抄,只把行号作参数
+-static __device__ __forceinline__ void cft_row_serial(
+-    int i, int rs, int re, const int *A_col_idx, const int *B_row_ptr, const int *B_col_idx,
+-    int *ub, int *span_lo, int *span_len, int *max_b_len)
+-{
+-    long long s = 0;   // H8a(审码 2026-12-08 二.1):单行乘积可超 2^31,int 累加 = 有符号溢出 UB;64 位累加,存侧夹紧
+-    int lo = INT_MAX, hi = -1, mb = 0;
+-    for (int p = rs; p < re; p++) {
+-        int k = A_col_idx[p];
+-        int b0 = B_row_ptr[k], b1 = B_row_ptr[k + 1];
+-        s += b1 - b0; mb = max(mb, b1 - b0);
+-        if (b0 < b1) { int c0 = B_col_idx[b0], c1 = B_col_idx[b1 - 1]; lo = min(lo, c0); hi = max(hi, c1); }
+-    }
+-    ub[i] = (int)max(0LL, min(s, (long long)INT_MAX));
+-    span_lo[i] = (lo == INT_MAX) ? 0 : lo;
+-    span_len[i] = (hi < lo) ? 0 : (hi - lo + 1);
+-    if (max_b_len) max_b_len[i] = mb;
+-}
+-static __global__ void count_flop_tiny_coop_kernel(
+-    const int *A_row_ptr, const int *A_col_idx, int A_rows,
+-    const int *B_row_ptr, const int *B_col_idx,
+-    int *ub, int *span_lo, int *span_len, int *max_b_len, int coop_max)
+-{
+-    __shared__ int s_nl;                                       // 本块登记的长行数
+-    __shared__ int s_lrow[HASH_BLOCK_STRUCT];                  // 每线程至多登记一行,至多 256 项
+-    __shared__ long long s_sum[HASH_BLOCK_STRUCT / 32];
+-    __shared__ int s_lo[HASH_BLOCK_STRUCT / 32], s_hi[HASH_BLOCK_STRUCT / 32], s_mb[HASH_BLOCK_STRUCT / 32];
+-    const int tid = threadIdx.x, lane = tid & 31, warp = tid >> 5;
+-    const int nwb = blockDim.x >> 5;
+-    const int i = blockIdx.x * blockDim.x + tid;
+-    const bool valid = (i < A_rows);                           // 不提前 return:所有线程都要走到栅栏
+-    if (tid == 0) s_nl = 0;
+-    __syncthreads();                                           // 栅栏 1
+-    bool mine_long = false;
+-    if (valid) {
+-        int rs = A_row_ptr[i], re = A_row_ptr[i + 1];
+-        if (re - rs > CFT_LONG_THR) { mine_long = true; s_lrow[atomicAdd(&s_nl, 1)] = i; }
+-        else cft_row_serial(i, rs, re, A_col_idx, B_row_ptr, B_col_idx, ub, span_lo, span_len, max_b_len);
+-    }
+-    __syncthreads();                                           // 栅栏 2
+-    const int nl = s_nl;                                       // 块内一致
+-    if (nl > coop_max) {                                       // 长行多:各自串行(= 原核);之后没有栅栏
+-        if (mine_long) cft_row_serial(i, A_row_ptr[i], A_row_ptr[i + 1], A_col_idx, B_row_ptr, B_col_idx, ub, span_lo, span_len, max_b_len);
+-        return;
+-    }
+-    for (int t = 0; t < nl; t++) {                             // 整块合作,逐条
+-        const int r = s_lrow[t];
+-        const int qs = A_row_ptr[r], qe = A_row_ptr[r + 1];
+-        long long s = 0;
+-        int lo = INT_MAX, hi = -1, mb = 0;
+-        for (int p = qs + tid; p < qe; p += blockDim.x) {
+-            int k = A_col_idx[p];
+-            int b0 = B_row_ptr[k], b1 = B_row_ptr[k + 1];
+-            s += b1 - b0; mb = max(mb, b1 - b0);
+-            if (b0 < b1) { int c0 = B_col_idx[b0], c1 = B_col_idx[b1 - 1]; lo = min(lo, c0); hi = max(hi, c1); }
+-        }
+-        for (int off = 16; off > 0; off >>= 1) {               // warp 内归约(同 count_flop_span_kernel)
+-            s += __shfl_down_sync(0xFFFFFFFF, s, off);
+-            lo = min(lo, __shfl_down_sync(0xFFFFFFFF, lo, off));
+-            hi = max(hi, __shfl_down_sync(0xFFFFFFFF, hi, off));
+-            mb = max(mb, __shfl_down_sync(0xFFFFFFFF, mb, off));
+-        }
+-        if (lane == 0) { s_sum[warp] = s; s_lo[warp] = lo; s_hi[warp] = hi; s_mb[warp] = mb; }
+-        __syncthreads();
+-        if (tid == 0) {
+-            long long S = 0;
+-            int L = INT_MAX, H = -1, M = 0;
+-            for (int w = 0; w < nwb; w++) { S += s_sum[w]; L = min(L, s_lo[w]); H = max(H, s_hi[w]); M = max(M, s_mb[w]); }
+-            ub[r] = (int)max(0LL, min(S, (long long)INT_MAX));
+-            span_lo[r] = (L == INT_MAX) ? 0 : L;
+-            span_len[r] = (H < L) ? 0 : (H - L + 1);
+-            if (max_b_len) max_b_len[r] = M;
+-        }
+-        __syncthreads();                                       // 下一条行要复用 s_sum 等
+-    }
+-}
+-
+ // span-only tiny 形(avg≤8;线程级行)
+ static __global__ void row_span_only_tiny_kernel(
+     const int *A_row_ptr, const int *A_col_idx, int A_rows,
+@@ -6227,11 +6142,11 @@ static void hash_product(
+     int h_maxrow = -1;   // 刀②(DEVSCAN):规约核顺带读回的 A 最长行;-1 = 这一支没有求
+     long long h_nlong = 0;   // 刀④(qa-045,K4_TAIL 第 1 位):元素数 > MH_LONG_THR 的行数;只在带规约核变体的那一支赋值,别处恒 0
+     static int *s_k4_lrows = nullptr;   // 刀④:长行表(MH_LONG_CAP 个 int),进程级裸分配、不释放(同 s_est_ll)
+-    // 刀④(qa-045 二节、六节):K4_TAIL 位掩码,1 = mh_merge 的长行交 mh_merge_long_kernel,2 = count_flop_tiny 换块内合作核;不设 / 0 = 原样
++    // 刀④(qa-045 二节、六节):K4_TAIL 只剩第 1 位:1 = mh_merge 的长行交 mh_merge_long_kernel,0 = 原样(第 2 位的块内合作计数核已删,qa-047;K4_TAIL=2 等于 0)
+     static int g_k4tail = -1;
+     if (g_k4tail < 0) {
+         const char *e = getenv("K4_TAIL"); const int v = (e && *e) ? atoi(e) : 1;   // 合件k7(dev6 t1 ADOPT -1.37%):默认1=mh长行核(t2弃),K4_TAIL=0逃生门
+-        g_k4tail = v > 0 ? (v & 3) : 0;
++        g_k4tail = v > 0 ? (v & 1) : 0;
+         if (g_k4tail > 0) fprintf(stderr, "[k2] K4_TAIL=%d\n", g_k4tail);
+     }
+     // PIPEFUSE step-1(docs/58):count_flop 后不再 host 回传 —— device 规约 total_flop + avg 门,
+@@ -6273,20 +6188,6 @@ static void hash_product(
+     prof("count_flop", [&]{
+         static int g_count_tiny = -1;   // docs/13 v2:avg row ≤ 8 阵的 count 线程纂(声明在此 = count 相位先于 binning)
+         if (g_count_tiny < 0) { const char *e = getenv("COUNT_TINY"); g_count_tiny = (e && *e) ? atoi(e) : 1; }
+-        // 刀④(qa-045 二节 2,K4_TAIL 第 2 位):原来走 tiny、且不是"已知最长行 ≤ CFT_LONG_THR"(n < 5000 的小阵分发器已扫过)时
+-        // 换发块内合作核;网格、块宽、前九个实参不变。K4_CFT_MAX 只给验收用(夹在 0–256,不设 = CFT_COOP_MAX),不进运行卡。
+-        static int g_k4cftmax = -1;
+-        if (g_k4cftmax < 0) {
+-            const char *e = getenv("K4_CFT_MAX"); const int v = (e && *e) ? atoi(e) : CFT_COOP_MAX;
+-            g_k4cftmax = v < 0 ? 0 : (v > HASH_BLOCK_STRUCT ? HASH_BLOCK_STRUCT : v);
+-        }
+-        bool k4_cft = false;
+-        if (!att && g_count_tiny && A_rows > 0 && A_nnz <= TINY_ROW_MAX_LEN * A_rows
+-            && (g_k4tail & 2) && !(g_adapt_maxrow >= 0 && g_adapt_maxrow <= CFT_LONG_THR)) {
+-            k4_cft = true;
+-            count_flop_tiny_coop_kernel<<<(A_rows + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(
+-                dA_rp, dA_ci, A_rows, dB_rp, dB_ci, d_flop, d_span_lo, d_span_len, d_maxbl, g_k4cftmax);
+-        } else
+         if (!att && g_count_tiny && A_rows > 0 && A_nnz <= TINY_ROW_MAX_LEN * A_rows)
+             count_flop_tiny_kernel<<<(A_rows + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(
+                 dA_rp, dA_ci, A_rows, dB_rp, dB_ci, d_flop, d_span_lo, d_span_len, d_maxbl);
+@@ -6311,7 +6212,6 @@ static void hash_product(
+             total_flop = (long long)h_fm[0];
+             h_maxrow = (int)h_fm[1];
+             h_nlong = (long long)h_fm[2];   // 可能 > MH_LONG_CAP(表只存前 MH_LONG_CAP 条);启用条件里挡掉
+-            if (k4_cft && h_maxrow > CFT_LONG_THR) dbg("[k2] K4_TAIL cft maxrow=%d\n", h_maxrow);   // 刀④ 第 2 位
+         } else
+         if (devscan_on() && !att) {   // 刀②(DEVSCAN):一个规约核出 Σflop 与最长行,替 thrust::reduce(它的临时分配、两个核、回读)
+             unsigned long long *d_fm = (unsigned long long *)ca.take(2 * sizeof(unsigned long long));
+@@ -6324,7 +6224,6 @@ static void hash_product(
+             dev_free(d_fm);   // CALL_ARENA 开着时是空操作
+             total_flop = (long long)h_fm[0];
+             h_maxrow = (int)h_fm[1];
+-            if (k4_cft && h_maxrow > CFT_LONG_THR) dbg("[k2] K4_TAIL cft maxrow=%d\n", h_maxrow);   // 刀④ 第 2 位
+         } else {
+             total_flop = thrust::reduce(thrust::device_ptr<int>(d_flop), thrust::device_ptr<int>(d_flop + A_rows), 0LL);
+         }
