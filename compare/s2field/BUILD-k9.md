@@ -14,3 +14,9 @@
   注:午后一轮 43/123 FAIL 为双链并发写花 dump 所致(两行拼一行字节证据),
   清创重跑全绿,该轮作废;实例 graham1.mtx 行 843698'4603 6116 1.22e 6226 ...'
 - p/p0:dev9 NODIFF(+0.0042 2se 0.0051);三对终判待 dev10
+# BUILD 权限位原样输出(补 102f26fe)
+```
+775 /home/xueyizhou/spgemm-certified/spgemm_k8
+775 /home/xueyizhou/spgemm-certified/spgemm_k9
+775 /tmp/mainwt/spgemm_test
+```

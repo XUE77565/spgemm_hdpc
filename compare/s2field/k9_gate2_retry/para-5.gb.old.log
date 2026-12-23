@@ -1,0 +1,108 @@
+[dbg     0.001 ms] main entry, initializing CUDA context...
+[dbg   216.966 ms] CUDA context ready
+[dbg   217.106 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/ocean/square/para-5.mtx
+[dbg  1903.837 ms] read done: 155924 x 155924, nnz=5416358
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[k2] DEVSCAN=1
+[dbg  5365.020 ms] [hash] start (HASH_CAP=16384)
+[mempool] MALLOC_ASYNC=ON(cudaMallocAsync + releaseThreshold=MAX)
+[k2] CALL_ARENA=1
+[dbg  5405.826 ms] [hash-prof] h2d                3.623 ms
+[dbg  5405.834 ms] [hash] h2d
+[dbg  5442.601 ms] [hash] HASH_BI: B16 交织 5416358 项(+82.6MB)
+[k2] K4_TAIL=1
+[dbg  5442.930 ms] [hash-prof] count_flop         0.251 ms
+[dbg  5442.962 ms] [adapt] n=155924 maxrow=6931 skew=199.5 → hash (pregate -7.88 fp=188148931 mr=6931 sk=199.5)
+[dbg  5442.965 ms] [hash] avg_product=1703.0 (total_flop=265536544)
+[dbg  5443.203 ms] [hash-prof] mh_construct       0.092 ms
+[dbg  5443.208 ms] [hash] est_expand=1.80(total_flop=265536544)
+[dbg  5443.291 ms] [k2] K4_TAIL mh long=5 maxrow=6931
+[dbg  5443.683 ms] [hash-prof] mh_merge           0.459 ms
+[dbg  5443.884 ms] [hash-prof] est_scan           0.185 ms
+[dbg  5444.165 ms] [hash] diter bin=0 行 / 155924
+[dbg  5444.168 ms] [hash] k7 bin=0 行 / 155924
+[dbg  5444.171 ms] [hash] bins: 0:72 2:634 3:22220 4:61863 5:58552 6:1921 7:3727 8:5380 9:1554 12:1 
+[dbg  5444.181 ms] [hash-prof] binning            0.246 ms
+[dbg  5446.438 ms] [hash] RTABLE: b9=0(0.01) b45=2(0.77) sz=1 → h69=1 h45=1 h55=1
+[k2] K3_DVETO=16
+[k2] K3_DFRAC=50
+[k2] TMPVAL_ZERO=0
+[k2] K3_MID=1
+[dbg  5462.727 ms] [hash] Gv4 门普查: bin4 门控Σflop=73730493 / 总73730493 → HH legacy提取(位图免)
+[dbg  5462.915 ms] [hash] Gv4 门普查: bin5 门控Σflop=115282143 / 总115282143 → HH legacy提取(位图免)
+[dbg  5462.920 ms] [k2] K3_MID bin=5 rows=58552
+[dbg  5462.968 ms] [hash] Gv4 门普查: bin7 门控Σflop=7029252 / 总7029252 → HH legacy提取(位图免)
+[dbg  5463.114 ms] [hash] Gv4 门普查: bin8 门控Σflop=41982012 / 总42011571 → HH legacy提取(位图免)
+[dbg  5467.512 ms] [hash] heavy rows=1 slots=65536 arena=0.00GB
+[hash] heavy arena 0.00GB 超 cap 0.00GB → 按 overflow 回退
+[dbg  5467.556 ms] [hash-prof] accumulate        19.402 ms
+[dbg  5467.570 ms] [hash] dbg: overflow=16843009 ovf_cnt=0
+[hash] OVERFLOW: 某行 distinct 列 > HASH_CAP=16384 → 回退 merge(dispatcher 处理)
+[dbg  5467.596 ms] [hash-prof] TOTAL(GPU)       24.258 ms
+[dbg  5467.604 ms] [adapt] hash overflow → fallback merge3
+[dbg  5467.608 ms] [mrg3] start (K=5)
+[dbg  5470.014 ms] [mrg3-prof] h2d                2.383 ms
+[dbg  5472.814 ms] [mrg3-prof] bnd                0.233 ms
+[dbg  5481.397 ms] [mrg3-prof] flop               8.427 ms
+[dbg  5481.484 ms] [mrg3-prof] fscan              0.071 ms
+[dbg  5848.551 ms] [mrg3-prof] merge            365.154 ms
+[dbg  5848.711 ms] [mrg3-prof] rscan              0.141 ms
+[dbg  5851.608 ms] [mrg3-prof] compact            1.866 ms
+[dbg  5892.878 ms] [mrg3-prof] d2h               41.245 ms
+[dbg  5892.895 ms] [mrg3-prof] TOTAL(GPU)      419.522 ms
+[dbg  5892.901 ms] warmup done
+[dbg  5892.925 ms] T4f adaptive self_product: start
+[dbg  5892.928 ms] [hash] start (HASH_CAP=16384)
+[dbg  5895.340 ms] [hash-prof] h2d                2.388 ms
+[dbg  5895.347 ms] [hash] h2d
+[dbg  5895.361 ms] [hash] HASH_BI: B16 交织 5416358 项(+82.6MB)
+[dbg  5895.580 ms] [hash-prof] count_flop         0.131 ms
+[dbg  5895.587 ms] [adapt] n=155924 maxrow=6931 skew=199.5 → hash (pregate -7.88 fp=188148931 mr=6931 sk=199.5)
+[dbg  5895.590 ms] [hash] avg_product=1703.0 (total_flop=265536544)
+[dbg  5895.681 ms] [hash-prof] mh_construct       0.074 ms
+[dbg  5895.685 ms] [hash] est_expand=1.80(total_flop=265536544)
+[dbg  5895.700 ms] [k2] K4_TAIL mh long=5 maxrow=6931
+[dbg  5896.114 ms] [hash-prof] mh_merge           0.419 ms
+[dbg  5896.156 ms] [hash-prof] est_scan           0.026 ms
+[dbg  5896.255 ms] [hash] diter bin=0 行 / 155924
+[dbg  5896.258 ms] [hash] k7 bin=0 行 / 155924
+[dbg  5896.274 ms] [hash] bins: 0:72 2:634 3:22220 4:61863 5:58552 6:1921 7:3727 8:5380 9:1554 12:1 
+[dbg  5896.286 ms] [hash-prof] binning            0.112 ms
+[dbg  5896.299 ms] [hash] RTABLE: b9=0(0.01) b45=2(0.77) sz=1 → h69=1 h45=1 h55=1
+[dbg  5896.363 ms] [hash] Gv4 门普查: bin4 门控Σflop=73730493 / 总73730493 → HH legacy提取(位图免)
+[dbg  5896.375 ms] [hash] Gv4 门普查: bin5 门控Σflop=115282143 / 总115282143 → HH legacy提取(位图免)
+[dbg  5896.378 ms] [k2] K3_MID bin=5 rows=58552
+[dbg  5896.398 ms] [hash] Gv4 门普查: bin7 门控Σflop=7029252 / 总7029252 → HH legacy提取(位图免)
+[dbg  5896.407 ms] [hash] Gv4 门普查: bin8 门控Σflop=41982012 / 总42011571 → HH legacy提取(位图免)
+[dbg  5900.865 ms] [hash] heavy rows=1 slots=65536 arena=0.00GB
+[hash] heavy arena 0.00GB 超 cap 0.00GB → 按 overflow 回退
+[dbg  5900.895 ms] [hash-prof] accumulate         4.579 ms
+[dbg  5900.910 ms] [hash] dbg: overflow=16843009 ovf_cnt=0
+[hash] OVERFLOW: 某行 distinct 列 > HASH_CAP=16384 → 回退 merge(dispatcher 处理)
+[dbg  5900.927 ms] [hash-prof] TOTAL(GPU)        7.730 ms
+[dbg  5900.930 ms] [adapt] hash overflow → fallback merge3
+[dbg  5900.933 ms] [mrg3] start (K=5)
+[dbg  5903.326 ms] [mrg3-prof] h2d                2.379 ms
+[dbg  5903.485 ms] [mrg3-prof] bnd                0.142 ms
+[dbg  5911.935 ms] [mrg3-prof] flop               8.431 ms
+[dbg  5911.983 ms] [mrg3-prof] fscan              0.036 ms
+[dbg  6276.489 ms] [mrg3-prof] merge            364.484 ms
+[dbg  6276.550 ms] [mrg3-prof] rscan              0.041 ms
+[dbg  6278.388 ms] [mrg3-prof] compact            1.825 ms
+[dbg  6319.723 ms] [mrg3-prof] d2h               41.318 ms
+[dbg  6319.731 ms] [mrg3-prof] TOTAL(GPU)      418.655 ms
+[dbg  6319.734 ms] T4f adaptive self_product: done (C_nnz=78088896)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/ocean/square/para-5.mtx...
+Input A: 155924 x 155924, nnz = 5416358, sparsity = 99.98%
+===============WARMINGUP (1 rounds)===============[adapt] n=155924 maxrow=6931 skew=199.5 → hash (pregate -7.88 fp=188148931 mr=6931 sk=199.5)
+[adapt] hash overflow → fallback merge3
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=155924 maxrow=6931 skew=199.5 → hash (pregate -7.88 fp=188148931 mr=6931 sk=199.5)
+[adapt] hash overflow → fallback merge3
+Result C: 155924 x 155924, nnz = 78088896, sparsity = 99.68%
+Saved to  results/matrices/para-5/self_product_adaptive.mtx
+Time: 426.812 ms
+
+=== All tests completed ===
