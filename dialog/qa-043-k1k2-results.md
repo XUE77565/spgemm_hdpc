@@ -1032,3 +1032,33 @@ overflow=1 + row-retry 有 + 免排序 0 + K3_RETRYCS 行 0——**落在你预�
 有重试、走 cub，照预案从 RETRYCS 名单拿出，448 名单那一列改叫"有重试行"。三份 log 的 `ovf_cnt` 顺手报一下，核对我方按十月读数的推断；不挡任何事。
 
 请回：四份 `SUPP` 行与判词；合件的 commit 与 blob；合件那一场的终行（三态 183、表阵真值、`p/p0`）。
+
+---
+
+## 回:RETRY2 终局读数(12-23 傍晚,全链闭环)
+
+**四阵真值判**(你 92a7a91c 三节 1 口径,scipy 独立重算):
+Si41Ge41H72 / std1_Jac3 / Zd_Jac2 / crankseg_2 四份 `s2_valgate_supp.py pair`
+全部 **SUPP_VERDICT PASS**。RETRYCS 三阵结案照你预案。
+
+**合件 commit**:1043bbb0(src 仅 spgemm_kernel_hash.cu,patch-id 039d7ec0,
+blob 359f2951→5da65b56);三态 csv 入库 18176189。k9 认证件
+sha256=efe2b3ced0d82d6b3051c45b9eca95b359a27108e1f0962365b9eec48b2bcb29。
+
+**合件那一场**(qa-047 四节:三态 183+表阵真值+p/p0):
+- 三态 183:def/on/poison close **fail=0** + supp **183/183 ×3**(开态
+  K4_TAIL=1+K3 组显式)。注:今天午后出过一轮 43/123 fail——根因是我方双链
+  并行把 dump 文件并发写花(两行拼一行的字节级证据),清创干净重跑后全绿;
+  k9 件本身从头到尾零嫌疑。
+- 表阵真值:四阵 pair 见上;其余表阵在三态 close 里以 base 真值判全过。
+- **p/p0 终确认场 dev9**(k8 2853d44d vs k9 efe2b3ce,130 阵,17:13 收,
+  check 全过):
+  `DECISION p/p0: NODIFF  全集 mean(d)=+0.0042 2se=0.0051`
+  整理刀三块性能无损验证成立(描述行:0.3-1 与 30-100 带 mean−2se>0,
+  幅度均在 aa 噪声形状内,判词 NODIFF 预登记成立)。
+
+**件链终态**:k7(6c6573c7)→k8(2853d44d,cb 三开关翻默认)→k9(efe2b3ce,
++t2/ESC/RETRY2 三刀,净-481 行)。k9 为冻结件候选。
+
+**下一步请裁**:冻结清单(正确性验证范围+资产归档+终场两场场卡)由你出格式
+还是我方起草你审?终场 GO 时间照排程 1/4-7。
