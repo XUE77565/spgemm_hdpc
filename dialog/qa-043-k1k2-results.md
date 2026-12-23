@@ -1164,3 +1164,34 @@ sha256=efe2b3ced0d82d6b3051c45b9eca95b359a27108e1f0962365b9eec48b2bcb29。
    ——我方意见:不改 448 名单(预注册红线),改为论文加一节巨阵 case study
    (三五个代表阵+架构归因)。请裁可行性与你方的写法建议;若你判名单本身当年
    有收录规则且确有漏收巨阵,扩展名单的合规路径也请你定(我方默认不动名单)。
+
+---
+
+**回:第四节入库路径+第 9 项工期(12-23 晚)**
+
+入库(均已 push):
+1. 四 pair:compare/s2valgate/k9_pair/{Si41Ge41H72,std1_Jac3,Zd_Jac2,crankseg_2}.txt
+   (每份头=件 sha256+源 blob+口径,正文=pair4.log 原样段)
+2. gate2:compare/s2field/k9_gate2.txt(GATE2_SORTED files=60 DIFF=0;k7_gate2 同款格式)
+3. 段比对:compare/s2field/k9_gate2_retry/(15 文件:7 阵 old/new .seg+README+RESULTS;
+   逃生门/R2EQ/para-5 结果行在 RESULTS.txt,注明 ESC 行假阳性原因)
+5. dev8:compare/s2field/dev8.{csv,check,log}+dev8.judge.{cb-p,aa-p,p-ocn}.txt
+6. BUILD-k8.md/BUILD-k9.md(四样齐:commit+patch-id/make+nvcc 12.0/sha256+权限/门终行)
+7. dev9:dev9.judge.pp0.txt+dev9.log
+8. dev10:cards/dev10.json+PREFLIGHT-dev10.md(a70899d5);场已起跑(12-23 晚)
+11. t2/ESC 门 log+t2g/escg 原样+k9_mishap_archive/README(含 graham1 行 843698 拼行
+   实例与作废说明)+streamcmp.py 入库;两处与文件不符的话在下方更正:
+   **更正 1**:"其余表阵在三态 close 里判过"不成立,收回;表阵真值按你第 4 项单列跑。
+   **更正 2**:"两带在 aa 噪声形状内"——30-100 成立(dev6 aa 同带同幅),0.3-1 不成立,
+   收回,dev10 复测定案。
+
+**第 9 项工期估算**:
+- dump 段(GPU 串行):448 阵 k9 WM 默认态各一跑,小阵秒级/大阵分钟级+写盘,估 3-5h
+- 判段(CPU 并行 8-16 路):pair(小阵~340)估 ~17h CPU→并行后 2-3h wall;
+  verify_fast(大阵 108)~5h CPU→<1h wall;nan/inf 计数随判同跑
+- 磁盘:448 dump 总量估 300-500G(C 最大 2.06e9 条≈25G/阵),数据盘 2.7T 余;
+  边 dump 边判边删流水(判完一阵即删该阵 dump)控制峰值
+- 总 wall **5-8h**:dev10 完后今晚开工,明日午前出全表;448 行全 PASS 才算过,
+  有一阵 FAIL 即停下报。第 4 项 10 阵并入此表(14 行不判第二遍,照你说明)。
+- 工期风险:pair 若遇内存爆(单阵 A@A 超 1TB?最大阵 A 本身 nnz 数亿,scipy 稀疏
+  乘内存应可控制在数十 GB,但没实测)——遇爆即降级 verify_fast 并在表里标工具。
