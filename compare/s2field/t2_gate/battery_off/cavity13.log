@@ -1,0 +1,75 @@
+[dbg     0.000 ms] main entry, initializing CUDA context...
+[dbg   275.368 ms] CUDA context ready
+[dbg   275.504 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/cavity13.mtx
+[dbg   299.571 ms] read done: 2597 x 2597, nnz=76367
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[k2] DEVSCAN=1
+[dbg  4190.777 ms] [adapt] n=2597 maxrow=62 skew=2.1 → hash (-1.47 fp=2245637 mr=62 sk=2.1)
+[dbg  4190.789 ms] [hash] start (HASH_CAP=16384)
+[mempool] MALLOC_ASYNC=ON(cudaMallocAsync + releaseThreshold=MAX)
+[k2] CALL_ARENA=1
+[dbg  4199.688 ms] [hash-prof] h2d                0.049 ms
+[dbg  4199.692 ms] [hash] h2d
+[dbg  4218.781 ms] [hash] HASH_BI: B16 交织 76367 项(+1.2MB)
+[k2] K4_TAIL=1
+[dbg  4219.030 ms] [hash-prof] count_flop         0.224 ms
+[dbg  4219.036 ms] [hash] avg_product=1097.3 (total_flop=2849767)
+[dbg  4219.071 ms] [hash-prof] mh_construct       0.023 ms
+[dbg  4219.075 ms] [hash] est_expand=1.80(total_flop=2849767)
+[dbg  4219.128 ms] [hash-prof] mh_merge           0.039 ms
+[dbg  4219.258 ms] [hash-prof] est_scan           0.115 ms
+[dbg  4219.457 ms] [hash] diter bin=0 行 / 2597
+[dbg  4219.462 ms] [hash] k7 bin=0 行 / 2597
+[dbg  4219.465 ms] [hash] bins: 3:245 4:1803 5:308 21:241 
+[dbg  4219.475 ms] [hash-prof] binning            0.184 ms
+[dbg  4221.016 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.90) sz=0 → h69=1 h45=1 h55=1
+[k2] K3_DVETO=16
+[k2] K3_DFRAC=50
+[k2] TMPVAL_ZERO=0
+[k2] K3_MID=1
+[dbg  4230.729 ms] [hash-prof] accumulate         9.686 ms
+[dbg  4230.741 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  4230.831 ms] [hash-prof] cnnz_scan          0.071 ms
+[dbg  4230.834 ms] [hash] C_nnz=333396 (est=614779, 1.84x over-alloc)
+[dbg  4230.836 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  4230.942 ms] [hash-prof] compact+sort       0.094 ms
+[dbg  4231.133 ms] [hash-prof] d2h                0.180 ms
+[dbg  4231.142 ms] [hash-prof] TOTAL(GPU)       10.666 ms
+[dbg  4231.146 ms] warmup done
+[dbg  4231.160 ms] T4f adaptive self_product: start
+[dbg  4231.168 ms] [adapt] n=2597 maxrow=62 skew=2.1 → hash (-1.47 fp=2245637 mr=62 sk=2.1)
+[dbg  4231.170 ms] [hash] start (HASH_CAP=16384)
+[dbg  4231.229 ms] [hash-prof] h2d                0.043 ms
+[dbg  4231.231 ms] [hash] h2d
+[dbg  4231.238 ms] [hash] HASH_BI: B16 交织 76367 项(+1.2MB)
+[dbg  4231.274 ms] [hash-prof] count_flop         0.026 ms
+[dbg  4231.276 ms] [hash] avg_product=1097.3 (total_flop=2849767)
+[dbg  4231.297 ms] [hash-prof] mh_construct       0.010 ms
+[dbg  4231.299 ms] [hash] est_expand=1.80(total_flop=2849767)
+[dbg  4231.323 ms] [hash-prof] mh_merge           0.014 ms
+[dbg  4231.352 ms] [hash-prof] est_scan           0.016 ms
+[dbg  4231.428 ms] [hash] diter bin=0 行 / 2597
+[dbg  4231.432 ms] [hash] k7 bin=0 行 / 2597
+[dbg  4231.434 ms] [hash] bins: 3:245 4:1803 5:308 21:241 
+[dbg  4231.443 ms] [hash-prof] binning            0.076 ms
+[dbg  4231.452 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.90) sz=0 → h69=1 h45=1 h55=1
+[dbg  4231.581 ms] [hash-prof] accumulate         0.116 ms
+[dbg  4231.590 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  4231.633 ms] [hash-prof] cnnz_scan          0.025 ms
+[dbg  4231.635 ms] [hash] C_nnz=333396 (est=614779, 1.84x over-alloc)
+[dbg  4231.637 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  4231.693 ms] [hash-prof] compact+sort       0.046 ms
+[dbg  4231.879 ms] [hash-prof] d2h                0.176 ms
+[dbg  4231.887 ms] [hash-prof] TOTAL(GPU)        0.548 ms
+[dbg  4231.889 ms] T4f adaptive self_product: done (C_nnz=333396)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/cavity13.mtx...
+Input A: 2597 x 2597, nnz = 76367, sparsity = 98.87%
+===============WARMINGUP (1 rounds)===============[adapt] n=2597 maxrow=62 skew=2.1 → hash (-1.47 fp=2245637 mr=62 sk=2.1)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=2597 maxrow=62 skew=2.1 → hash (-1.47 fp=2245637 mr=62 sk=2.1)
+Result C: 2597 x 2597, nnz = 333396, sparsity = 95.06%
+Time: 0.731 ms
+
+=== All tests completed ===

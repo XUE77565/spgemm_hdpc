@@ -1,0 +1,75 @@
+[dbg     0.001 ms] main entry, initializing CUDA context...
+[dbg   271.782 ms] CUDA context ready
+[dbg   271.929 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/garon1.mtx
+[dbg   296.993 ms] read done: 3175 x 3175, nnz=88927
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[k2] DEVSCAN=1
+[dbg  3766.167 ms] [adapt] n=3175 maxrow=45 skew=1.6 → hash (-1.66 fp=2490712 mr=45 sk=1.6)
+[dbg  3766.175 ms] [hash] start (HASH_CAP=16384)
+[mempool] MALLOC_ASYNC=ON(cudaMallocAsync + releaseThreshold=MAX)
+[k2] CALL_ARENA=1
+[dbg  3775.406 ms] [hash-prof] h2d                0.068 ms
+[dbg  3775.411 ms] [hash] h2d
+[dbg  3795.129 ms] [hash] HASH_BI: B16 交织 88927 项(+1.4MB)
+[k2] K4_TAIL=1
+[dbg  3795.379 ms] [hash-prof] count_flop         0.226 ms
+[dbg  3795.384 ms] [hash] avg_product=900.2 (total_flop=2858235)
+[dbg  3795.421 ms] [hash-prof] mh_construct       0.023 ms
+[dbg  3795.425 ms] [hash] est_expand=1.80(total_flop=2858235)
+[dbg  3795.481 ms] [hash-prof] mh_merge           0.042 ms
+[dbg  3795.608 ms] [hash-prof] est_scan           0.112 ms
+[dbg  3795.802 ms] [hash] diter bin=0 行 / 3175
+[dbg  3795.804 ms] [hash] k7 bin=0 行 / 3175
+[dbg  3795.807 ms] [hash] bins: 0:3 2:24 3:1174 4:1974 
+[dbg  3795.816 ms] [hash-prof] binning            0.175 ms
+[dbg  3797.372 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.62) sz=0 → h69=1 h45=1 h55=1
+[k2] K3_DVETO=16
+[k2] K3_DFRAC=50
+[k2] TMPVAL_ZERO=0
+[k2] K3_MID=1
+[dbg  3807.257 ms] [hash-prof] accumulate         9.854 ms
+[dbg  3807.269 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  3807.386 ms] [hash-prof] cnnz_scan          0.097 ms
+[dbg  3807.389 ms] [hash] C_nnz=325469 (est=585771, 1.80x over-alloc)
+[dbg  3807.391 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  3807.488 ms] [hash-prof] compact+sort       0.086 ms
+[dbg  3807.676 ms] [hash-prof] d2h                0.176 ms
+[dbg  3807.685 ms] [hash-prof] TOTAL(GPU)       10.859 ms
+[dbg  3807.689 ms] warmup done
+[dbg  3807.702 ms] T4f adaptive self_product: start
+[dbg  3807.710 ms] [adapt] n=3175 maxrow=45 skew=1.6 → hash (-1.66 fp=2490712 mr=45 sk=1.6)
+[dbg  3807.712 ms] [hash] start (HASH_CAP=16384)
+[dbg  3807.777 ms] [hash-prof] h2d                0.049 ms
+[dbg  3807.779 ms] [hash] h2d
+[dbg  3807.786 ms] [hash] HASH_BI: B16 交织 88927 项(+1.4MB)
+[dbg  3807.823 ms] [hash-prof] count_flop         0.027 ms
+[dbg  3807.825 ms] [hash] avg_product=900.2 (total_flop=2858235)
+[dbg  3807.845 ms] [hash-prof] mh_construct       0.010 ms
+[dbg  3807.847 ms] [hash] est_expand=1.80(total_flop=2858235)
+[dbg  3807.871 ms] [hash-prof] mh_merge           0.014 ms
+[dbg  3807.907 ms] [hash-prof] est_scan           0.023 ms
+[dbg  3807.973 ms] [hash] diter bin=0 行 / 3175
+[dbg  3807.975 ms] [hash] k7 bin=0 行 / 3175
+[dbg  3807.977 ms] [hash] bins: 0:3 2:24 3:1174 4:1974 
+[dbg  3807.987 ms] [hash-prof] binning            0.063 ms
+[dbg  3807.995 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.62) sz=0 → h69=1 h45=1 h55=1
+[dbg  3808.091 ms] [hash-prof] accumulate         0.083 ms
+[dbg  3808.100 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  3808.143 ms] [hash-prof] cnnz_scan          0.026 ms
+[dbg  3808.146 ms] [hash] C_nnz=325469 (est=585771, 1.80x over-alloc)
+[dbg  3808.147 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  3808.202 ms] [hash-prof] compact+sort       0.044 ms
+[dbg  3808.388 ms] [hash-prof] d2h                0.177 ms
+[dbg  3808.396 ms] [hash-prof] TOTAL(GPU)        0.514 ms
+[dbg  3808.399 ms] T4f adaptive self_product: done (C_nnz=325469)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/garon1.mtx...
+Input A: 3175 x 3175, nnz = 88927, sparsity = 99.12%
+===============WARMINGUP (1 rounds)===============[adapt] n=3175 maxrow=45 skew=1.6 → hash (-1.66 fp=2490712 mr=45 sk=1.6)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=3175 maxrow=45 skew=1.6 → hash (-1.66 fp=2490712 mr=45 sk=1.6)
+Result C: 3175 x 3175, nnz = 325469, sparsity = 96.77%
+Time: 0.698 ms
+
+=== All tests completed ===

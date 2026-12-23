@@ -1,0 +1,75 @@
+[dbg     0.000 ms] main entry, initializing CUDA context...
+[dbg   267.888 ms] CUDA context ready
+[dbg   268.032 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/nasa1824.mtx
+[dbg   276.182 ms] read done: 1824 x 1824, nnz=39208
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[k2] DEVSCAN=1
+[dbg  3710.074 ms] [adapt] n=1824 maxrow=42 skew=2.0 → hash (-0.43 fp=842800 mr=42 sk=2.0)
+[dbg  3710.085 ms] [hash] start (HASH_CAP=16384)
+[mempool] MALLOC_ASYNC=ON(cudaMallocAsync + releaseThreshold=MAX)
+[k2] CALL_ARENA=1
+[dbg  3719.004 ms] [hash-prof] h2d                0.059 ms
+[dbg  3719.011 ms] [hash] h2d
+[dbg  3738.723 ms] [hash] HASH_BI: B16 交织 39208 项(+0.6MB)
+[k2] K4_TAIL=1
+[dbg  3738.979 ms] [hash-prof] count_flop         0.228 ms
+[dbg  3739.300 ms] [hash] avg_product=511.6 (total_flop=933236)
+[dbg  3739.468 ms] [hash-prof] mh_construct       0.109 ms
+[dbg  3739.486 ms] [hash] est_expand=1.80(total_flop=933236)
+[dbg  3739.633 ms] [hash-prof] mh_merge           0.112 ms
+[dbg  3740.063 ms] [hash-prof] est_scan           0.391 ms
+[dbg  3740.651 ms] [hash] diter bin=0 行 / 1824
+[dbg  3740.664 ms] [hash] k7 bin=0 行 / 1824
+[dbg  3740.674 ms] [hash] bins: 0:232 2:204 3:751 4:623 19:14 
+[dbg  3740.695 ms] [hash-prof] binning            0.525 ms
+[dbg  3742.433 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.34) sz=0 → h69=1 h45=1 h55=1
+[k2] K3_DVETO=16
+[k2] K3_DFRAC=50
+[k2] TMPVAL_ZERO=0
+[k2] K3_MID=1
+[dbg  3752.450 ms] [hash-prof] accumulate         9.989 ms
+[dbg  3752.462 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  3752.551 ms] [hash-prof] cnnz_scan          0.070 ms
+[dbg  3752.554 ms] [hash] C_nnz=142266 (est=259073, 1.82x over-alloc)
+[dbg  3752.556 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  3752.676 ms] [hash-prof] compact+sort       0.108 ms
+[dbg  3752.770 ms] [hash-prof] d2h                0.083 ms
+[dbg  3752.780 ms] [hash-prof] TOTAL(GPU)       11.673 ms
+[dbg  3752.784 ms] warmup done
+[dbg  3752.796 ms] T4f adaptive self_product: start
+[dbg  3752.804 ms] [adapt] n=1824 maxrow=42 skew=2.0 → hash (-0.43 fp=842800 mr=42 sk=2.0)
+[dbg  3752.806 ms] [hash] start (HASH_CAP=16384)
+[dbg  3752.850 ms] [hash-prof] h2d                0.028 ms
+[dbg  3752.852 ms] [hash] h2d
+[dbg  3752.858 ms] [hash] HASH_BI: B16 交织 39208 项(+0.6MB)
+[dbg  3752.896 ms] [hash-prof] count_flop         0.027 ms
+[dbg  3752.898 ms] [hash] avg_product=511.6 (total_flop=933236)
+[dbg  3752.918 ms] [hash-prof] mh_construct       0.009 ms
+[dbg  3752.921 ms] [hash] est_expand=1.80(total_flop=933236)
+[dbg  3752.941 ms] [hash-prof] mh_merge           0.011 ms
+[dbg  3752.977 ms] [hash-prof] est_scan           0.024 ms
+[dbg  3753.042 ms] [hash] diter bin=0 行 / 1824
+[dbg  3753.044 ms] [hash] k7 bin=0 行 / 1824
+[dbg  3753.046 ms] [hash] bins: 0:232 2:204 3:751 4:623 19:14 
+[dbg  3753.056 ms] [hash-prof] binning            0.063 ms
+[dbg  3753.065 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.34) sz=0 → h69=1 h45=1 h55=1
+[dbg  3753.158 ms] [hash-prof] accumulate         0.079 ms
+[dbg  3753.167 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  3753.209 ms] [hash-prof] cnnz_scan          0.025 ms
+[dbg  3753.212 ms] [hash] C_nnz=142266 (est=259073, 1.82x over-alloc)
+[dbg  3753.213 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  3753.287 ms] [hash-prof] compact+sort       0.063 ms
+[dbg  3753.380 ms] [hash-prof] d2h                0.083 ms
+[dbg  3753.387 ms] [hash-prof] TOTAL(GPU)        0.411 ms
+[dbg  3753.390 ms] T4f adaptive self_product: done (C_nnz=142266)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/nasa1824.mtx...
+Input A: 1824 x 1824, nnz = 39208, sparsity = 98.82%
+===============WARMINGUP (1 rounds)===============[adapt] n=1824 maxrow=42 skew=2.0 → hash (-0.43 fp=842800 mr=42 sk=2.0)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=1824 maxrow=42 skew=2.0 → hash (-0.43 fp=842800 mr=42 sk=2.0)
+Result C: 1824 x 1824, nnz = 142266, sparsity = 95.72%
+Time: 0.595 ms
+
+=== All tests completed ===

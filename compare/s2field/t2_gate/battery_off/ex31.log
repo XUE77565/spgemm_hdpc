@@ -1,0 +1,75 @@
+[dbg     0.001 ms] main entry, initializing CUDA context...
+[dbg   269.948 ms] CUDA context ready
+[dbg   270.176 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/ex31.mtx
+[dbg   305.377 ms] read done: 3909 x 3909, nnz=115357
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[k2] DEVSCAN=1
+[dbg  4050.748 ms] [adapt] n=3909 maxrow=75 skew=2.5 → hash (-2.07 fp=3404256 mr=75 sk=2.5)
+[dbg  4050.759 ms] [hash] start (HASH_CAP=16384)
+[mempool] MALLOC_ASYNC=ON(cudaMallocAsync + releaseThreshold=MAX)
+[k2] CALL_ARENA=1
+[dbg  4067.370 ms] [hash-prof] h2d                0.077 ms
+[dbg  4067.382 ms] [hash] h2d
+[dbg  4099.192 ms] [hash] HASH_BI: B16 交织 115357 项(+1.8MB)
+[k2] K4_TAIL=1
+[dbg  4099.685 ms] [hash-prof] count_flop         0.447 ms
+[dbg  4099.702 ms] [hash] avg_product=1146.4 (total_flop=4481097)
+[dbg  4099.783 ms] [hash-prof] mh_construct       0.058 ms
+[dbg  4099.790 ms] [hash] est_expand=1.80(total_flop=4481097)
+[dbg  4099.900 ms] [hash-prof] mh_merge           0.084 ms
+[dbg  4100.200 ms] [hash-prof] est_scan           0.275 ms
+[dbg  4100.464 ms] [hash] diter bin=0 行 / 3909
+[dbg  4100.467 ms] [hash] k7 bin=0 行 / 3909
+[dbg  4100.470 ms] [hash] bins: 0:96 2:195 3:631 4:1600 5:1387 
+[dbg  4100.480 ms] [hash-prof] binning            0.199 ms
+[dbg  4103.309 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.76) sz=0 → h69=1 h45=1 h55=1
+[k2] K3_DVETO=16
+[k2] K3_DFRAC=50
+[k2] TMPVAL_ZERO=0
+[k2] K3_MID=1
+[dbg  4120.405 ms] [hash-prof] accumulate        17.066 ms
+[dbg  4120.421 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  4120.541 ms] [hash-prof] cnnz_scan          0.099 ms
+[dbg  4120.544 ms] [hash] C_nnz=593791 (est=1094082, 1.84x over-alloc)
+[dbg  4120.547 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  4120.730 ms] [hash-prof] compact+sort       0.167 ms
+[dbg  4121.022 ms] [hash-prof] d2h                0.271 ms
+[dbg  4121.042 ms] [hash-prof] TOTAL(GPU)       18.744 ms
+[dbg  4121.051 ms] warmup done
+[dbg  4121.088 ms] T4f adaptive self_product: start
+[dbg  4121.117 ms] [adapt] n=3909 maxrow=75 skew=2.5 → hash (-2.07 fp=3404256 mr=75 sk=2.5)
+[dbg  4121.125 ms] [hash] start (HASH_CAP=16384)
+[dbg  4121.224 ms] [hash-prof] h2d                0.069 ms
+[dbg  4121.229 ms] [hash] h2d
+[dbg  4121.247 ms] [hash] HASH_BI: B16 交织 115357 项(+1.8MB)
+[dbg  4121.303 ms] [hash-prof] count_flop         0.039 ms
+[dbg  4121.307 ms] [hash] avg_product=1146.4 (total_flop=4481097)
+[dbg  4121.344 ms] [hash-prof] mh_construct       0.016 ms
+[dbg  4121.348 ms] [hash] est_expand=1.80(total_flop=4481097)
+[dbg  4121.385 ms] [hash-prof] mh_merge           0.019 ms
+[dbg  4121.456 ms] [hash-prof] est_scan           0.050 ms
+[dbg  4121.582 ms] [hash] diter bin=0 行 / 3909
+[dbg  4121.586 ms] [hash] k7 bin=0 行 / 3909
+[dbg  4121.591 ms] [hash] bins: 0:96 2:195 3:631 4:1600 5:1387 
+[dbg  4121.608 ms] [hash-prof] binning            0.124 ms
+[dbg  4121.623 ms] [hash] RTABLE: b9=0(0.00) b45=2(0.76) sz=0 → h69=1 h45=1 h55=1
+[dbg  4121.814 ms] [hash-prof] accumulate         0.173 ms
+[dbg  4121.824 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  4121.871 ms] [hash-prof] cnnz_scan          0.030 ms
+[dbg  4121.873 ms] [hash] C_nnz=593791 (est=1094082, 1.84x over-alloc)
+[dbg  4121.875 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  4121.950 ms] [hash-prof] compact+sort       0.064 ms
+[dbg  4122.235 ms] [hash-prof] d2h                0.271 ms
+[dbg  4122.254 ms] [hash-prof] TOTAL(GPU)        0.855 ms
+[dbg  4122.260 ms] T4f adaptive self_product: done (C_nnz=593791)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/ex31.mtx...
+Input A: 3909 x 3909, nnz = 115357, sparsity = 99.25%
+===============WARMINGUP (1 rounds)===============[adapt] n=3909 maxrow=75 skew=2.5 → hash (-2.07 fp=3404256 mr=75 sk=2.5)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=3909 maxrow=75 skew=2.5 → hash (-2.07 fp=3404256 mr=75 sk=2.5)
+Result C: 3909 x 3909, nnz = 593791, sparsity = 96.11%
+Time: 1.176 ms
+
+=== All tests completed ===

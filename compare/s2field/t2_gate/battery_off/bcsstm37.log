@@ -1,0 +1,70 @@
+[dbg     0.001 ms] main entry, initializing CUDA context...
+[dbg   261.167 ms] CUDA context ready
+[dbg   261.295 ms] start read_matrix_market: /home/xueyizhou/spgemm-challenge/data/train_disp/bcsstm37.mtx
+[dbg   267.591 ms] read done: 25503 x 25503, nnz=15525
+[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)
+[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)
+[k2] DEVSCAN=1
+[dbg  3703.887 ms] [hash] start (HASH_CAP=16384)
+[mempool] MALLOC_ASYNC=ON(cudaMallocAsync + releaseThreshold=MAX)
+[k2] CALL_ARENA=1
+[dbg  3712.714 ms] [hash-prof] h2d                0.025 ms
+[dbg  3712.718 ms] [hash] h2d
+[dbg  3732.727 ms] [hash] HASH_BI: B16 交织 15525 项(+0.2MB)
+[k2] K4_TAIL=1
+[dbg  3732.998 ms] [hash-prof] count_flop         0.245 ms
+[dbg  3733.021 ms] [adapt] n=25503 maxrow=5 skew=8.2 → hash (pregate 1.74 fp=9451 mr=5 sk=8.2)
+[dbg  3733.024 ms] [hash] avg_product=0.9 (total_flop=21955)
+[dbg  3733.027 ms] [hash] 低均度 → est=精确 flop(免 MinHash)
+[dbg  3733.181 ms] [hash-prof] est_scan           0.133 ms
+[dbg  3733.379 ms] [hash] diter bin=0 行 / 25503
+[dbg  3733.385 ms] [hash] k7 bin=0 行 / 25503
+[dbg  3733.387 ms] [hash] bins: 19:11498 21:13504 22:264 23:237 
+[dbg  3733.397 ms] [hash-prof] binning            0.183 ms
+[dbg  3734.987 ms] [hash] RTABLE: b9=0(0.00) b45=0(0.00) sz=0 → h69=1 h45=1 h55=1
+[k2] K3_DVETO=16
+[k2] K3_DFRAC=50
+[k2] TMPVAL_ZERO=0
+[dbg  3735.281 ms] [hash-prof] accumulate         0.267 ms
+[dbg  3735.293 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  3735.395 ms] [hash-prof] cnnz_scan          0.083 ms
+[dbg  3735.400 ms] [hash] C_nnz=16491 (est=21955, 1.33x over-alloc)
+[dbg  3735.403 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  3735.472 ms] [hash-prof] compact+sort       0.057 ms
+[dbg  3735.505 ms] [hash-prof] d2h                0.023 ms
+[dbg  3735.515 ms] [hash-prof] TOTAL(GPU)        1.015 ms
+[dbg  3735.519 ms] warmup done
+[dbg  3735.533 ms] T4f adaptive self_product: start
+[dbg  3735.535 ms] [hash] start (HASH_CAP=16384)
+[dbg  3735.572 ms] [hash-prof] h2d                0.021 ms
+[dbg  3735.574 ms] [hash] h2d
+[dbg  3735.580 ms] [hash] HASH_BI: B16 交织 15525 项(+0.2MB)
+[dbg  3735.618 ms] [hash-prof] count_flop         0.027 ms
+[dbg  3735.622 ms] [adapt] n=25503 maxrow=5 skew=8.2 → hash (pregate 1.74 fp=9451 mr=5 sk=8.2)
+[dbg  3735.625 ms] [hash] avg_product=0.9 (total_flop=21955)
+[dbg  3735.627 ms] [hash] 低均度 → est=精确 flop(免 MinHash)
+[dbg  3735.658 ms] [hash-prof] est_scan           0.017 ms
+[dbg  3735.721 ms] [hash] diter bin=0 行 / 25503
+[dbg  3735.723 ms] [hash] k7 bin=0 行 / 25503
+[dbg  3735.725 ms] [hash] bins: 19:11498 21:13504 22:264 23:237 
+[dbg  3735.735 ms] [hash-prof] binning            0.062 ms
+[dbg  3735.744 ms] [hash] RTABLE: b9=0(0.00) b45=0(0.00) sz=0 → h69=1 h45=1 h55=1
+[dbg  3735.803 ms] [hash-prof] accumulate         0.044 ms
+[dbg  3735.812 ms] [hash] dbg: overflow=0 ovf_cnt=0
+[dbg  3735.855 ms] [hash-prof] cnnz_scan          0.026 ms
+[dbg  3735.857 ms] [hash] C_nnz=16491 (est=21955, 1.33x over-alloc)
+[dbg  3735.859 ms] [hash] compact in_place=0 (min_margin=-1)
+[dbg  3735.902 ms] [hash-prof] compact+sort       0.033 ms
+[dbg  3735.931 ms] [hash-prof] d2h                0.019 ms
+[dbg  3735.939 ms] [hash-prof] TOTAL(GPU)        0.248 ms
+[dbg  3735.941 ms] T4f adaptive self_product: done (C_nnz=16491)
+Reading matrix from /home/xueyizhou/spgemm-challenge/data/train_disp/bcsstm37.mtx...
+Input A: 25503 x 25503, nnz = 15525, sparsity = 100.00%
+===============WARMINGUP (1 rounds)===============[adapt] n=25503 maxrow=5 skew=8.2 → hash (pregate 1.74 fp=9451 mr=5 sk=8.2)
+
+=== Computing C = A x A (Adaptive) ===
+[adapt] n=25503 maxrow=5 skew=8.2 → hash (pregate 1.74 fp=9451 mr=5 sk=8.2)
+Result C: 25503 x 25503, nnz = 16491, sparsity = 100.00%
+Time: 0.410 ms
+
+=== All tests completed ===
