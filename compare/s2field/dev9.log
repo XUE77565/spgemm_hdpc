@@ -1,0 +1,182 @@
+# S2RUN meta run_id=dev9 drv_blob=752e296ecbebf413 card_blob=c64ab59c12f8f725 kind=dev start=2026-12-23 16:02:31 +0800 root=/tmp/mainwt head=18176189e688015578f606af9ba414da4913d688 list=dialog/qa-041-dev-list.csv list_blob=8402930075918d901b747f83500d487e4239bce3 rows=130 order=p0>p rotate=True quiet=load1<=5.0,foreign_cpu<=50.0%,gpu_apps=0 small=<1.0ms→5proc timeout=1500s env_base={'CUDA_VISIBLE_DEVICES': '0', 'USE_MEMPOOL': '1', 'MP_HOST_MB': '8192', 'D6EXP': '0', 'SCOPE2': '1', 'METHOD': 'adaptive'} banned=('ADAPT_EXPAND', 'H2DOVL', 'USE_DEV_POOL', 'HASH_EXPAND') user=xueyizhou pid=3350840 python=3.12.3 arms={"p": {"env": {}, "path": "/home/xueyizhou/spgemm-certified/spgemm_k9", "sha256": "efe2b3ced0d82d6b3051c45b9eca95b359a27108e1f0962365b9eec48b2bcb29", "type": "ours"}, "p0": {"env": {}, "path": "/home/xueyizhou/spgemm-certified/spgemm_k8", "sha256": "2853d44d74b2bc23b0703c88105f6c5e39cbc409ca5378c0eba77a4a8172426f", "type": "ours"}}
+# snapshot:
+$ date
+2026-12-23 16:02:31 +0800
+$ uptime
+ 16:02:31 up 41 days, 23:18, 40 users,  load average: 0.94, 1.98, 2.51
+$ who
+yuanbo   pts/0        2026-11-24 16:33 (tmux(3017565).%0)
+wuhaibin pts/1        2026-12-21 22:38 (10.2.151.232)
+yuanbo   pts/2        2026-11-24 22:11 (tmux(3285050).%0)
+yuanbo   pts/3        2026-11-23 15:51 (tmux(1935451).%0)
+xueyizhou pts/9        2026-12-13 17:00 (tmux(572104).%0)
+tangshengzhong pts/8        2026-11-14 19:18 (tmux(1319428).%0)
+tangshengzhong pts/4        2026-11-17 00:55 (tmux(1319428).%1)
+xueyizhou pts/5        2026-12-23 09:16 (10.102.1.212)
+yuanbo   pts/6        2026-11-18 17:44 (tmux(3579981).%0)
+yuanbo   pts/11       2026-11-24 14:29 (tmux(2879002).%0)
+yuanbo   pts/17       2026-11-18 22:38 (tmux(3751926).%0)
+yuanbo   pts/20       2026-11-19 02:42 (tmux(3719281).%8)
+xueyizhou pts/7        2026-12-23 09:16 (10.102.1.212)
+yuanbo   pts/15       2026-12-21 17:26 (10.2.151.185)
+root     pts/16       2026-11-26 19:56 (tmux(1797840).%0)
+$ ps (not xueyizhou, top 15 by cpu)
+USER                     PID %CPU %MEM     ELAPSED COMMAND
+root                 1701903  2.5  0.0  1-20:42:29 /usr/bin/kubelet --bootstrap-kubeconfig=/etc/kubernetes/bootstrap-kubelet.conf --kubeconfig=/etc/kubernetes/kubelet.conf --config=/var/lib/kubelet/config.yaml --container-runtime-endpoint=unix:///var/run/containerd/containerd.sock --pod-infra-container-image=registry.aliyuncs.com/google_containers/pause:3.9
+root                    2464  0.9  0.0 41-23:17:00 /usr/bin/containerd
+xuejing              2120115  0.5  0.0 10-21:25:49 /home/xuejing/.nvm/versions/node/v26.3.0/lib/node_modules/@openai/codex/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex -c features.code_mode_host=true app-server --listen unix://
+xuejing              2961981  0.4  0.0 29-00:15:34 [codex] <defunct>
+root                     224  0.2  0.0 41-23:18:06 [kcompactd1]
+root                    4140  0.2  0.0 41-23:16:50 /opt/bin/flanneld --ip-masq --kube-subnet-mgr --healthz-port=8081
+root                     226  0.2  0.0 41-23:18:06 [kcompactd3]
+root                     225  0.2  0.0 41-23:18:06 [kcompactd2]
+root                     223  0.2  0.0 41-23:18:06 [kcompactd0]
+gdm                     2674  0.1  0.0 41-23:16:59 /usr/bin/gnome-shell
+root                     615  0.1  0.0 41-23:18:01 /usr/lib/systemd/systemd-journald
+tangshengzhong       2550960  0.1  0.0 36-15:06:41 /home/tangshengzhong/pyenv/GNN/lib/python3.12/site-packages/tensorboard_data_server/bin/server --logdir=/home/tangshengzhong/Work/cgra-me-2/DL/RLMap/artifacts/train-logs/logs --reload=5 --samples-per-plugin= --port=0 --port-file=/tmp/tensorboard_data_server_pfcef2bm/port --die-after-stdin --error-file=/tmp/tensorboard_data_server_pfcef2bm/startup_error
+systemd-oom             1392  0.1  0.0 41-23:17:14 /usr/lib/systemd/systemd-oomd
+polkitd                 1431  0.1  0.0 41-23:17:13 /usr/lib/polkit-1/polkitd --no-debug
+root                      18  0.0  0.0 41-23:18:06 [rcu_preempt]
+$ nvidia-smi gpu
+index, name, driver_version, temperature.gpu, utilization.gpu [%], memory.used [MiB], power.draw [W]
+0, NVIDIA H100 PCIe, 570.195.03, 41, 0 %, 14 MiB, 49.93 W
+1, NVIDIA H100 PCIe, 570.195.03, 39, 0 %, 14 MiB, 48.58 W
+$ nvidia-smi compute-apps
+gpu_uuid, pid, process_name, used_gpu_memory [MiB]
+$ leftover timing processes (must be empty)
+(empty)
+
+[1/130 bcsstm24] order=p0>p p0=0.1457 p=0.1427
+[2/130 bcsstm25] order=p>p0 p0=0.2216 p=0.1967
+[3/130 bcsstm08] order=p0>p p0=0.1010 p=0.1130
+[4/130 bcsstm22] order=p>p0 p0=0.0792 p=0.0863
+[5/130 bcsstk22] order=p0>p p0=0.0908 p=0.0918
+[6/130 bcsstm03] order=p>p0 p0=0.0804 p=0.0811
+[7/130 bcsstm11] order=p0>p p0=0.1213 p=0.1059
+[8/130 can_24] order=p>p0 p0=0.0781 p=0.0779
+[9/130 bcsstk21] order=p0>p p0=0.1589 p=0.1596
+[10/130 bcsstm01] order=p>p0 p0=0.0797 p=0.0786
+[11/130 bcspwr07] order=p0>p p0=0.1161 p=0.1324
+[12/130 bcspwr03] order=p>p0 p0=0.0861 p=0.0910
+[13/130 bp_1200] order=p0>p p0=0.1658 p=0.1676
+[14/130 can_256] order=p>p0 p0=0.1396 p=0.1431
+[15/130 arc130] order=p0>p p0=0.1225 p=0.1219
+[16/130 can_268] order=p>p0 p0=0.1132 p=0.1270
+[17/130 bcsstm13] order=p0>p p0=0.2016 p=0.2070
+[18/130 can_144] order=p>p0 p0=0.0903 p=0.0960
+[19/130 bcsstk04] order=p0>p p0=0.1108 p=0.1118
+[20/130 bcsstk23] order=p>p0 p0=0.3224 p=0.3561
+[21/130 bcsstk10] order=p0>p p0=0.1385 p=0.1355
+[22/130 bcsstk18] order=p>p0 p0=0.3968 p=0.3965
+[23/130 nemeth01] order=p0>p p0=0.6635 p=0.6673
+[24/130 bcsstk02] order=p>p0 p0=0.0995 p=0.1019
+[25/130 nemeth18] order=p0>p p0=0.6023 p=0.6022
+[26/130 crplat2] order=p>p0 p0=0.7953 p=0.7871
+[27/130 std1_Jac3_db] order=p0>p p0=1.1373 p=1.1405
+[28/130 bcsstk35] order=p>p0 p0=1.0991 p=1.0934
+[29/130 Zd_Jac3_db] order=p0>p p0=1.3303 p=1.3253
+[30/130 bcsstk33] order=p>p0 p0=0.7259 p=0.7189
+[31/130 nemeth26] order=p0>p p0=1.5821 p=1.5778
+[32/130 raefsky4] order=p>p0 p0=1.2323 p=1.2527
+[33/130 nemeth23] order=p0>p p0=1.5678 p=1.5674
+[34/130 conf6_0-8x8-30] order=p>p0 p0=1.7524 p=1.8045
+[35/130 conf5_4-8x8-20] order=p0>p p0=1.7555 p=1.7525
+[36/130 bcsstk32] order=p>p0 p0=1.5013 p=1.5002
+[37/130 sme3Da] order=p0>p p0=1.3732 p=1.3678
+[38/130 FEM_3D_thermal2] order=p>p0 p0=4.7610 p=4.7633
+[39/130 pli] order=p0>p p0=1.4434 p=1.4420
+[40/130 atmosmodj] order=p>p0 p0=4.1649 p=4.2050
+[41/130 msc10848] order=p0>p p0=1.7342 p=1.7249
+[42/130 std1_Jac2] order=p>p0 p0=2.5272 p=2.5588
+[43/130 Si10H16] order=p0>p p0=1.9839 p=1.9750
+[44/130 sinc18] order=p>p0 p0=3.1527 p=3.1532
+[45/130 torso3] order=p0>p p0=2.7206 p=2.7238
+[46/130 pkustk05] order=p>p0 p0=1.9089 p=1.9086
+[47/130 atmosmodm] order=p0>p p0=4.2483 p=4.2490
+[48/130 atmosmodl] order=p>p0 p0=4.2502 p=4.2822
+[49/130 filter3D] order=p0>p p0=2.2934 p=2.2949
+[50/130 std1_Jac3] order=p>p0 p0=2.8818 p=2.8804
+[51/130 Zd_Jac2] order=p0>p p0=2.7105 p=2.7055
+[quiet-wait pkustk10] load=1.23 2026-12-23 16:35:19
+[52/130 pkustk10] order=p>p0 p0=2.9372 p=2.9276
+[53/130 Zd_Jac6] order=p0>p p0=2.7899 p=2.8033
+[54/130 lowThrust_12] order=p>p0 p0=4.9539 p=4.9521
+[55/130 lowThrust_13] order=p0>p p0=4.9154 p=4.9433
+[56/130 sme3Db] order=p>p0 p0=3.5153 p=3.5189
+[57/130 3dtube] order=p0>p p0=4.0474 p=4.0465
+[58/130 lowThrust_7] order=p>p0 p0=4.3317 p=4.3307
+[59/130 CurlCurl_2] order=p0>p p0=4.7927 p=4.7904
+[60/130 web-Google] order=p>p0 p0=5.8117 p=5.8234
+[61/130 case9] order=p0>p p0=7.1432 p=7.1081
+[62/130 hugetric-00010] order=p>p0 p0=6.8379 p=6.8241
+[63/130 tsyl201] order=p0>p p0=2.5391 p=2.5493
+[64/130 TSC_OPF_300] order=p>p0 p0=3.8645 p=3.8550
+[65/130 web-NotreDame] order=p0>p p0=6.6502 p=6.6475
+[66/130 boneS01] order=p>p0 p0=4.8064 p=4.7670
+[67/130 av41092] order=p0>p p0=4.5130 p=4.5255
+[68/130 pdb1HYS] order=p>p0 p0=4.2077 p=4.2054
+[69/130 sme3Dc] order=p0>p p0=4.8552 p=4.8504
+[70/130 kim2] order=p>p0 p0=5.3953 p=5.3796
+[71/130 c-62ghs] order=p0>p p0=5.3852 p=5.3609
+[72/130 c-53] order=p>p0 p0=6.0478 p=6.0548
+[73/130 cage13] order=p0>p p0=6.9896 p=7.0015
+[74/130 c-58] order=p>p0 p0=5.8808 p=5.8848
+[75/130 hood] order=p0>p p0=6.2779 p=6.2724
+[76/130 ship_003] order=p>p0 p0=6.0563 p=6.0516
+[77/130 fcondp2] order=p0>p p0=6.6402 p=6.6423
+[78/130 AS365] order=p>p0 p0=12.5977 p=12.6018
+[79/130 halfb] order=p0>p p0=7.3883 p=7.3904
+[80/130 hangGlider_5] order=p>p0 p0=6.2613 p=6.2568
+[81/130 af_1_k101] order=p0>p p0=7.8931 p=7.8915
+[82/130 af_shell2] order=p>p0 p0=8.0271 p=8.0230
+[83/130 af_shell5] order=p0>p p0=8.0914 p=8.0275
+[84/130 af_shell6] order=p>p0 p0=8.0269 p=8.0262
+[85/130 af_shell4] order=p0>p p0=8.0263 p=8.0238
+[86/130 x104] order=p>p0 p0=8.8993 p=8.9014
+[87/130 para-5] order=p0>p p0=11.0688 p=11.0631
+[88/130 para-7] order=p>p0 p0=11.0948 p=11.0835
+[89/130 para-10] order=p0>p p0=11.0741 p=11.0638
+[90/130 bmwcra_1] order=p>p0 p0=8.9451 p=8.9439
+[91/130 circuit_4] order=p0>p p0=10.7504 p=11.0682
+[92/130 Si34H36] order=p>p0 p0=9.6957 p=9.7052
+[93/130 net125] order=p0>p p0=10.7809 p=10.7538
+[94/130 mult_dcop_03] order=p>p0 p0=18.6320 p=18.6132
+[95/130 nd6k] order=p0>p p0=15.4443 p=15.4545
+[96/130 Ga10As10H30] order=p>p0 p0=12.4216 p=12.4424
+[97/130 vsp_south31_slptsk] order=p0>p p0=16.7263 p=16.7367
+[98/130 HTC_336_4438] order=p>p0 p0=16.8824 p=16.7680
+[99/130 pkustk14] order=p0>p p0=15.2146 p=15.2140
+[100/130 nlpkkt80] order=p>p0 p0=22.9910 p=22.7275
+[101/130 Fault_639] order=p0>p p0=19.4361 p=19.4782
+[102/130 af_shell10] order=p>p0 p0=23.3596 p=23.3449
+[quiet-wait Emilia_923] load=1.18 2026-12-23 16:50:33
+[103/130 Emilia_923] order=p0>p p0=27.8706 p=27.8740
+[104/130 ldoor] order=p>p0 p0=25.8844 p=25.8848
+[105/130 dielFilterV2clx] order=p0>p p0=21.5741 p=21.5820
+[106/130 crankseg_2] order=p>p0 p0=29.3154 p=29.1184
+[107/130 F1] order=p0>p p0=31.2664 p=31.3008
+[108/130 case39] order=p>p0 p0=36.4162 p=36.4896
+[109/130 Si41Ge41H72] order=p0>p p0=35.8443 p=35.8462
+[110/130 Serena] order=p>p0 p0=45.4346 p=45.5137
+[111/130 dielFilterV2real] order=p0>p p0=40.1630 p=40.1427
+[112/130 gupta1] order=p>p0 p0=34.0809 p=34.0633
+[113/130 Ga41As41H72] order=p0>p p0=41.4903 p=41.5501
+[114/130 bone010] order=p>p0 p0=59.4099 p=59.4371
+[115/130 torso1] order=p0>p p0=32.0512 p=32.2272
+[116/130 audikw_1] order=p>p0 p0=95.2671 p=95.3372
+[117/130 gupta2] order=p0>p p0=85.5166 p=84.8727
+[118/130 Flan_1565] order=p>p0 p0=90.8525 p=90.9342
+[119/130 Stanford_Berkeley] order=p0>p p0=196.2585 p=195.8736
+[120/130 TSOPF_FS_b300] order=p>p0 p0=69.1171 p=69.0532
+[121/130 dielFilterV3real] order=p0>p p0=105.1952 p=104.9194
+[quiet-wait SiO2] load=1.13 2026-12-23 17:02:14
+[122/130 SiO2] order=p>p0 p0=100.1801 p=100.5411
+[123/130 TSOPF_FS_b300_c2] order=p0>p p0=306.5140 p=306.9425
+[124/130 mouse_gene] order=p>p0 p0=548.5098 p=546.8929
+[125/130 brainpc2] order=p0>p p0=11.1036 p=11.1160
+[126/130 333SP] order=p>p0 p0=10.9483 p=10.9384
+[127/130 3Dspectralwave] order=p0>p p0=45.2419 p=45.2196
+[128/130 1138_bus] order=p>p0 p0=0.1084 p=0.1079
+[129/130 bcsstk12] order=p0>p p0=0.2821 p=0.2692
+[130/130 bcsstk15] order=p>p0 p0=0.2969 p=0.2918
+S2RUN_DONE run_id=dev9 drv_blob=752e296ecbebf413 card_blob=c64ab59c12f8f725 rows=130 end=2026-12-23 17:13:25 +0800 leftover=(empty)
