@@ -448,6 +448,7 @@ done; done
 - 2026-12-14b:两层测量(初筛 + 确认轮);十一节第 1、2 条定了;清单加 L4、T2,D2 换 blob。细则见下,推上去即生效。
 - 2026-12-18:默认态断言门(你方 qa-043 勘误定案一节的提议)我方批准,出处 qa-044 十节第 4 条(1b48557)。从 k5 起并进第一道门(三节构建记录第 4 样的"两态编过"):不设任何 env 跑一个阵,指示行用程序断言,结果写进 `BUILD-<名字>.md`。k5 的断言 = k4 的四条指示行(`[mempool] MALLOC_ASYNC=ON`、`[k2] CALL_ARENA=1`、`[k2] DEVSCAN=1`、`[k2] TMPVAL_ZERO=0`)都在,且没有 `[k2] K3_` 开头的行。没有新的哈希。
 - 2026-12-24：终场加四条规则（不稳读数；一对不出判词之后必须重跑一次；dev11 之后的冻结候选；external_72 一场），定日子，定大阵一节的选阵。我方的立场与草稿在 6ec8aece，不稳读数的提案在 e1ccc8a1，你方用户的同意在 420d499e。细则见文末"2026-12-24 修订"。清单加 T3。四个哈希还没有，各标"待填"：D2 的新 blob 填上之前，打了 T3 的判法不用于任何计时；external_72 的三处填上之前，那批阵上任何一家的程序都不跑。
+- 2026-12-24b：GO 加时限。要 GO 的场次，你方请 GO 满一小时而我方没有答复，在写明的条件下算放行；我方事后照文件审，作废照旧。改读七节第 4 条、六节作废条件的末行、二节的 C27，四节加第 11b 步。我方定的（这类决定我方用户交给了我方）；你方有异议，在批冻结之前提。没有新的哈希。细则见文末"2026-12-24b 修订"。
 
 ### 2026-12-14b 修订
 
@@ -607,3 +608,99 @@ T2 没有在我方机器上运行过,也没有做语法检查,只核了 `git app
 | R1 | external_72 的报法脚本 | 我方出补丁（12-30 前，你方日期） | blob **待填** |
 
 T3 没有在我方机器上运行过。核了 `git apply --check`、应用到库外拷贝后的三个 blob（写在补丁头部）、三个文件的语法解析（不执行）。它的自测输入与期望输出在 `dialog/qa-048-selftest/`，是合成的小样，不是测量数据。应用之后 C11 应为 30 行 `TEST PASS`（原来 17）；D2 的新行追加之前 C16 的终行是 `MANIFEST_CHECK bad=1`（BAD 的只有 `S2JUDGE3` 一行），追加之后是 `bad=0`。
+
+### 2026-12-24b 修订
+
+**为什么。** 我方总控所在的机器在 1/2–1/8 不保证一直在线；它不在线，GO 就发不出来。终场、重跑、external_72 一场接一场，等一个发不出来的 GO，可能把 external_72 挤到 1/8 之后，甚至更多。GO 审的是运行卡与 PREFLIGHT，内容是机械的；事后的审计与作废照旧留着。这一条是我方定的：这类决定，我方用户交给了我方（总控与外部模型）。本修订入库即生效；它管的场次都在批冻结之后，你方有异议，在批冻结之前提。
+
+**一、管哪些场次**
+
+要我方 GO 的每一场计时：终场 (b)、(c)；2026-12-24 修订第二节那一次重跑的两场；external_72 一场。开发测量本来就不等 GO（七节第 4 条），不在此列。
+
+**二、四个记号**
+
+都是提交说明的首行，整行就是它；别的话写在正文里。
+
+| 首行 | 谁推 | 意思 |
+|---|---|---|
+| `GO-REQUEST <run_id>` | 你方 | 请 GO；PREFLIGHT 已入库 |
+| `GO <run_id>` | 我方 | 放行（七节第 4 条） |
+| `HOLD <run_id>` | 我方 | 不放行；正文写原因 |
+| `GO-TIMEOUT <run_id>` | 你方 | 超时放行 |
+
+不放行不写成 NO-GO：原来的 C27 按 `GO <run_id>` 搜提交说明，`NO-GO <run_id>` 也会被搜中。记号换成字面上不相交的，C27 另改成按整行搜（第八节）。
+
+**三、请 GO**
+
+1. 四节照做；第 12 步之前加做第 11b 步（第八节）。
+2. 第 12 步推上之后，在 `dialog/` 里你方回报用的那个文件末尾写一行：请 GO 的 run_id、PREFLIGHT 那个提交的提交号、此刻 `date '+%F %T %z'` 的输出。单独一个提交，首行 `GO-REQUEST <run_id>`，立即推上。时限从这个提交的时刻起算。
+3. 等的这段时间也在五节的窗口里：除了本修订写的两次提交（请 GO、超时放行），不改文件，不起别的活。
+
+**四、我方的答复**
+
+1. `GO <run_id>` 或 `HOLD <run_id>`，只要先于你方的 `GO-TIMEOUT <run_id>` 到了 origin/main，就以它为准，过没过一小时都一样。
+2. `GO`：照七节第 4 条，`git pull --ff-only` 之后起跑。
+3. `HOLD`：这个 run_id 不再起跑，也不能超时放行。照正文写的原因处置，四节从头再做，换新的 run_id 再请 GO。
+
+**五、超时放行**
+
+`GO-REQUEST` 的提交满 60 分钟，origin/main 上没有我方对这个 run_id 的 `GO` 或 `HOLD`，并且下面各条都成立，算放行：
+
+1. 冻结已批。批冻结 = 我方在本记录里追加冻结件 sha256 的那一行（2026-12-24 修订第七节的"待填"）；卡里冻结件那一臂的 sha256 等于它。
+2. 这一场用到的哈希，在本记录里没有"待填"的：终场各场是 D2 的新行；external_72 一场另加名单、报法脚本两行。
+3. PREFLIGHT 的每一步（含第 11b 步）都贴了命令与原样输出，每一步的输出都是协议写的应有输出。(b) 的 PREFLIGHT 里有九节"预测"的那一行。
+4. 重跑的两场：第一对的 `final.judge.txt` 已入库，判 `new ocn` 那一次的末行是 `NOVERDICT reason=UNSTABLE_OVER_MAX` 或 `NOVERDICT reason=MISSING_BAND`。
+5. external_72 一场：终场已经收了（`final.judge.txt` 已入库；触发了重跑的，第二对的也已入库）；它对真值那一遍的结果表已入库，没有 FAIL。
+
+起跑之前照做，输出与"超时放行"那一行写在一起：
+
+```bash
+git pull --ff-only origin main
+git log --format='%cI %an %s' --grep="^GO $ID\$" --grep="^HOLD $ID\$"          # 无输出:我方没有答复
+git log -1 --format=%cI --grep="^GO-REQUEST $ID\$"; date '+%F %T %z'          # 后一个时刻不早于前一个加 60 分钟
+# 在请 GO 的那个文件末尾写一行:超时放行 <run_id>,上面两个时刻。然后:
+git add <那个文件> && git commit -m "GO-TIMEOUT $ID" && git push origin main    # 推不上去 = origin 动了:回到第一行重来
+git rev-parse HEAD origin/main                                                # 两行相同。然后照四节"起跑"
+```
+
+**六、事后的审计**
+
+1. 超时放行的场次，我方事后照文件审：六节"我方审什么"的五条，加上第五节各条在 `GO-TIMEOUT` 那一刻是否成立。
+2. 有一条不成立：这一场照六节作废，整场重跑。
+3. `GO-TIMEOUT` 之后才到的 `HOLD <run_id>` 就是审计的结论：这次起跑作废，还在跑就照五节的办法干净地停。
+
+**七、不受时限管的**
+
+1. 批冻结。它永远要我方照文件审过、写下第五节第 1 条的那一行；各项齐了，可以早于 1/3 批。
+2. 往本记录里加哈希行（D2 的新行、external_72 的三处）。只有我方加；压在"待填"上的事照旧压着，超时不放行。
+3. 已经给出的 `HOLD`。
+
+**八、各节照此改读**（原文不动）
+
+- 七节第 4 条：终场"要等我方的 GO"，加"或照本修订超时放行"；我方 GO 的提交，说明的首行就是 `GO <run_id>`。九节"钥匙"一行、十节"各等我方的 GO"、2026-12-14b 修订四节第 2 条、2026-12-24 修订第二节第 2 条、第四节第 4 条、第五节，同此。
+- 六节作废条件的末行改为：要 GO 的场次，起跑时既没有我方的 `GO <run_id>`，也没有合乎本修订的 `GO-TIMEOUT <run_id>`；或者起跑之前已有我方的 `HOLD <run_id>`。
+- 二节的 C27 改为：
+
+```bash
+# C27  要 GO 的场次:放行的凭据
+git log --reverse --format='%cI %an %s' --grep="^GO $ID\$" --grep="^GO-REQUEST $ID\$" --grep="^GO-TIMEOUT $ID\$" --grep="^HOLD $ID\$"
+# 下面两种之一,并且没有早于 $LOG 首行 start= 的 HOLD $ID:
+#   有我方的 GO $ID,早于 start=
+#   有你方的 GO-REQUEST $ID 与 GO-TIMEOUT $ID,后者晚不少于 60 分钟、早于 start=,两者之间没有我方的 GO $ID
+```
+
+- 四节加第 11b 步，只在要 GO 的场次做，排在第 12 步之前：
+
+```bash
+# 11b 冻结已批;卡里的哈希、名单、判法都在清单里。A = 卡里冻结件那一臂的名字(终场与 external_72 都是 new)
+A=new
+grep -c "$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['arms'][sys.argv[2]]['sha256'])" $CARD $A)" dialog/qa-041-protocol.md      # ≥ 1
+for h in $(python3 -c "import json,sys; c=json.load(open(sys.argv[1])); print(' '.join(v[k] for n,v in sorted(c['arms'].items()) for k in ('sha256','cfg_sha256','convert_sha256') if k in v))" $CARD); do echo "$h $(cat dialog/qa-041-protocol.md compare/s2field/MANIFEST-B.md compare/s2field/BUILD-*.md | grep -c $h)"; done      # 每行末尾的数 ≥ 1
+grep -c "$(git hash-object $LIST)" dialog/qa-041-protocol.md                                 # ≥ 1
+grep -c S2JUDGE3 study/qa025_recompute/make_manifest.py                                     # ≥ 1:T3 已应用
+python3 study/qa025_recompute/make_manifest.py check dialog/qa-041-protocol.md | tail -1    # MANIFEST_CHECK ok=… bad=0:D2 的新行已在本记录里
+```
+
+  external_72 一场在这一步另加一行：报法脚本的 `git hash-object` 在本记录里（`grep -c` ≥ 1）；脚本的路径随 R1 定。
+
+第 11b 步的前三条命令，我方在入库的 `compare/s2field/cards/dev10.json` 上试过（只读文件）：第一条对 k9 那一臂现在是 0，因为冻结还没有批；第二条六个哈希各是 1 或 2；第三条是 1。后两条没有在我方机器上运行过，应有的输出是照 T3 应用后的 `make_manifest.py` 读出来的。四个记号的搜法在库外的一个空仓库里试过：按整行搜，`NO-GO b1`、`GO b1x`、正文里提到 `GO b1` 的提交都不会被搜中；不按整行搜，三样都会。
