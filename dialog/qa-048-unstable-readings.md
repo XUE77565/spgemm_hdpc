@@ -120,3 +120,165 @@ dev11、448 阵对真值、冻结清单都照原样走，本稿不占它们的�
 
 - 冻结之前：`dev10.VOID` 与 v1 下载的起止；448 阵对真值的表（含 12-21 表其余 10 阵）；dev11 全套（12 步 PREFLIGHT 原样、watch.log、三份 judge、POSTFLIGHT）；第 12 项 gupta3 / hangGlider_4 / human_gene1 / pattern1 的 k9 ÷ k7；`FREEZE-k9.md`。
 - 小补：`k9_gate2_classify.txt` 的首行（两侧的件）；BUILD-k8 引的两处文件；k9 去写权限后的 `stat` 与 `sha256sum`；第 7、11 项各一句有还是没有；本稿七节第 2 条的那份 log。
+
+## 十、判法补丁与验收（12-24，你方 420d499e 同意之后）
+
+你方与你方用户同意了本稿（420d499e 第 5 条）。这一节交补丁。二节的规则已誊进 `qa-041-protocol.md` 的修订记录（"2026-12-24 修订"）；D2 的新 blob 那一行空着，等你方验收后的回报。
+
+**补丁没有在我方机器上运行过。** 库里的脚本我方不跑，打了补丁的也不跑。核了什么、没核到什么，写在第 3 条。
+
+**1. 交付的东西**
+
+- `dialog/qa-048-judge-unstable.patch`（修订记录里的 T3）：改 `scripts/s2judge.py`、`study/qa025_recompute/test_s2judge.py`、`study/qa025_recompute/make_manifest.py` 三个文件，+96 −8。头部写明应用后的三个 blob 与 patch-id。
+- `dialog/qa-048-selftest/`：自测用的合成小样，按公式造的，不是测量数据。`list.csv` 82 行（七个带依次 10、10、10、20、10、10、9 行，另 3 行没有带）；`b.csv` 与 `c0.csv`–`c7.csv` 各 82 行，三臂（new、ocn、old）；`expect/` 下 11 份期望输出。`mkfix.py`、`ref_final.py` 是造小样与算期望输出的两份我方代码，留档用，不是协议里的工具。
+
+**2. 补丁改了什么**
+
+只动 `final` 一档。`check`、`dev`、`screen` 的代码一行没改。
+
+- 原来 `final()` 里记录检查之后的那一段，原样成为 `final_tables()`，多一个参数 `drop`（这些阵两场都当无效行）。这一段里改的只有 6 行：跳过 `drop` 的 3 行，3 个 `return`。
+- 新的 `final()`：记录检查 → 算 NUM、DEN 两臂各自的不稳阵 → 全部有效行的一张（`drop` 为空，也就是九节原来的算法原样跑一遍，每行前面加 `ALLROWS `）→ 不稳的阵多于 4 个就停 → 去掉之后的一张，判词与互证在这一张。
+- 没有不稳的阵时，现行 D2 打出的每一行原样还在，只多出新加的行。
+
+输出里新增的行：
+
+| 行 | 意思 |
+|---|---|
+| `UNSTABLE <臂> <阵> band=<带> b=<ms>/np<进程数> c=<ms>/np<进程数> ratio=<大÷小>` | 一个臂在一个阵上不稳。一个阵两臂都不稳是两行，算一个阵。没有不稳的阵时是一行 `UNSTABLE none` |
+| `ALLROWS …` | 全部有效行的那一张，逐行加前缀：分组表、互证、逐阵配对、各组的 `VERDICT`。并排的读数，不是判词 |
+| `NOVERDICT reason=<原因>` | 不出判词时的末行，退出码 2。出了判词没有这一行，退出码 0 |
+
+不出判词有四种原因。脚本按下表的次序判，先不过的一个就是原因：
+
+| 末行 | 情形 | 之后 |
+|---|---|---|
+| `NOVERDICT reason=RECORD` | 记录检查或配对检查有 FAIL，或臂名不在 csv 里 | 照协议六节处置；作废的那一场整场重跑，不占"重跑一次" |
+| `NOVERDICT reason=UNSTABLE_OVER_MAX` | 不稳的阵多于 4 个 | 整对必须重跑一次 |
+| `NOVERDICT reason=MISSING_BAND` | 去掉不稳的阵之后，有带没有有效行，或排除超过一成 | 整对必须重跑一次 |
+| `NOVERDICT reason=CROSSCHECK` | 去掉之后两场不互证 | 不重跑，先查原因（九节） |
+
+次序的理由：不稳的阵超了上限，去掉之后的数本来就不算数，不再往下算；缺带时全集不出数，互证无从算。
+
+"必须重跑一次"只看判 `new ocn` 的那一次，它是九节登记的判词。`old ocn`、`new old` 两对不出判词，照实记，不触发重跑：旧件一臂的毛病不该换掉 `new ocn` 已经出来的判词。这一句是我方补的界定，已写进修订记录；不同意请在 (b) 的 GO 之前提。
+
+**3. 我方核了什么，没核到什么**
+
+核了的：
+
+- `git apply --check` 对 420d499e 的树通过。
+- 把补丁应用到库外的一份拷贝上，`git hash-object` 得头部的三个 blob。三个文件各做一次语法解析（`ast.parse`，不执行），并在语法树上查过没有未定义的名字。
+- 通读应用后的 `unstable()`、`final()`、`final_tables()`。
+- `expect/` 的 11 份出自 `ref_final.py`。它是照九节与本稿二节的文字另写的一份实现：两倍的比较用有理数，一成的规则用整数，均值与标准误用 `statistics`；不导入、不调用库里任何脚本。自查三处：
+  - 按 4 位小数打出的数共 2558 个，离进位边界最近的差 8.5e-8，求和次序不同改不了打出来的数字。
+  - 它打出的固定文字 38 段，逐段在应用后的 `s2judge.py` 源码里找得到。
+  - c0 里"无 10-15 读数"一组的 b 场（3 阵）另用 awk 算过：n = 3，mean(d) −0.0917，2se 0.1461，GM 0.9124（0.7884–1.0559），与 `expect/c0.txt` 相同。
+
+没核到的：补丁在 Python 里实际打出的每一个字符。`expect/` 与实际输出有出入时，错的可能是补丁，也可能是我方另写的那一份或它的排版。第 5 条的第 3、4 步与 C11 的末两项不依赖 `expect/`，分得清是哪一边。
+
+**4. 小样各例**
+
+都是 `b.csv` 对一份 c；改动都在 c 场，相对 c0。
+
+| 例 | 改了什么 | 判哪一对 | 应有的 `UNSTABLE` 行 | 应有的结果 |
+|---|---|---|---|---|
+| c0 | 不改 | `new ocn` | `none` | 出判词；两张表逐行相同 |
+| c1 | s1_04 的 new ×589；s3_07 的 old ×3 | `new ocn` | new s1_04 | 出判词；0.3–1 带 10 行排除 1 |
+| c1-new-old | 同上 | `new old` | new s1_04、old s3_07 | 出判词；全集排除 2 |
+| c1-old-ocn | 同上 | `old ocn` | old s3_07 | 出判词 |
+| c2 | s1_04 的 ocn ×589 | `new ocn` | ocn s1_04 | 去掉之后的一张与 c1 逐行相同 |
+| c3 | s6_03（≥100 带，9 行）的 ocn ×2.5 | `new ocn` | ocn s6_03 | `带 >=100` 名单 9 有效 8 不出数；`MISSING_BAND` |
+| c4 | s0_02 的 new ×2.6；s3_05 的 ocn ÷3；s3_15 的 new、ocn 各 ×4；s5_08 的 new = b 场的 2 倍加 0.0001 | `new ocn` | 5 行，4 个阵 | 出判词；3–10 带 20 行排除 2 |
+| c5 | c4 再加 sn_02 的 ocn ×3 | `new ocn` | 6 行，5 个阵 | `UNSTABLE_OVER_MAX` |
+| c6 | s2_03 的 new = b 场的恰 2 倍；s4_06 的 ocn = b 场的 2 倍加 0.0001；s0_07 的 new 在 c 场记 TIMEOUT | `new ocn` | 只有 ocn s4_06 | 出判词；<0.3 带 c 场排除 1（失败行） |
+| c7 | new 全体 ×1.25 | `new ocn` | `none` | 互证不成立；`CROSSCHECK` |
+| rec | 拿 b 当两场 | `new ocn` | — | `RECORD` |
+
+c1 与 c2 是同一个阵的 589 倍分别落在两臂上。全部有效行的全集，c 场的 GM 一个是 1.0031、一个是 0.8586，两例的 `ALLROWS VERDICT 全集` 都是持平；去掉之后两例是同一组数（b 0.9211，c 0.9306），`VERDICT 全集` 都是赢。数是造的，只说明两种数差在哪。
+
+**5. 验收步骤**
+
+在跑驱动的那棵树的根目录里做，HEAD 含本提交，树干净；不进计时窗口。`#` 后面是应有的输出。
+
+```bash
+O=/tmp/qa048_accept; rm -rf $O; mkdir -p $O; T=dialog/qa-048-selftest
+git status --porcelain --untracked-files=no | wc -l                     # 0
+git hash-object scripts/s2judge.py                                       # 058cf737177276addd304b865f86c4edaef51fce
+git show 058cf737177276addd304b865f86c4edaef51fce > $O/s2judge_d2.py     # 现行 D2 的拷贝,第 3、4 步拿它比
+
+# 1  应用,核 blob 与 patch-id
+git apply --check dialog/qa-048-judge-unstable.patch && git apply dialog/qa-048-judge-unstable.patch
+git hash-object scripts/s2judge.py study/qa025_recompute/test_s2judge.py study/qa025_recompute/make_manifest.py
+#    f48996ab322093168204e05b38d391139648bb59
+#    1db6e00dbd1f097201e627cd9f8e3b710158f3ae
+#    bd3b53cccb1b1e69776b285152516d090e062211
+git diff | git patch-id --stable | cut -d' ' -f1                         # 9dd5d767bd5cf026ca10c78e9cb687a93fca18c9
+
+# 2  C11
+python3 study/qa025_recompute/test_s2judge.py . /tmp/s2judge_t scripts/s2judge.py dialog/qa-041-dev-list.csv > $O/c11.txt; echo rc=$?    # rc=0
+grep -c '^TEST PASS' $O/c11.txt; grep -c '^TEST FAIL' $O/c11.txt         # 30;0
+
+# 3  没有不稳的阵:现行 D2 的每一行原样还在,只多出新加的 33 行
+python3 -I $O/s2judge_d2.py  final $T/b.csv $T/c0.csv $T/list.csv new ocn > $O/c0.d2.txt; echo rc=$?    # rc=0
+python3 -I scripts/s2judge.py final $T/b.csv $T/c0.csv $T/list.csv new ocn > $O/c0.new.txt; echo rc=$?   # rc=0
+diff $O/c0.d2.txt $O/c0.new.txt | grep -c '^<'                           # 0
+diff $O/c0.d2.txt $O/c0.new.txt | grep -c '^>'                           # 33
+
+# 4  check、dev、screen 三档:入库的数据上,新旧两个 blob 的输出逐字节相同
+L1=dialog/qa-041-dev-list.csv; L4=dialog/qa-041-screen-list.csv; F=compare/s2field
+for a in "check $F/dev9.csv $L1" "dev $F/dev9.csv $L1 p p0" "dev $F/dev8.csv $L1 cb p" "dev $F/dev8.csv $L1 p ocn" "screen $F/s1-k.csv $L4 k old"; do
+  cmp <(python3 -I $O/s2judge_d2.py $a 2>&1) <(python3 -I scripts/s2judge.py $a 2>&1) && echo "SAME $a"
+done                                                                     # 5 行,都以 SAME 开头
+
+# 5  逐例:输出留档;去掉 CHECK 行后与 expect/ 逐字节比
+while read name rc c num den; do
+  python3 -I scripts/s2judge.py final $T/b.csv $T/$c.csv $T/list.csv $num $den > $O/$name.txt < /dev/null; got=$?
+  grep -v '^CHECK ' $O/$name.txt | cmp -s - $T/expect/$name.txt && s=SAME || s=DIFF
+  echo "$name rc=$got/$rc $s | $(tail -1 $O/$name.txt)"
+done <<'EOF'
+c0 0 c0 new ocn
+c1 0 c1 new ocn
+c1-new-old 0 c1 new old
+c1-old-ocn 0 c1 old ocn
+c2 0 c2 new ocn
+c3 2 c3 new ocn
+c4 0 c4 new ocn
+c5 2 c5 new ocn
+c6 0 c6 new ocn
+c7 2 c7 new ocn
+rec 2 b new ocn
+EOF
+
+# 6  C16:D2 的新行还没进修订记录,这时应当只有一行 BAD
+python3 study/qa025_recompute/make_manifest.py check dialog/qa-041-protocol.md | grep -E '^BAD|^MANIFEST_CHECK'
+```
+
+第 5 步应有的 11 行：
+
+```
+c0 rc=0/0 SAME | VERDICT 全集: 赢  b GM=0.9188 c GM=0.9280
+c1 rc=0/0 SAME | VERDICT 全集: 赢  b GM=0.9211 c GM=0.9306
+c1-new-old rc=0/0 SAME | VERDICT 全集: 赢  b GM=0.7394 c GM=0.7513
+c1-old-ocn rc=0/0 SAME | VERDICT 全集: 输  b GM=1.2451 c GM=1.2379
+c2 rc=0/0 SAME | VERDICT 全集: 赢  b GM=0.9211 c GM=0.9306
+c3 rc=2/2 SAME | NOVERDICT reason=MISSING_BAND
+c4 rc=0/0 SAME | VERDICT 全集: 赢  b GM=0.9107 c GM=0.9195
+c5 rc=2/2 SAME | NOVERDICT reason=UNSTABLE_OVER_MAX
+c6 rc=0/0 SAME | VERDICT 全集: 赢  b GM=0.9185 c GM=0.9397
+c7 rc=2/2 SAME | NOVERDICT reason=CROSSCHECK
+rec rc=2/2 SAME | NOVERDICT reason=RECORD
+```
+
+第 6 步应有的两行：
+
+```
+BAD  S2JUDGE3 f48996ab322093168204e05b38d391139648bb59
+MANIFEST_CHECK bad=1
+```
+
+**6. 回报，与之后的次序**
+
+- 六步都相符：把应用后的三个文件作为一个提交入库，这个提交只含这三个文件。回报提交号、三个 blob、`git show <提交> | git patch-id --stable` 的首列，以及 `$O` 下的 `c11.txt`、`c0.d2.txt`、`c0.new.txt`、11 份逐例输出（入库，路径你方定）和第 4、5、6 步打在屏幕上的行。我方核过，在修订记录里追加 D2 新 blob 的一行。
+- 有一步不符：`git apply -R dialog/qa-048-judge-unstable.patch` 退回，把那一步的输出原样发来，不改补丁。
+- D2 的新行进修订记录之前，树里的 `scripts/s2judge.py` 不是 058cf737 就不起任何计时（协议七节第 2 条，四节第 4 步核的就是它）。dev11 因此有两种排法：应用补丁之前跑；或者等 D2 的新行。补丁不动 `dev` 一档，两种排法出的 judge 相同，第 4 步核的就是这一点。
+- D2 的新行进了修订记录之后，第 6 步那条命令的终行应是 `MANIFEST_CHECK ok=… bad=0`。
+- (b) 的 PREFLIGHT 第 4 步按新 D2 核。新 D2 不在修订记录里，(b) 不发 GO。

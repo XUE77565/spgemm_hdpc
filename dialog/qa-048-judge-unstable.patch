@@ -1,0 +1,217 @@
+qa-048 附(协议修订 2026-12-24 的 T3):终场不稳读数的判法,加"不出判词的原因"一行。只改三个已有文件,不新增脚本。
+自测用的合成小样与期望输出在 dialog/qa-048-selftest/(82 阵、三臂,不是测量数据);验收步骤在 dialog/qa-048-unstable-readings.md 十节。
+基 = main 上 s2judge.py 等于 D2(058cf737)的任何提交。
+应用后三个 blob(git hash-object)应为:
+  scripts/s2judge.py                      f48996ab322093168204e05b38d391139648bb59
+  study/qa025_recompute/test_s2judge.py   1db6e00dbd1f097201e627cd9f8e3b710158f3ae
+  study/qa025_recompute/make_manifest.py  bd3b53cccb1b1e69776b285152516d090e062211
+patch-id(git patch-id --stable):9dd5d767bd5cf026ca10c78e9cb687a93fca18c9
+s2judge.py        只动 final 一档;check、dev、screen 三档的代码一行没改。原 final() 在记录检查之后的那一段原样成为 final_tables()
+                  (多一个参数 drop:这些阵两场都当无效行),改的只有 6 行:跳过 drop 的 3 行(分组表 1 行、逐阵配对 2 行)、3 个 return。
+                  新 final():记录检查 → 算 NUM、DEN 两臂的不稳阵(新函数 unstable)、打 UNSTABLE 行 → 全部有效行的一张
+                  (drop 为空,每行加 ALLROWS 前缀)→ 不稳的阵多于 4 个就不出判词 → 去掉之后的一张,判词与互证按它。
+                  不出判词时退出码 2,末行 NOVERDICT reason= RECORD | UNSTABLE_OVER_MAX | MISSING_BAND | CROSSCHECK。
+                  没有不稳的阵时,原来的每一行原样还在,只多出新加的行。
+test_s2judge.py   加 13 项,共 30 项:11 项拿 dialog/qa-048-selftest/ 的小样跑 final,去掉 CHECK 行后与 expect/ 逐行比;
+                  2 项只拿脚本自己的输出互相比。
+make_manifest.py  C16 另核 T3;s2judge.py 的现行 blob 改由本补丁头部给出。新 D2 那一行进协议修订记录之前,C16 会报 BAD S2JUDGE3 一行。
+三个文件都没有在我方机器上运行过(我方机器不跑仓库里的脚本,打了补丁的也不跑)。核过的:git apply --check;应用到库外的拷贝上
+算出上面三个 blob;三个文件各做了一次语法解析(ast.parse,不执行)。expect/ 里的数出自我方另写的一份独立实现,不是这个脚本算的。
+头一次跑:C11 应为 30 行 TEST PASS。不是 30:把输出原样发来,不改补丁,用 git apply -R 退回。
+
+diff --git a/scripts/s2judge.py b/scripts/s2judge.py
+index 058cf73..f48996a 100644
+--- a/scripts/s2judge.py
++++ b/scripts/s2judge.py
+@@ -15,15 +15,21 @@ dev  :role=sample 的行按带求 mean(d)±2se,全集按 band_pop 分层加权
+ final:两场各自按带与全集(全集对全部有效行、不加权)求 mean(d)±2se。
+        赢 = 两场都 mean+2se<0;输 = 两场都 mean−2se>0;其余持平。(答二十五四节)
+        互证 = 两场全集 mean(d) 之差 ≤ 2×合并标准误;不成立则不出判词。
++       不稳(协议修订 2026-12-24,qa-048 二节):NUM 或 DEN 臂在某阵上两场都是 OK、两个 _ms 大 ÷ 小 > 2,这个阵两场都按排除行计(UNSTABLE 行)。
++       判词与互证按去掉之后的数;全部有效行的数照九节原来的写法照打,每行以 ALLROWS 开头。不稳的阵多于 4 个不出判词。
++       不出判词时退出码 2,末行是 NOVERDICT reason=<原因>:RECORD(记录不合格)、UNSTABLE_OVER_MAX(不稳的阵超上限)、
++       MISSING_BAND(缺带)、CROSSCHECK(两场不互证)。四个原因按这个次序判,先不过的那一个就是原因。
+ screen:只淘汰明显变差的刀,不出采纳。全集估计同 dev。
+        DROP = NUM 臂失败而 DEN 臂正常的行至少一行,或全集 mean−2se>0;其余 PASS-TO-CONFIRM(进确认轮)。
+ 缺带不出数:某带没有有效行,或被排除的行超过该带名单行数的一成 → 该带与全集都不出数。
+ 任何一条 CHECK 是 FAIL → 不出数,退出码 2。
+ """
+-import csv, math, sys
++import contextlib, csv, io, math, sys
+ 
+ BANDS = ['<0.3', '0.3-1', '1-3', '3-10', '10-30', '30-100', '>=100']
+ META = ['run_id', 'drv_blob', 'card_blob']
++UNSTABLE_K = 2.0     # qa-048 二节第 1 条:同一个臂两场的读数,大 ÷ 小 超过它记"不稳"
++UNSTABLE_MAX = 4     # qa-048 二节第 3 条:一对比较里不稳的阵多于它,这一对不出判词
+ 
+ 
+ def load_list(path):
+@@ -264,6 +270,23 @@ def screen(run_path, list_path, num, den):
+     return 0
+ 
+ 
++def unstable(B, C, arm):
++    """qa-048 二节第 1 条:某臂在某阵上两场都是 OK、_ms 都大于 0,大 ÷ 小 > UNSTABLE_K 记不稳。只拿这个臂自己的两个读数比。
++    返回 [(阵, b 的 ms, b 的 nproc, c 的 ms, c 的 nproc, 大 ÷ 小)],按 b 的行序。"""
++    cm = {r['mat']: r for r in C}
++    out = []
++    for r in B:
++        q = cm.get(r['mat'], {})
++        if r.get(arm + '_status') != 'OK' or q.get(arm + '_status') != 'OK':
++            continue
++        x, y = fnum(r.get(arm + '_ms')), fnum(q.get(arm + '_ms'))
++        if x is None or y is None or x <= 0 or y <= 0:
++            continue
++        if max(x, y) > UNSTABLE_K * min(x, y):
++            out.append((r['mat'], x, r.get(arm + '_nproc', ''), y, q.get(arm + '_nproc', ''), max(x, y) / min(x, y)))
++    return out
++
++
+ def final(b_path, c_path, list_path, num, den):
+     lst = load_list(list_path)
+     B, C = load_run(b_path), load_run(c_path)
+@@ -280,7 +303,39 @@ def final(b_path, c_path, list_path, num, den):
+     print(f'CHECK pair driver: {"PASS" if same else "FAIL"} 两场的 drv_blob 与臂名相同')
+     if not (ok and rev and dist and same) or num not in arms_b or den not in arms_b:
+         print('REFUSE 记录不合格,不出判词')
++        print('NOVERDICT reason=RECORD')
++        return 2
++    # 协议修订 2026-12-24(qa-048 二节):不稳的阵两场都去掉;判词与互证按去掉之后的数,全部有效行的数照打
++    band = {e['mat']: 'none' if e['band'] is None else BANDS[e['band']] for e in lst}
++    drop = {}            # 阵 → 在哪几个臂上不稳
++    print(f'\n== 不稳读数: 同一个臂两场的 _ms 大 ÷ 小 > {UNSTABLE_K:g};判 {num} ÷ {den} 时这些阵两场都去掉,按排除行计')
++    for a in (num, den):
++        for m, x, xn, y, yn, rho in unstable(B, C, a):
++            drop.setdefault(m, []).append(a)
++            print(f'UNSTABLE {a} {m} band={band[m]} b={x:.4f}/np{xn} c={y:.4f}/np{yn} ratio={rho:.4f}')
++    if not drop:
++        print('UNSTABLE none')
++    buf = io.StringIO()
++    with contextlib.redirect_stdout(buf):
++        final_tables(B, C, lst, num, den, set())
++    print('\n== 全部有效行(九节原来的写法,不稳的阵不去掉;不是判词)。每行以 ALLROWS 开头')
++    for line in buf.getvalue().splitlines():
++        if line:
++            print('ALLROWS ' + line)
++    if len(drop) > UNSTABLE_MAX:
++        print(f'\nVERDICT REFUSE 不稳的阵 {len(drop)} 个,多于 {UNSTABLE_MAX} 个,不出判词')
++        print('NOVERDICT reason=UNSTABLE_OVER_MAX')
++        return 2
++    print(f'\n== 去掉不稳的阵 {len(drop)} 个之后(判词与互证按这一张)')
++    why = final_tables(B, C, lst, num, den, set(drop))
++    if why:
++        print(f'NOVERDICT reason={why}')
+         return 2
++    return 0
++
++
++def final_tables(B, C, lst, num, den, drop):
++    """终场的分组表、互证与判词。drop 里的阵两场都当无效行,进排除计数。出了判词返回 None,否则返回不出判词的原因。"""
+     allrows = lambda e: True
+     groups = []          # (名字, 名单行数, 筛选)
+     for b in range(7):
+@@ -298,7 +353,7 @@ def final(b_path, c_path, list_path, num, den):
+         cell = []
+         for tag, rows in (('b', B), ('c', C)):
+             sub = [r for r in rows if sel(L[r['mat']])]
+-            ds = [d for d in (valid_d(r, num, den) for r in sub) if d is not None]
++            ds = [d for d in (valid_d(r, num, den) for r in sub if r['mat'] not in drop) if d is not None]
+             if not sub:
+                 cell.append(None)
+                 line.append(f'{tag}: 名单 0')
+@@ -316,18 +371,18 @@ def final(b_path, c_path, list_path, num, den):
+     full = out['全集']
+     if refuse_all or 'X' in full or None in full:
+         print('VERDICT REFUSE 有带不出数')
+-        return 2
++        return 'MISSING_BAND'
+     (nb, mb, sb), (nc, mc, sc) = full
+     cross = abs(mb - mc) <= 2 * math.sqrt(sb * sb + sc * sc)
+     print(f'\n互证(全集):|mean_b − mean_c| = {abs(mb - mc):.4f},2×合并标准误 = {2 * math.sqrt(sb * sb + sc * sc):.4f} → {"成立" if cross else "不成立"}')
+-    cb = {r['mat']: valid_d(r, num, den) for r in B}
+-    cc = {r['mat']: valid_d(r, num, den) for r in C}
++    cb = {r['mat']: valid_d(r, num, den) for r in B if r['mat'] not in drop}
++    cc = {r['mat']: valid_d(r, num, den) for r in C if r['mat'] not in drop}
+     pd = [cb[m] - cc[m] for m in cb if cb[m] is not None and cc.get(m) is not None]
+     n, m, se = stats(pd)
+     print(f'逐阵配对 d_b − d_c(只作描述):n={n} mean={m:+.4f} 2se={2 * se:.4f}')
+     if not cross:
+         print('VERDICT REFUSE 两场不互证,不出判词')
+-        return 2
++        return 'CROSSCHECK'
+     print('\n== 判词(赢 = 两场都 mean+2se<0;输 = 两场都 mean−2se>0;其余持平)')
+     for name, _ in groups:
+         cell = out[name]
+@@ -344,7 +399,7 @@ def final(b_path, c_path, list_path, num, den):
+         else:
+             v = '持平'
+         print(f'VERDICT {name}: {v}  b GM={math.exp(m1):.4f} c GM={math.exp(m2):.4f}')
+-    return 0
++    return None
+ 
+ 
+ def main(argv):
+diff --git a/study/qa025_recompute/make_manifest.py b/study/qa025_recompute/make_manifest.py
+index 75fb1ca..bd3b53c 100644
+--- a/study/qa025_recompute/make_manifest.py
++++ b/study/qa025_recompute/make_manifest.py
+@@ -52,6 +52,10 @@ def values():
+     v['S2JUDGE2'] = re.search(r'scripts/s2judge\.py\s+([0-9a-f]{40})', head2).group(1)
+     v['SCREENPATCH'] = hobj('dialog/qa-041-screen.patch')
+     v['SCREENLIST'] = hobj('dialog/qa-041-screen-list.csv')
++    # 修订 2026-12-24(qa-048):判法补丁 T3;s2judge.py 的现行 blob 改由 T3 的头部给出
++    head3 = open('dialog/qa-048-judge-unstable.patch', encoding='utf-8').read().split('diff --git')[0]
++    v['S2JUDGE3'] = re.search(r'scripts/s2judge\.py\s+([0-9a-f]{40})', head3).group(1)
++    v['UNSTABLEPATCH'] = hobj('dialog/qa-048-judge-unstable.patch')
+     return v
+ 
+ 
+@@ -64,7 +68,7 @@ def main(argv):
+             ok = v[k] in text
+             bad += not ok
+             print(f'{"ok  " if ok else "BAD "} {k} {v[k]}')
+-        for name, key in (('scripts/s2run.py', 'S2RUN'), ('scripts/s2judge.py', 'S2JUDGE2'), ('scripts/s2_valgate_supp.py', 'SUPP')):
++        for name, key in (('scripts/s2run.py', 'S2RUN'), ('scripts/s2judge.py', 'S2JUDGE3'), ('scripts/s2_valgate_supp.py', 'SUPP')):
+             try:                                  # 补丁应用之后,树里的文件也要是这个 blob
+                 got = hobj(name)
+             except subprocess.CalledProcessError:
+diff --git a/study/qa025_recompute/test_s2judge.py b/study/qa025_recompute/test_s2judge.py
+index 96d327e..1db6e00 100644
+--- a/study/qa025_recompute/test_s2judge.py
++++ b/study/qa025_recompute/test_s2judge.py
+@@ -87,6 +87,35 @@ rc, o = run('screen', t('s_aa.csv'), screenlist, 'new', 'old'); res.append(('初
+ rc, o = run('screen', t('s_w5.csv'), screenlist, 'new', 'old'); res.append(('初筛 +5% → DROP', rc == 0 and 'SCREEN new/old: DROP' in o))
+ rc, o = run('screen', t('s_k5.csv'), screenlist, 'new', 'old'); res.append(('初筛 −5% → PASS-TO-CONFIRM,不出 ADOPT', rc == 0 and 'SCREEN new/old: PASS-TO-CONFIRM' in o and 'ADOPT' not in o))
+ rc, o = run('screen', t('s_brk.csv'), screenlist, 'new', 'old'); res.append(('初筛 改之后一臂失败 → DROP', rc == 0 and 'SCREEN new/old: DROP' in o))
++# 修订 2026-12-24(qa-048):终场的不稳读数。输入是 dialog/qa-048-selftest/ 下的合成小样(82 阵,三臂;b.csv 对 c0…c7.csv),
++# 期望输出在它的 expect/ 下。比的是 final 一档去掉 CHECK 行之后的全部输出与退出码,逐行相同才算过
++st = f'{repo}/dialog/qa-048-selftest'
++fx = {}
++for name, want_rc, c, num, den, what in (
++        ('c0', 0, 'c0', 'new', 'ocn', '没有不稳的阵 → 出判词'),
++        ('c1', 0, 'c1', 'new', 'ocn', 'NUM 臂一阵 589 倍 → 去掉,出判词;旧件臂上不稳的阵不影响这一对'),
++        ('c1-new-old', 0, 'c1', 'new', 'old', '两臂各一阵不稳 → 都去掉'),
++        ('c1-old-ocn', 0, 'c1', 'old', 'ocn', '各对各算各的'),
++        ('c2', 0, 'c2', 'new', 'ocn', 'DEN 臂同一阵 589 倍 → 去掉'),
++        ('c3', 2, 'c3', 'new', 'ocn', '9 行的带里一阵不稳 → MISSING_BAND'),
++        ('c4', 0, 'c4', 'new', 'ocn', '不稳的阵恰 4 个(一阵两臂都不稳只算一个)→ 出判词'),
++        ('c5', 2, 'c5', 'new', 'ocn', '不稳的阵 5 个 → UNSTABLE_OVER_MAX'),
++        ('c6', 0, 'c6', 'new', 'ocn', '恰 2 倍不标、略过 2 倍标;一场失败的不标、照失败行计'),
++        ('c7', 2, 'c7', 'new', 'ocn', '两场不互证 → CROSSCHECK'),
++        ('rec', 2, 'b', 'new', 'ocn', '同一场当两场 → RECORD')):
++    rc, o = run('final', f'{st}/b.csv', f'{st}/{c}.csv', f'{st}/list.csv', num, den)
++    got = [l for l in o.splitlines() if not l.startswith('CHECK ')]
++    want = open(f'{st}/expect/{name}.txt', encoding='utf-8').read().splitlines()
++    if rc != want_rc or got != want:
++        print(f'--- qa-048 {name}: rc={rc}(应为 {want_rc}),输出与 expect/{name}.txt 不同,原样如下'); print(o)
++    fx[name] = got
++    res.append((f'qa-048 {name}: {what}', rc == want_rc and got == want))
++# 下面两项不靠 expect/:只拿脚本自己的输出互相比
++def tail(g):                       # 判词那一张:"== 去掉不稳的阵 …" 一行之后的非空行
++    k = [i for i, l in enumerate(g) if l.startswith('== 去掉不稳的阵')]
++    return [l for l in g[k[0] + 1:] if l] if k else []
++res.append(('qa-048 没有不稳的阵时,ALLROWS 各行与判词那一张逐行相同', tail(fx['c0']) != [] and [l[8:] for l in fx['c0'] if l.startswith('ALLROWS ')] == tail(fx['c0'])))
++res.append(('qa-048 同一阵不稳在 NUM 臂还是 DEN 臂,去掉之后的数相同', tail(fx['c1']) != [] and tail(fx['c1']) == tail(fx['c2']) and fx['c1'] != fx['c2']))
+ print()
+ for name, ok in res:
+     print('TEST', 'PASS' if ok else 'FAIL', name)
