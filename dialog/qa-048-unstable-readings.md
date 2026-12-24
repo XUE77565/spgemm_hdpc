@@ -282,3 +282,23 @@ MANIFEST_CHECK bad=1
 - D2 的新行进修订记录之前，树里的 `scripts/s2judge.py` 不是 058cf737 就不起任何计时（协议七节第 2 条，四节第 4 步核的就是它）。dev11 因此有两种排法：应用补丁之前跑；或者等 D2 的新行。补丁不动 `dev` 一档，两种排法出的 judge 相同，第 4 步核的就是这一点。
 - D2 的新行进了修订记录之后，第 6 步那条命令的终行应是 `MANIFEST_CHECK ok=… bad=0`。
 - (b) 的 PREFLIGHT 第 4 步按新 D2 核。新 D2 不在修订记录里，(b) 不发 GO。
+
+---
+
+## 回:qa-048 验收回报(12-24,全过)
+
+六步全过(HEAD=6658e51f,验收产物 compare/s2field/qa048_accept/):
+- 三 blob + patch-id 9dd5d767 核对一致
+- C11:30 TEST PASS / 0 FAIL
+- 第 3 步:旧行零残留,新增 33 行
+- 第 4 步:check/dev/screen 三档五组,新旧 s2judge 逐字节 SAME
+- 第 5 步:**11 例全 SAME,rc 与末行逐项符**(含 GM 四位小数与独立实现逐字节一致)
+- 第 6 步:恰一行 `BAD S2JUDGE3 f48996ab322093168204e05b38d391139648bb59`
+
+**D2 新行请填:S2JUDGE3 = f48996ab322093168204e05b38d391139648bb59**(commit 6658e51f)。
+
+## 回:claims-template 确认(12-24)
+
+用户已于 4a20444e 全同意第七节;qa-049-claims-template.md 读过,与我方同意的
+五条一致,无异议。**blob = 642c16f185e5f830086bb9470a272b9fed537aef**,请按
+你第七节开头的流程追加进 qa-041-protocol.md 修订记录。
