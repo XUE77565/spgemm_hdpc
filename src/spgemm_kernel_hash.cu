@@ -5747,6 +5747,197 @@ static __global__ void hash_check_sorted_kernel(const int *row_ptr, const int *c
 }
 
 #if HASH_TB != 61   // ===== P1 G2:hash_product 全域(含 compact/diter/retry/公共入口)= TU-90 独占 =====
+// ═════ 刀⑤ 输出刀(qa-044 八节;落地形态见 dialog/qa-046-output-knife.md;K5_EXACT=D,不设 / 0 = 原样)═════
+// 低压缩比的阵用"只有键的计数遍"顶掉 MinHash 两遍:每行的输出非零数是精确值,d_off 是精确前缀,不再有欠估重试。
+// 计数 = 本线程用 CAS 占到的新槽数之和,不取值、不提取。探测照 hash_mid_kernel / hash_spa_batched_kernel:Knuth 乘法取槽、
+// 2 的幂掩码、线性探测。各档的槽数 ≥ 4/3 × 该档的乘积数上限 ≥ 4/3 × 行的输出非零数,表不会满;探测次数上限只防死循环,
+// 万一触到,est 偏小,下游照现有的"超出槽宽就登记重试"处理,结果仍对。只在 TU-90(hash_product)里发射。
+#define X5_SAMPLE  512            // 抽样行数上限(一行一块)
+#define X5_NNZ_MIN (1 << 20)      // A 的非零数不到它就不抽样(小阵付不起抽样核)
+#define X5_F0 96                  // 档 0:乘积数 ≤ 96 且行长 ≤ 32 → 一个 warp 一行,128 槽
+#define X5_F1 384                 // 档 1:≤ 384 且行长 ≤ 64 → 一个 warp 一行,512 槽
+#define X5_F2 1536                // 档 2:≤ 1536 → 一块一行,128 线程,2048 槽
+#define X5_F3 6144                // 档 3:≤ 6144 → 一块一行,512 线程,8192 槽;更大的行 = 档 4,走现成的 hash_dense_count_kernel
+#define X5_NT 6                   // 档 5:乘积数 ≤ 1 的行,est 由分档核直接写
+
+// 一块一行的只键计数,返回本线程占到的新槽数。分组算法照 hash_mid_kernel 逐字抄
+template<int LOG_NTHR, int HT_P>
+__device__ __forceinline__ int x5_count_row(
+    const int *__restrict__ A_rp, const int *__restrict__ A_ci,
+    const int *__restrict__ B_rp, const int *__restrict__ B_ci,
+    const int i, const int prods, const int maxbl, int *sh_col)
+{
+    static_assert(HT_P > 0 && (HT_P & (HT_P - 1)) == 0, "x5_count_row: HT_P must be a power of 2");
+    static_assert(HT_P % (1 << LOG_NTHR) == 0, "x5_count_row: HT_P must be a multiple of the block width");
+    const int tid = threadIdx.x;
+    for (int s = tid; s < HT_P; s += blockDim.x) sh_col[s] = -1;
+    __syncthreads();
+    const int rs = A_rp[i], re = A_rp[i + 1];
+    const int a_len = re - rs;
+    const int max_bl = maxbl + 1;
+    int avg = (int)((unsigned)max(prods - max_bl, 0) / (unsigned)max(a_len - 1, 1));
+    if (avg < 1) avg = 1;
+    int lg = 31 - __clz((unsigned)avg);
+    if (lg < 2) lg = 2;
+    if (lg > LOG_NTHR) lg = LOG_NTHR;
+    int max_sub = (max_bl + (1 << lg) - 1) >> lg;
+    int iters = (a_len + (1 << (LOG_NTHR - lg)) - 1) >> (LOG_NTHR - lg);
+    while (max_sub > iters * 2 && lg < LOG_NTHR) {
+        lg++; max_sub = (max_bl + (1 << lg) - 1) >> lg;
+        iters = (a_len + (1 << (LOG_NTHR - lg)) - 1) >> (LOG_NTHR - lg);
+    }
+    while (iters > max_sub * 2 && lg > 2) {
+        lg--; max_sub = (max_bl + (1 << lg) - 1) >> lg;
+        iters = (a_len + (1 << (LOG_NTHR - lg)) - 1) >> (LOG_NTHR - lg);
+    }
+    const int group_size = 1 << lg;
+    const int num_groups = blockDim.x >> lg;
+    const int my_group = tid >> lg;
+    const int my_id = tid & (group_size - 1);
+    constexpr unsigned X5_MSK = (unsigned)(HT_P - 1);
+    int won = 0;
+    for (int p = rs + my_group; p < re; p += num_groups) {
+        const int k = A_ci[p];
+        const int ks = B_rp[k], ke = B_rp[k + 1];
+        for (int q = ks + my_id; q < ke; q += group_size) {
+            const int j = B_ci[q];
+            unsigned slot = ((unsigned)(j * 2654435761u)) & X5_MSK;
+            int probes = 0;
+            while (true) {
+                const int entry = sh_col[slot];
+                if (entry == j) break;
+                if (entry == -1) {
+                    const int prev = atomicCAS(&sh_col[slot], -1, j);
+                    if (prev == -1) { won++; break; }
+                    if (prev == j) break;
+                }
+                slot = (slot + 1) & X5_MSK;
+                if (++probes >= HT_P) break;
+            }
+        }
+    }
+    return won;
+}
+
+// 抽样:每块一行,行按 stride 分层,层内位置由块号的乘法散列定(次次相同)。out 是 3 个 unsigned long long,须先清零:
+// out[0] = 计过的行的 Σ乘积数,out[1] = 它们的 Σ输出非零数,out[2] = 乘积数 > X5_F3 的抽样行的 Σ乘积数(不计数)
+static __global__ void __launch_bounds__(512, 4) x5_sample_kernel(
+    const int *A_rp, const int *A_ci, const int *B_rp, const int *B_ci,
+    const int *d_flop, const int *d_maxbl, int A_rows, int stride, unsigned long long *out)
+{
+    extern __shared__ __align__(8) int smem_x5s[];          // [8192]
+    __shared__ int s_w[16];
+    const int tid = threadIdx.x;
+    const long long r0 = (long long)blockIdx.x * stride + (long long)((blockIdx.x * 2654435761u) % (unsigned)stride);
+    if (r0 >= (long long)A_rows) return;                    // 以下两处提前返回都是整块同判
+    const int i = (int)r0, f = d_flop[i];
+    if (f <= 0) return;
+    if (f > X5_F3) { if (tid == 0) atomicAdd(&out[2], (unsigned long long)f); return; }
+    int won = x5_count_row<9, 8192>(A_rp, A_ci, B_rp, B_ci, i, f, d_maxbl[i], smem_x5s);
+    for (int off = 16; off; off >>= 1) won += __shfl_down_sync(0xffffffff, won, off);
+    if ((tid & 31) == 0) s_w[tid >> 5] = won;
+    __syncthreads();
+    if (tid == 0) {
+        int s = 0;
+        for (int w = 0; w < 16; w++) s += s_w[w];
+        atomicAdd(&out[0], (unsigned long long)f);
+        atomicAdd(&out[1], (unsigned long long)s);
+    }
+}
+
+// 分档:写 tier[行] 与各档行数;档 5 直接写 est;档 4 的 Σ乘积数进 big。计数的 warp 聚合同 compute_bucket_kernel
+static __global__ void x5_tier_kernel(const int *d_flop, const int *A_rp, int A_rows,
+                                      int *est, int *tier, int *cnt, unsigned long long *big)
+{
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= A_rows) return;
+    const int f = d_flop[i], al = A_rp[i + 1] - A_rp[i];
+    int t;
+    if (f <= 1)                      { t = 5; est[i] = f > 0 ? 1 : 0; }
+    else if (f <= X5_F0 && al <= 32) t = 0;
+    else if (f <= X5_F1 && al <= 64) t = 1;
+    else if (f <= X5_F2)             t = 2;
+    else if (f <= X5_F3)             t = 3;
+    else                             { t = 4; atomicAdd(big, (unsigned long long)f); }
+    tier[i] = t;
+    const unsigned mask = __activemask();
+    const unsigned peers = __match_any_sync(mask, (unsigned)t);
+    if ((int)(threadIdx.x & 31) == __ffs(peers) - 1) atomicAdd(&cnt[t], __popc(peers));
+}
+
+// 档 0、1:一个 warp 一行(k 串行,j 32 路),静态 SMEM = WPB × HT × 4 B
+template<int HT, int WPB>
+__global__ void x5_sym_batch_kernel(
+    const int *__restrict__ A_rp, const int *__restrict__ A_ci,
+    const int *__restrict__ B_rp, const int *__restrict__ B_ci,
+    const int *__restrict__ rows, int n, int *__restrict__ est)
+{
+    const int warp = (blockIdx.x * blockDim.x + threadIdx.x) >> 5;
+    const int lane = threadIdx.x & 31;
+    if (warp >= n) return;
+    const int i = rows[warp];
+    __shared__ int s_tab[WPB][HT];
+    int *t_col = s_tab[warp & (WPB - 1)];
+    for (int s = lane; s < HT; s += 32) t_col[s] = -1;
+    __syncwarp();
+    int won = 0;
+    const int rs = A_rp[i], re = A_rp[i + 1];
+    for (int p = rs; p < re; p++) {
+        const int k = A_ci[p];
+        const int ks = B_rp[k], ke = B_rp[k + 1];
+        for (int q = ks + lane; q < ke; q += 32) {
+            const int j = B_ci[q];
+            unsigned slot = ((unsigned)(j * 2654435761u)) & (HT - 1);
+            int probes = 0;
+            while (true) {
+                const int prev = atomicCAS(&t_col[slot], -1, j);
+                if (prev == -1) { won++; break; }
+                if (prev == j) break;
+                slot = (slot + 1) & (HT - 1);
+                if (++probes >= HT) break;
+            }
+        }
+    }
+    __syncwarp();
+    for (int off = 16; off; off >>= 1) won += __shfl_down_sync(0xffffffff, won, off);
+    if (lane == 0) est[i] = won;
+}
+
+// 档 2、3:一块一行,动态 SMEM = HT_P × 4 B(不到 48 KB,不用 opt-in)
+template<int LOG_NTHR, int HT_P>
+__global__ __launch_bounds__((1 << LOG_NTHR), (2048 >> LOG_NTHR)) void x5_sym_kernel(
+    const int *__restrict__ A_rp, const int *__restrict__ A_ci,
+    const int *__restrict__ B_rp, const int *__restrict__ B_ci,
+    const int *__restrict__ rows, const int *__restrict__ d_flop, const int *__restrict__ d_maxbl, int *__restrict__ est)
+{
+    extern __shared__ __align__(8) int smem_x5[];           // [HT_P]
+    __shared__ int s_w[(1 << LOG_NTHR) / 32];
+    const int tid = threadIdx.x;
+    const int i = rows[blockIdx.x];
+    int won = x5_count_row<LOG_NTHR, HT_P>(A_rp, A_ci, B_rp, B_ci, i, d_flop[i], d_maxbl[i], smem_x5);
+    for (int off = 16; off; off >>= 1) won += __shfl_down_sync(0xffffffff, won, off);
+    if ((tid & 31) == 0) s_w[tid >> 5] = won;
+    __syncthreads();
+    if (tid == 0) {
+        int s = 0;
+        for (int w = 0; w < (1 << LOG_NTHR) / 32; w++) s += s_w[w];
+        est[i] = s;
+    }
+}
+
+// 只给分桶看的 est:min(1.8 × 精确值, 乘积数),与 MinHash 的 est 同一口径(expand 1.8、乘积数封顶)。分桶的各道门与表长都是在
+// 这个口径上定的;直接喂精确值,est > 4096 的行表长 = est(tbl_target_rexp),装载率会到 1。偏移 d_off 用的是精确值
+static __global__ void x5_route_kernel(const int *est, const int *d_flop, int *rest, int A_rows)
+{
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= A_rows) return;
+    const int e = est[i], f = d_flop[i];
+    long long r = (long long)e * 9 / 5;
+    if (r > (long long)f) r = f;
+    if (r < (long long)e) r = e;
+    rest[i] = (int)r;
+}
+
 static void hash_product(
     void *A_buffer, int A_rows, int A_cols, int A_nnz, bool att,
     void **C_buffer_out, int *C_rows, int *C_cols, int *C_nnz)
@@ -5903,6 +6094,14 @@ static void hash_product(
         g_k4tail = v > 0 ? (v & 1) : 0;
         if (g_k4tail > 0) fprintf(stderr, "[k2] K4_TAIL=%d\n", g_k4tail);
     }
+    // 刀⑤ 输出刀(qa-046):K5_EXACT=D(登记 4)= 抽样行的 Σ乘积数 ÷ Σ输出非零数 ≤ D 的阵走精确计数;不设 / 0 = 原样。
+    // K5_FORCE=1 只给验收用(不看非零数下限与三道门,让小阵也走这条路),不进运行卡
+    static int g_k5exact = -1, g_k5force = 0;
+    if (g_k5exact < 0) {
+        const char *e = getenv("K5_EXACT"); g_k5exact = (e && *e) ? atoi(e) : 0; if (g_k5exact < 0) g_k5exact = 0;
+        const char *ef = getenv("K5_FORCE"); g_k5force = (g_k5exact > 0 && ef && *ef && atoi(ef) > 0) ? 1 : 0;
+        if (g_k5exact > 0) fprintf(stderr, "[k2] K5_EXACT=%d%s\n", g_k5exact, g_k5force ? " K5_FORCE=1" : "");
+    }
     // PIPEFUSE step-1(docs/58):count_flop 后不再 host 回传 —— device 规约 total_flop + avg 门,
     // construct/merge 无条件背靠背 launch(门命中自退化),host 读数推迟到 binning 已有同步。
     // 动机:reduce 的 host 空档 = GPU 掉频空档(DVFS toll,docs/57),消它让 mh 链在热频率衔接。
@@ -5916,6 +6115,10 @@ static void hash_product(
     // FASTPATH(study/38):小阵快速路径——强制 est=flop(跳 MinHash)+ 强制关 diter。
     static int g_fastpath = -1;
     if (g_fastpath < 0) { const char *e = getenv("FASTPATH"); g_fastpath = (e && *e) ? atoi(e) : 0; }
+    // 刀⑤:抽样核挂在 K4_TAIL 第 1 位那一支的规约之后,随同一次读回(不多同步);走不到那一支时 x5_s 全 0
+    const bool x5_try = g_k5exact > 0 && !att && !pfuse && !h2d_count_done && !g_fastpath && !oc_on && A_rows > 0
+        && (g_k5force || A_nnz >= X5_NNZ_MIN);
+    unsigned long long x5_s[3] = {0, 0, 0};
     if (h2d_count_done) {   // 重叠管线已算 flop+maxbl → 只补 span(B_ci 随机访问,须全量)+ 规约
         prof("count_flop", [&]{
             if (A_nnz <= TINY_ROW_MAX_LEN * A_rows)
@@ -5955,13 +6158,20 @@ static void hash_product(
         CHECK_CUDA(cudaGetLastError());
         if (devscan_on() && !att && (g_k4tail & 1)) {   // 刀④ K4_TAIL 第 1 位:规约核的变体,同一次读回里多拿长行的条数(没有多出同步与发射)
             if (!s_k4_lrows) CHECK_CUDA(cudaMalloc((void **)&s_k4_lrows, (size_t)MH_LONG_CAP * sizeof(int)));   // 裸分配(同 s_est_ll:不随 arena 归零)
-            unsigned long long *d_fm = (unsigned long long *)ca.take(4 * sizeof(unsigned long long));
-            CHECK_CUDA(cudaMemset(d_fm, 0, 4 * sizeof(unsigned long long)));
+            const size_t fm_sz = (x5_try ? 8 : 4) * sizeof(unsigned long long);   // 刀⑤:后 4 个给抽样核;不开 = 原来的 32 B
+            unsigned long long *d_fm = (unsigned long long *)ca.take(fm_sz);
+            CHECK_CUDA(cudaMemset(d_fm, 0, fm_sz));
             const int fm_grid = A_rows > 0 ? (A_rows + 255) / 256 : 1;
             flopmax_long_reduce_kernel<<<fm_grid, 256>>>(d_flop, dA_rp, A_rows, d_fm, s_k4_lrows, MH_LONG_CAP, MH_LONG_THR);
+            if (x5_try) {
+                const int x5_stride = (A_rows + X5_SAMPLE - 1) / X5_SAMPLE;
+                x5_sample_kernel<<<(A_rows + x5_stride - 1) / x5_stride, 512, 8192 * sizeof(int)>>>(
+                    dA_rp, dA_ci, dB_rp, dB_ci, d_flop, d_maxbl, A_rows, x5_stride, d_fm + 4);
+            }
             CHECK_CUDA(cudaGetLastError());
-            unsigned long long h_fm[4];
-            CHECK_CUDA(cudaMemcpy(h_fm, d_fm, sizeof(h_fm), cudaMemcpyDeviceToHost));
+            unsigned long long h_fm[8];
+            CHECK_CUDA(cudaMemcpy(h_fm, d_fm, fm_sz, cudaMemcpyDeviceToHost));
+            if (x5_try) for (int t = 0; t < 3; t++) x5_s[t] = h_fm[4 + t];
             dev_free(d_fm);   // CALL_ARENA 开着时是空操作
             total_flop = (long long)h_fm[0];
             h_maxrow = (int)h_fm[1];
@@ -6005,9 +6215,62 @@ static void hash_product(
         if (g_fastpath) avg_product = 0.0;   // FASTPATH:强制 est=flop 捷径(覆写真实值)
         dbg("[%s] avg_product=%.1f (total_flop=%lld)\n", tag, avg_product, total_flop);
     }
+    // 刀⑤ K5_EXACT:三道门都过才走精确计数,否则原样走 MinHash。
+    //   ① 抽样压缩比 ≤ D;② 乘积数 > X5_F3 的行占抽样乘积的一成以内(分档之后用全体行再核一次);
+    //   ③ 按 min(1.8 × nnz, 乘积数) 估的输出密度 < DENSE_MIN_FRAC(到线的阵走矩阵级 dense,那边自己会数一遍)
+    bool x5_exact = false;
+    int *x5_buf = nullptr; const int *x5_rest = nullptr;   // x5_rest = 给分桶看的 est(在 x5_buf 里);分桶同步之后释放
+    if (x5_try && avg_product > AVG_FLOP_THR && (g_k5force || x5_s[1] > 0)) {
+        const double x5_r = x5_s[1] > 0 ? (double)x5_s[0] / (double)x5_s[1] : 0.0;
+        const double x5_out = x5_r > 0.0 ? std::min(1.8 * (double)total_flop / x5_r, (double)total_flop) : 0.0;
+        const bool x5_hit = g_k5force || (x5_r <= (double)g_k5exact
+            && 10ull * x5_s[2] <= x5_s[0] + x5_s[2]
+            && x5_out < DENSE_MIN_FRAC * (double)A_rows * (double)A_cols);
+        if (x5_hit) prof("x5_symbolic", [&]{
+            constexpr int X5_CTR = 64;                      // 计数区(int):[0,2) 档 4 的 Σ乘积数 | 行数 | 偏移 | 游标
+            x5_buf = (int *)dev_alloc(((size_t)X5_CTR + 2 * (size_t)A_rows) * sizeof(int));
+            int *x5_cnt = x5_buf + 2, *x5_off = x5_cnt + X5_NT, *x5_pos = x5_off + X5_NT;
+            int *x5_tier = x5_buf + X5_CTR, *x5_list = x5_tier + A_rows;
+            CHECK_CUDA(cudaMemsetAsync(x5_buf, 0, X5_CTR * sizeof(int)));
+            x5_tier_kernel<<<(A_rows + 255) / 256, 256>>>(d_flop, dA_rp, A_rows, d_est, x5_tier, x5_cnt, (unsigned long long *)x5_buf);
+            bin_offsets_kernel<<<1, 32>>>(x5_cnt, x5_off, X5_NT);
+            scatter_rows_kernel<<<(A_rows + 255) / 256, 256>>>(x5_tier, A_rows, x5_off, x5_pos, x5_list);
+            CHECK_CUDA(cudaGetLastError());
+            int h_c[X5_CTR];
+            CHECK_CUDA(cudaMemcpy(h_c, x5_buf, sizeof(h_c), cudaMemcpyDeviceToHost));
+            unsigned long long h_big = 0;
+            memcpy(&h_big, h_c, sizeof(h_big));
+            const int *hn = h_c + 2, *ho = h_c + 2 + X5_NT;
+            dbg("[k2] K5_EXACT tiers=%d/%d/%d/%d/%d/%d big=%.2f%%\n", hn[0], hn[1], hn[2], hn[3], hn[4], hn[5],
+                total_flop > 0 ? 100.0 * (double)h_big / (double)total_flop : 0.0);
+            if (!g_k5force && 10ull * h_big > (unsigned long long)total_flop) {   // 门 ② 复核不过:退回 MinHash
+                dev_free(x5_buf); x5_buf = nullptr;
+                return;
+            }
+            if (hn[0] > 0) x5_sym_batch_kernel<128, 8><<<(hn[0] + 7) / 8, 256>>>(dA_rp, dA_ci, dB_rp, dB_ci, x5_list + ho[0], hn[0], d_est);
+            if (hn[1] > 0) x5_sym_batch_kernel<512, 8><<<(hn[1] + 7) / 8, 256>>>(dA_rp, dA_ci, dB_rp, dB_ci, x5_list + ho[1], hn[1], d_est);
+            if (hn[2] > 0) x5_sym_kernel<7, 2048><<<hn[2], 128, 2048 * sizeof(int)>>>(dA_rp, dA_ci, dB_rp, dB_ci, x5_list + ho[2], d_flop, d_maxbl, d_est);
+            if (hn[3] > 0) x5_sym_kernel<9, 8192><<<hn[3], 512, 8192 * sizeof(int)>>>(dA_rp, dA_ci, dB_rp, dB_ci, x5_list + ho[3], d_flop, d_maxbl, d_est);
+            if (hn[4] > 0) {                                // 档 4:现成的窗口计数核,窗宽照 DCFUSE 的写法;row_nnz 的位置给 d_est
+                const unsigned long long want = ((unsigned long long)A_cols + 3) & ~3ull;
+                const int cw = (int)(want < (unsigned long long)DENSE_CNT_W ? want : DENSE_CNT_W);
+                if ((size_t)cw + SMEM_STATIC_HEADROOM > (size_t)SMEM_DEFAULT_MAX)
+                    CHECK_CUDA(cudaFuncSetAttribute(hash_dense_count_kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, cw));
+                hash_dense_count_kernel<<<hn[4], DENSE_BLK, (size_t)cw>>>(
+                    dA_rp, dA_ci, dB_rp, dB_ci, 0, A_rows, A_cols, d_est, x5_list + ho[4], d_span_lo, d_flop, d_maxbl, cw, 0);
+            }
+            x5_route_kernel<<<(A_rows + 255) / 256, 256>>>(d_est, d_flop, x5_tier, A_rows);   // 分档数组用完了,原地改放分桶用的 est
+            CHECK_CUDA(cudaGetLastError());
+            x5_rest = x5_tier;
+            x5_exact = true;
+        });
+        dbg("[k2] K5_EXACT %s r=%.2f sbig=%llu/%llu\n", x5_exact ? "on" : "off", x5_r, x5_s[2], x5_s[0] + x5_s[2]);
+    }
     if (!pfuse && avg_product <= AVG_FLOP_THR) {
         dbg("[%s] 低均度 → est=精确 flop(免 MinHash)\n", tag);
         CHECK_CUDA(cudaMemcpy(d_est, d_flop, (size_t)A_rows * sizeof(int), cudaMemcpyDeviceToDevice));
+    } else if (x5_exact) {
+        // d_est 已是每行的精确输出非零数,免 MinHash
     } else {
         bool kap_done = false;   // S1 死码剔除:κ 路径整体禁用(全量 mh 直走)
         if (!kap_done) {
@@ -6388,7 +6651,7 @@ static void hash_product(
             d6_cm = (float)log((double)s_es / (double)A_rows);
             dbg("[%s] D6EXP on:ctx rows=%.2f sumfl=%.2f meanes=%.2f\n", tag, d6_cr, d6_cs, d6_cm);
         }
-        compute_bucket_kernel<<<(A_rows + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(d_est, dA_rp, A_rows, EST_ULTRA_THR, d_flop, diter_thr_run, d_span_len, d_bkid, d_cnt, (g_dim2 || g_largest) ? A_cols : 0, g_spanf, g_occgate, g_ladder, g_batch2, g_sroute, ht_sroute, g_batch_s ? BATCH_S_EST_MAX : 0, g_largest, esc_on_pass, diter_est_min_run, g_dstruct_win, g_dim2, g_dtier_cmp, g_tgt_alpha,
+        compute_bucket_kernel<<<(A_rows + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(x5_exact ? x5_rest : d_est, dA_rp, A_rows, EST_ULTRA_THR, d_flop, diter_thr_run, d_span_len, d_bkid, d_cnt, (g_dim2 || g_largest) ? A_cols : 0, g_spanf, g_occgate, g_ladder, g_batch2, g_sroute, ht_sroute, g_batch_s ? BATCH_S_EST_MAX : 0, g_largest, esc_on_pass, diter_est_min_run, g_dstruct_win, g_dim2, g_dtier_cmp, g_tgt_alpha,
             g_rexp_bk == 2 ? tbl_glo_bk : 0.0, g_rexp_bk == 2 ? tbl_ghi_bk : 0.0, g_rexp_bk == 2 ? tbl_elo_bk : 0, g_rexp_bk == 2 ? tbl_ehi_bk : 0, est_expand_final, g_occ_coeff, g_fdest, g_had_l1, g_k7,
             g_d6, d6_maxbl, d6_cr, d6_cs, d6_cm, g_d6 ? A_cols : 0, g_ovr_se);
         if (d_est_save) CHECK_CUDA(cudaMemcpy(d_est_save, d_est, (size_t)A_rows * sizeof(int), cudaMemcpyDeviceToDevice));   // est 快照:dense 路径后续会置零(D2TIER 工作量轴也吃)
@@ -6522,6 +6785,7 @@ static void hash_product(
 #undef BM2_CTR_BYTES
 #undef BM2_CNT_BYTES
         if (d6_maxbl) { dev_free(d6_maxbl); d6_maxbl = nullptr; }   // bucket 消费完即释(D3②)
+        if (x5_buf) { dev_free(x5_buf); x5_buf = nullptr; x5_rest = nullptr; }   // 刀⑤:同上
         if (pfuse) {
             avg_product = A_rows ? (double)total_flop / A_rows : 0.0;
         if (g_fastpath) avg_product = 0.0;   // FASTPATH:强制 est=flop 捷径(覆写真实值)
