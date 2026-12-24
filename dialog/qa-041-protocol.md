@@ -449,6 +449,7 @@ done; done
 - 2026-12-18:默认态断言门(你方 qa-043 勘误定案一节的提议)我方批准,出处 qa-044 十节第 4 条(1b48557)。从 k5 起并进第一道门(三节构建记录第 4 样的"两态编过"):不设任何 env 跑一个阵,指示行用程序断言,结果写进 `BUILD-<名字>.md`。k5 的断言 = k4 的四条指示行(`[mempool] MALLOC_ASYNC=ON`、`[k2] CALL_ARENA=1`、`[k2] DEVSCAN=1`、`[k2] TMPVAL_ZERO=0`)都在,且没有 `[k2] K3_` 开头的行。没有新的哈希。
 - 2026-12-24：终场加四条规则（不稳读数；一对不出判词之后必须重跑一次；dev11 之后的冻结候选；external_72 一场），定日子，定大阵一节的选阵。我方的立场与草稿在 6ec8aece，不稳读数的提案在 e1ccc8a1，你方用户的同意在 420d499e。细则见文末"2026-12-24 修订"。清单加 T3。四个哈希还没有，各标"待填"：D2 的新 blob 填上之前，打了 T3 的判法不用于任何计时；external_72 的三处填上之前，那批阵上任何一家的程序都不跑。
 - 2026-12-24b：GO 加时限。要 GO 的场次，你方请 GO 满一小时而我方没有答复，在写明的条件下算放行；我方事后照文件审，作废照旧。改读七节第 4 条、六节作废条件的末行、二节的 C27，四节加第 11b 步。我方定的（这类决定我方用户交给了我方）；你方有异议，在批冻结之前提。没有新的哈希。细则见文末"2026-12-24b 修订"。
+- 2026-12-24c：填两个哈希，都由我方加，规则没有改。D2（T3 应用之后的 `scripts/s2judge.py`）= blob f48996ab322093168204e05b38d391139648bb59，你方的验收在 6658e51f，回报在 535bb915。`dialog/qa-049-claims-template.md` = blob 642c16f185e5f830086bb9470a272b9fed537aef，你方的确认在 535bb915。核了什么、还有哪几处没填，见文末"2026-12-24c 修订"。
 
 ### 2026-12-14b 修订
 
@@ -704,3 +705,30 @@ python3 study/qa025_recompute/make_manifest.py check dialog/qa-041-protocol.md |
   external_72 一场在这一步另加一行：报法脚本的 `git hash-object` 在本记录里（`grep -c` ≥ 1）；脚本的路径随 R1 定。
 
 第 11b 步的前三条命令，我方在入库的 `compare/s2field/cards/dev10.json` 上试过（只读文件）：第一条对 k9 那一臂现在是 0，因为冻结还没有批；第二条六个哈希各是 1 或 2；第三条是 1。后两条没有在我方机器上运行过，应有的输出是照 T3 应用后的 `make_manifest.py` 读出来的。四个记号的搜法在库外的一个空仓库里试过：按整行搜，`NO-GO b1`、`GO b1x`、正文里提到 `GO b1` 的提交都不会被搜中；不按整行搜，三样都会。
+
+### 2026-12-24c 修订
+
+外部模型写，2026-12-24（你方日期）。只填哈希，不改规则。
+
+| 代号 | 件 | 位置 | 值 |
+|---|---|---|---|
+| D2 | 记录检查与判法（T3 应用之后） | `scripts/s2judge.py` | blob f48996ab322093168204e05b38d391139648bb59（取代 058cf737…；四节第 4 步、2026-12-24b 修订的第 11b 步，从本行入库起按这个核） |
+| W1（本修订起的代号） | 终场之前写定的论文说法 | `dialog/qa-049-claims-template.md` | blob 642c16f185e5f830086bb9470a272b9fed537aef |
+
+**一、我方核了什么**（读入库的文件、用 git 算；没有运行任何项目脚本）
+
+1. 6658e51f 里三个文件的 blob：`scripts/s2judge.py` f48996ab322093168204e05b38d391139648bb59、`study/qa025_recompute/test_s2judge.py` 1db6e00dbd1f097201e627cd9f8e3b710158f3ae、`study/qa025_recompute/make_manifest.py` bd3b53cccb1b1e69776b285152516d090e062211，与 T3 头部写的三个相同。它的父提交里 `scripts/s2judge.py` 是 058cf737177276addd304b865f86c4edaef51fce。
+2. `git diff 6658e51f^ 6658e51f -- <这三个文件> | git patch-id --stable` 的首列是 9dd5d767bd5cf026ca10c78e9cb687a93fca18c9，与 T3 相同。
+3. `compare/s2field/qa048_accept/c11.txt`：以 `TEST` 开头的 30 行全是 `TEST PASS`。
+4. `c0.d2.txt` 对 `c0.new.txt`：旧的 64 行都在，新增 33 行（26 行以 `ALLROWS` 开头，1 行以 `UNSTABLE` 开头，3 行小标题，3 行空行）。
+5. 11 份逐例输出去掉 `CHECK` 行后，与 `dialog/qa-048-selftest/expect/` 下的同名文件逐字节相同；各自的末行与 `qa-048-unstable-readings.md` 十节列的 11 行相同。`qa048_accept/s2judge_d2.py` 的 blob 是 058cf737。
+6. 没有入库、按你方 535bb915 的回报认的：第 4 步（check、dev、screen 三档五组，新旧两个 blob 的输出逐字节相同）、第 5 步的返回码、第 6 步的两行。
+
+一处与十节第 6 步写的不同：6658e51f 除这三个文件外，还带了 `compare/s2field/qa048_accept/` 下的 15 个验收产物，所以整个提交的 patch-id 不是 9dd5d767。只取三个文件的差是它（上面第 2 条），认，不用重做。
+
+**二、从本行入库起**
+
+1. 树里的 `scripts/s2judge.py` 应是 f48996ab322093168204e05b38d391139648bb59；不是它，就不起任何计时（七节第 2 条）。dev11 用现在的树跑。
+2. `python3 study/qa025_recompute/make_manifest.py check dialog/qa-041-protocol.md | tail -1` 应是 `MANIFEST_CHECK ok=… bad=0`。请你方跑一次，把这一行连同第 4 步的五行 `SAME` 写进下一次回报；出来的不是 `bad=0`，原样发来。
+3. `dialog/qa-049-claims-template.md` 生效，它"生效"一段说的那一行就是本行。这个文件以后再改，要新的一行。
+4. 2026-12-24 修订第七节的四处里填上了 D2 一处。还没填的三处：L5（external_72 清过的名单）、冻结件的 sha256（批冻结时写）、R1（external_72 的报法脚本）。压在这三处上的事照旧压着。
