@@ -87,6 +87,35 @@ rc, o = run('screen', t('s_aa.csv'), screenlist, 'new', 'old'); res.append(('初
 rc, o = run('screen', t('s_w5.csv'), screenlist, 'new', 'old'); res.append(('初筛 +5% → DROP', rc == 0 and 'SCREEN new/old: DROP' in o))
 rc, o = run('screen', t('s_k5.csv'), screenlist, 'new', 'old'); res.append(('初筛 −5% → PASS-TO-CONFIRM,不出 ADOPT', rc == 0 and 'SCREEN new/old: PASS-TO-CONFIRM' in o and 'ADOPT' not in o))
 rc, o = run('screen', t('s_brk.csv'), screenlist, 'new', 'old'); res.append(('初筛 改之后一臂失败 → DROP', rc == 0 and 'SCREEN new/old: DROP' in o))
+# 修订 2026-12-24(qa-048):终场的不稳读数。输入是 dialog/qa-048-selftest/ 下的合成小样(82 阵,三臂;b.csv 对 c0…c7.csv),
+# 期望输出在它的 expect/ 下。比的是 final 一档去掉 CHECK 行之后的全部输出与退出码,逐行相同才算过
+st = f'{repo}/dialog/qa-048-selftest'
+fx = {}
+for name, want_rc, c, num, den, what in (
+        ('c0', 0, 'c0', 'new', 'ocn', '没有不稳的阵 → 出判词'),
+        ('c1', 0, 'c1', 'new', 'ocn', 'NUM 臂一阵 589 倍 → 去掉,出判词;旧件臂上不稳的阵不影响这一对'),
+        ('c1-new-old', 0, 'c1', 'new', 'old', '两臂各一阵不稳 → 都去掉'),
+        ('c1-old-ocn', 0, 'c1', 'old', 'ocn', '各对各算各的'),
+        ('c2', 0, 'c2', 'new', 'ocn', 'DEN 臂同一阵 589 倍 → 去掉'),
+        ('c3', 2, 'c3', 'new', 'ocn', '9 行的带里一阵不稳 → MISSING_BAND'),
+        ('c4', 0, 'c4', 'new', 'ocn', '不稳的阵恰 4 个(一阵两臂都不稳只算一个)→ 出判词'),
+        ('c5', 2, 'c5', 'new', 'ocn', '不稳的阵 5 个 → UNSTABLE_OVER_MAX'),
+        ('c6', 0, 'c6', 'new', 'ocn', '恰 2 倍不标、略过 2 倍标;一场失败的不标、照失败行计'),
+        ('c7', 2, 'c7', 'new', 'ocn', '两场不互证 → CROSSCHECK'),
+        ('rec', 2, 'b', 'new', 'ocn', '同一场当两场 → RECORD')):
+    rc, o = run('final', f'{st}/b.csv', f'{st}/{c}.csv', f'{st}/list.csv', num, den)
+    got = [l for l in o.splitlines() if not l.startswith('CHECK ')]
+    want = open(f'{st}/expect/{name}.txt', encoding='utf-8').read().splitlines()
+    if rc != want_rc or got != want:
+        print(f'--- qa-048 {name}: rc={rc}(应为 {want_rc}),输出与 expect/{name}.txt 不同,原样如下'); print(o)
+    fx[name] = got
+    res.append((f'qa-048 {name}: {what}', rc == want_rc and got == want))
+# 下面两项不靠 expect/:只拿脚本自己的输出互相比
+def tail(g):                       # 判词那一张:"== 去掉不稳的阵 …" 一行之后的非空行
+    k = [i for i, l in enumerate(g) if l.startswith('== 去掉不稳的阵')]
+    return [l for l in g[k[0] + 1:] if l] if k else []
+res.append(('qa-048 没有不稳的阵时,ALLROWS 各行与判词那一张逐行相同', tail(fx['c0']) != [] and [l[8:] for l in fx['c0'] if l.startswith('ALLROWS ')] == tail(fx['c0'])))
+res.append(('qa-048 同一阵不稳在 NUM 臂还是 DEN 臂,去掉之后的数相同', tail(fx['c1']) != [] and tail(fx['c1']) == tail(fx['c2']) and fx['c1'] != fx['c2']))
 print()
 for name, ok in res:
     print('TEST', 'PASS' if ok else 'FAIL', name)

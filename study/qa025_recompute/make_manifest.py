@@ -52,6 +52,10 @@ def values():
     v['S2JUDGE2'] = re.search(r'scripts/s2judge\.py\s+([0-9a-f]{40})', head2).group(1)
     v['SCREENPATCH'] = hobj('dialog/qa-041-screen.patch')
     v['SCREENLIST'] = hobj('dialog/qa-041-screen-list.csv')
+    # 修订 2026-12-24(qa-048):判法补丁 T3;s2judge.py 的现行 blob 改由 T3 的头部给出
+    head3 = open('dialog/qa-048-judge-unstable.patch', encoding='utf-8').read().split('diff --git')[0]
+    v['S2JUDGE3'] = re.search(r'scripts/s2judge\.py\s+([0-9a-f]{40})', head3).group(1)
+    v['UNSTABLEPATCH'] = hobj('dialog/qa-048-judge-unstable.patch')
     return v
 
 
@@ -64,7 +68,7 @@ def main(argv):
             ok = v[k] in text
             bad += not ok
             print(f'{"ok  " if ok else "BAD "} {k} {v[k]}')
-        for name, key in (('scripts/s2run.py', 'S2RUN'), ('scripts/s2judge.py', 'S2JUDGE2'), ('scripts/s2_valgate_supp.py', 'SUPP')):
+        for name, key in (('scripts/s2run.py', 'S2RUN'), ('scripts/s2judge.py', 'S2JUDGE3'), ('scripts/s2_valgate_supp.py', 'SUPP')):
             try:                                  # 补丁应用之后,树里的文件也要是这个 blob
                 got = hobj(name)
             except subprocess.CalledProcessError:

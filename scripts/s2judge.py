@@ -15,15 +15,21 @@ dev  :role=sample 的行按带求 mean(d)±2se,全集按 band_pop 分层加权�
 final:两场各自按带与全集(全集对全部有效行、不加权)求 mean(d)±2se。
        赢 = 两场都 mean+2se<0;输 = 两场都 mean−2se>0;其余持平。(答二十五四节)
        互证 = 两场全集 mean(d) 之差 ≤ 2×合并标准误;不成立则不出判词。
+       不稳(协议修订 2026-12-24,qa-048 二节):NUM 或 DEN 臂在某阵上两场都是 OK、两个 _ms 大 ÷ 小 > 2,这个阵两场都按排除行计(UNSTABLE 行)。
+       判词与互证按去掉之后的数;全部有效行的数照九节原来的写法照打,每行以 ALLROWS 开头。不稳的阵多于 4 个不出判词。
+       不出判词时退出码 2,末行是 NOVERDICT reason=<原因>:RECORD(记录不合格)、UNSTABLE_OVER_MAX(不稳的阵超上限)、
+       MISSING_BAND(缺带)、CROSSCHECK(两场不互证)。四个原因按这个次序判,先不过的那一个就是原因。
 screen:只淘汰明显变差的刀,不出采纳。全集估计同 dev。
        DROP = NUM 臂失败而 DEN 臂正常的行至少一行,或全集 mean−2se>0;其余 PASS-TO-CONFIRM(进确认轮)。
 缺带不出数:某带没有有效行,或被排除的行超过该带名单行数的一成 → 该带与全集都不出数。
 任何一条 CHECK 是 FAIL → 不出数,退出码 2。
 """
-import csv, math, sys
+import contextlib, csv, io, math, sys
 
 BANDS = ['<0.3', '0.3-1', '1-3', '3-10', '10-30', '30-100', '>=100']
 META = ['run_id', 'drv_blob', 'card_blob']
+UNSTABLE_K = 2.0     # qa-048 二节第 1 条:同一个臂两场的读数,大 ÷ 小 超过它记"不稳"
+UNSTABLE_MAX = 4     # qa-048 二节第 3 条:一对比较里不稳的阵多于它,这一对不出判词
 
 
 def load_list(path):
@@ -264,6 +270,23 @@ def screen(run_path, list_path, num, den):
     return 0
 
 
+def unstable(B, C, arm):
+    """qa-048 二节第 1 条:某臂在某阵上两场都是 OK、_ms 都大于 0,大 ÷ 小 > UNSTABLE_K 记不稳。只拿这个臂自己的两个读数比。
+    返回 [(阵, b 的 ms, b 的 nproc, c 的 ms, c 的 nproc, 大 ÷ 小)],按 b 的行序。"""
+    cm = {r['mat']: r for r in C}
+    out = []
+    for r in B:
+        q = cm.get(r['mat'], {})
+        if r.get(arm + '_status') != 'OK' or q.get(arm + '_status') != 'OK':
+            continue
+        x, y = fnum(r.get(arm + '_ms')), fnum(q.get(arm + '_ms'))
+        if x is None or y is None or x <= 0 or y <= 0:
+            continue
+        if max(x, y) > UNSTABLE_K * min(x, y):
+            out.append((r['mat'], x, r.get(arm + '_nproc', ''), y, q.get(arm + '_nproc', ''), max(x, y) / min(x, y)))
+    return out
+
+
 def final(b_path, c_path, list_path, num, den):
     lst = load_list(list_path)
     B, C = load_run(b_path), load_run(c_path)
@@ -280,7 +303,39 @@ def final(b_path, c_path, list_path, num, den):
     print(f'CHECK pair driver: {"PASS" if same else "FAIL"} 两场的 drv_blob 与臂名相同')
     if not (ok and rev and dist and same) or num not in arms_b or den not in arms_b:
         print('REFUSE 记录不合格,不出判词')
+        print('NOVERDICT reason=RECORD')
         return 2
+    # 协议修订 2026-12-24(qa-048 二节):不稳的阵两场都去掉;判词与互证按去掉之后的数,全部有效行的数照打
+    band = {e['mat']: 'none' if e['band'] is None else BANDS[e['band']] for e in lst}
+    drop = {}            # 阵 → 在哪几个臂上不稳
+    print(f'\n== 不稳读数: 同一个臂两场的 _ms 大 ÷ 小 > {UNSTABLE_K:g};判 {num} ÷ {den} 时这些阵两场都去掉,按排除行计')
+    for a in (num, den):
+        for m, x, xn, y, yn, rho in unstable(B, C, a):
+            drop.setdefault(m, []).append(a)
+            print(f'UNSTABLE {a} {m} band={band[m]} b={x:.4f}/np{xn} c={y:.4f}/np{yn} ratio={rho:.4f}')
+    if not drop:
+        print('UNSTABLE none')
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        final_tables(B, C, lst, num, den, set())
+    print('\n== 全部有效行(九节原来的写法,不稳的阵不去掉;不是判词)。每行以 ALLROWS 开头')
+    for line in buf.getvalue().splitlines():
+        if line:
+            print('ALLROWS ' + line)
+    if len(drop) > UNSTABLE_MAX:
+        print(f'\nVERDICT REFUSE 不稳的阵 {len(drop)} 个,多于 {UNSTABLE_MAX} 个,不出判词')
+        print('NOVERDICT reason=UNSTABLE_OVER_MAX')
+        return 2
+    print(f'\n== 去掉不稳的阵 {len(drop)} 个之后(判词与互证按这一张)')
+    why = final_tables(B, C, lst, num, den, set(drop))
+    if why:
+        print(f'NOVERDICT reason={why}')
+        return 2
+    return 0
+
+
+def final_tables(B, C, lst, num, den, drop):
+    """终场的分组表、互证与判词。drop 里的阵两场都当无效行,进排除计数。出了判词返回 None,否则返回不出判词的原因。"""
     allrows = lambda e: True
     groups = []          # (名字, 名单行数, 筛选)
     for b in range(7):
@@ -298,7 +353,7 @@ def final(b_path, c_path, list_path, num, den):
         cell = []
         for tag, rows in (('b', B), ('c', C)):
             sub = [r for r in rows if sel(L[r['mat']])]
-            ds = [d for d in (valid_d(r, num, den) for r in sub) if d is not None]
+            ds = [d for d in (valid_d(r, num, den) for r in sub if r['mat'] not in drop) if d is not None]
             if not sub:
                 cell.append(None)
                 line.append(f'{tag}: 名单 0')
@@ -316,18 +371,18 @@ def final(b_path, c_path, list_path, num, den):
     full = out['全集']
     if refuse_all or 'X' in full or None in full:
         print('VERDICT REFUSE 有带不出数')
-        return 2
+        return 'MISSING_BAND'
     (nb, mb, sb), (nc, mc, sc) = full
     cross = abs(mb - mc) <= 2 * math.sqrt(sb * sb + sc * sc)
     print(f'\n互证(全集):|mean_b − mean_c| = {abs(mb - mc):.4f},2×合并标准误 = {2 * math.sqrt(sb * sb + sc * sc):.4f} → {"成立" if cross else "不成立"}')
-    cb = {r['mat']: valid_d(r, num, den) for r in B}
-    cc = {r['mat']: valid_d(r, num, den) for r in C}
+    cb = {r['mat']: valid_d(r, num, den) for r in B if r['mat'] not in drop}
+    cc = {r['mat']: valid_d(r, num, den) for r in C if r['mat'] not in drop}
     pd = [cb[m] - cc[m] for m in cb if cb[m] is not None and cc.get(m) is not None]
     n, m, se = stats(pd)
     print(f'逐阵配对 d_b − d_c(只作描述):n={n} mean={m:+.4f} 2se={2 * se:.4f}')
     if not cross:
         print('VERDICT REFUSE 两场不互证,不出判词')
-        return 2
+        return 'CROSSCHECK'
     print('\n== 判词(赢 = 两场都 mean+2se<0;输 = 两场都 mean−2se>0;其余持平)')
     for name, _ in groups:
         cell = out[name]
@@ -344,7 +399,7 @@ def final(b_path, c_path, list_path, num, den):
         else:
             v = '持平'
         print(f'VERDICT {name}: {v}  b GM={math.exp(m1):.4f} c GM={math.exp(m2):.4f}')
-    return 0
+    return None
 
 
 def main(argv):

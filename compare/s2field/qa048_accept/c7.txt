@@ -1,0 +1,75 @@
+CHECK b rows: PASS csv 82 行,名单 82 行
+CHECK b order: PASS 次序与名单逐行相同
+CHECK b unique: PASS 不重复 82
+CHECK b run_id: PASS ['selftest-b']
+CHECK b drv_blob: PASS ['selftest00000000']
+CHECK b card_blob: PASS ['selftest-card-b']
+CHECK b rowidx: PASS 
+CHECK b start_ts: PASS 2000-01-01 00:00:00 … 2000-01-01 00:01:21
+CHECK b arms: PASS ['new', 'ocn', 'old']
+CHECK b new.status: PASS {'OK': 82}
+CHECK b new.5proc: PASS 不合小阵规则的行 0
+CHECK b ocn.status: PASS {'OK': 82}
+CHECK b ocn.5proc: PASS 不合小阵规则的行 0
+CHECK b ocn.N10: PASS N≠10 的行 0
+CHECK b old.status: PASS {'OK': 82}
+CHECK b old.5proc: PASS 不合小阵规则的行 0
+CHECK c rows: PASS csv 82 行,名单 82 行
+CHECK c order: PASS 次序与名单逐行相同
+CHECK c unique: PASS 不重复 82
+CHECK c run_id: PASS ['selftest-c7']
+CHECK c drv_blob: PASS ['selftest00000000']
+CHECK c card_blob: PASS ['selftest-card-c']
+CHECK c rowidx: PASS 
+CHECK c start_ts: PASS 2000-01-02 00:00:00 … 2000-01-02 00:01:21
+CHECK c arms: PASS ['old', 'ocn', 'new']
+CHECK c old.status: PASS {'OK': 82}
+CHECK c old.5proc: PASS 不合小阵规则的行 0
+CHECK c ocn.status: PASS {'OK': 82}
+CHECK c ocn.5proc: PASS 不合小阵规则的行 0
+CHECK c ocn.N10: PASS N≠10 的行 0
+CHECK c new.status: PASS {'OK': 82}
+CHECK c new.5proc: PASS 不合小阵规则的行 0
+CHECK pair order: PASS b=['new>ocn>old'] c=['old>ocn>new'](两场臂序应相反)
+CHECK pair run_id: PASS ['selftest-b'] ['selftest-c7']
+CHECK pair driver: PASS 两场的 drv_blob 与臂名相同
+
+== 不稳读数: 同一个臂两场的 _ms 大 ÷ 小 > 2;判 new ÷ ocn 时这些阵两场都去掉,按排除行计
+UNSTABLE none
+
+== 全部有效行(九节原来的写法,不稳的阵不去掉;不是判词)。每行以 ALLROWS 开头
+ALLROWS == 终场: d = ln(new ÷ ocn);全集对全部有效行,不加权
+ALLROWS   带 <0.3 | b: 排除 0 n= 10  GM=0.7550  (0.6971,0.8177)  mean(d)=-0.2810 2se=0.0797 | c: 排除 0 n= 10  GM=0.9543  (0.8816,1.0331)  mean(d)=-0.0468 2se=0.0793
+ALLROWS   带 0.3-1 | b: 排除 0 n= 10  GM=0.7998  (0.7319,0.8739)  mean(d)=-0.2234 2se=0.0886 | c: 排除 0 n= 10  GM=1.0081  (0.9226,1.1016)  mean(d)=+0.0081 2se=0.0887
+ALLROWS   带 1-3 | b: 排除 0 n= 10  GM=0.9636  (0.8881,1.0454)  mean(d)=-0.0371 2se=0.0815 | c: 排除 0 n= 10  GM=1.2175  (1.1209,1.3224)  mean(d)=+0.1968 2se=0.0827
+ALLROWS   带 3-10 | b: 排除 0 n= 20  GM=1.1870  (1.1191,1.2591)  mean(d)=+0.1715 2se=0.0589 | c: 排除 0 n= 20  GM=1.4981  (1.4120,1.5894)  mean(d)=+0.4042 2se=0.0592
+ALLROWS   带 10-30 | b: 排除 0 n= 10  GM=1.0016  (0.9243,1.0854)  mean(d)=+0.0016 2se=0.0803 | c: 排除 0 n= 10  GM=1.2657  (1.1668,1.3731)  mean(d)=+0.2357 2se=0.0814
+ALLROWS   带 30-100 | b: 排除 0 n= 10  GM=0.8870  (0.8116,0.9695)  mean(d)=-0.1199 2se=0.0889 | c: 排除 0 n= 10  GM=1.1206  (1.0253,1.2247)  mean(d)=+0.1138 2se=0.0889
+ALLROWS   带 >=100 | b: 排除 0 n=  9  GM=0.6777  (0.6204,0.7404)  mean(d)=-0.3890 2se=0.0884 | c: 排除 0 n=  9  GM=0.8554  (0.7813,0.9365)  mean(d)=-0.1562 2se=0.0906
+ALLROWS   无 10-15 读数 | b: 排除 0 n=  3  GM=0.9124  (0.7884,1.0559)  mean(d)=-0.0917 2se=0.1461 | c: 排除 0 n=  3  GM=1.1499  (1.0098,1.3094)  mean(d)=+0.1397 2se=0.1299
+ALLROWS   ocean337 | b: 排除 0 n= 57  GM=0.9233  (0.8663,0.9840)  mean(d)=-0.0798 2se=0.0637 | c: 排除 0 n= 57  GM=1.1665  (1.0943,1.2434)  mean(d)=+0.1540 2se=0.0639
+ALLROWS   其余 | b: 排除 0 n= 25  GM=0.9086  (0.8414,0.9811)  mean(d)=-0.0959 2se=0.0768 | c: 排除 0 n= 25  GM=1.1455  (1.0613,1.2364)  mean(d)=+0.1359 2se=0.0764
+ALLROWS   全集 | b: 排除 0 n= 82  GM=0.9188  (0.8741,0.9658)  mean(d)=-0.0847 2se=0.0499 | c: 排除 0 n= 82  GM=1.1600  (1.1036,1.2194)  mean(d)=+0.1485 2se=0.0499
+ALLROWS 互证(全集):|mean_b − mean_c| = 0.2332,2×合并标准误 = 0.0706 → 不成立
+ALLROWS 逐阵配对 d_b − d_c(只作描述):n=82 mean=-0.2332 2se=0.0026
+ALLROWS VERDICT REFUSE 两场不互证,不出判词
+
+== 去掉不稳的阵 0 个之后(判词与互证按这一张)
+
+== 终场: d = ln(new ÷ ocn);全集对全部有效行,不加权
+  带 <0.3 | b: 排除 0 n= 10  GM=0.7550  (0.6971,0.8177)  mean(d)=-0.2810 2se=0.0797 | c: 排除 0 n= 10  GM=0.9543  (0.8816,1.0331)  mean(d)=-0.0468 2se=0.0793
+  带 0.3-1 | b: 排除 0 n= 10  GM=0.7998  (0.7319,0.8739)  mean(d)=-0.2234 2se=0.0886 | c: 排除 0 n= 10  GM=1.0081  (0.9226,1.1016)  mean(d)=+0.0081 2se=0.0887
+  带 1-3 | b: 排除 0 n= 10  GM=0.9636  (0.8881,1.0454)  mean(d)=-0.0371 2se=0.0815 | c: 排除 0 n= 10  GM=1.2175  (1.1209,1.3224)  mean(d)=+0.1968 2se=0.0827
+  带 3-10 | b: 排除 0 n= 20  GM=1.1870  (1.1191,1.2591)  mean(d)=+0.1715 2se=0.0589 | c: 排除 0 n= 20  GM=1.4981  (1.4120,1.5894)  mean(d)=+0.4042 2se=0.0592
+  带 10-30 | b: 排除 0 n= 10  GM=1.0016  (0.9243,1.0854)  mean(d)=+0.0016 2se=0.0803 | c: 排除 0 n= 10  GM=1.2657  (1.1668,1.3731)  mean(d)=+0.2357 2se=0.0814
+  带 30-100 | b: 排除 0 n= 10  GM=0.8870  (0.8116,0.9695)  mean(d)=-0.1199 2se=0.0889 | c: 排除 0 n= 10  GM=1.1206  (1.0253,1.2247)  mean(d)=+0.1138 2se=0.0889
+  带 >=100 | b: 排除 0 n=  9  GM=0.6777  (0.6204,0.7404)  mean(d)=-0.3890 2se=0.0884 | c: 排除 0 n=  9  GM=0.8554  (0.7813,0.9365)  mean(d)=-0.1562 2se=0.0906
+  无 10-15 读数 | b: 排除 0 n=  3  GM=0.9124  (0.7884,1.0559)  mean(d)=-0.0917 2se=0.1461 | c: 排除 0 n=  3  GM=1.1499  (1.0098,1.3094)  mean(d)=+0.1397 2se=0.1299
+  ocean337 | b: 排除 0 n= 57  GM=0.9233  (0.8663,0.9840)  mean(d)=-0.0798 2se=0.0637 | c: 排除 0 n= 57  GM=1.1665  (1.0943,1.2434)  mean(d)=+0.1540 2se=0.0639
+  其余 | b: 排除 0 n= 25  GM=0.9086  (0.8414,0.9811)  mean(d)=-0.0959 2se=0.0768 | c: 排除 0 n= 25  GM=1.1455  (1.0613,1.2364)  mean(d)=+0.1359 2se=0.0764
+  全集 | b: 排除 0 n= 82  GM=0.9188  (0.8741,0.9658)  mean(d)=-0.0847 2se=0.0499 | c: 排除 0 n= 82  GM=1.1600  (1.1036,1.2194)  mean(d)=+0.1485 2se=0.0499
+
+互证(全集):|mean_b − mean_c| = 0.2332,2×合并标准误 = 0.0706 → 不成立
+逐阵配对 d_b − d_c(只作描述):n=82 mean=-0.2332 2se=0.0026
+VERDICT REFUSE 两场不互证,不出判词
+NOVERDICT reason=CROSSCHECK
