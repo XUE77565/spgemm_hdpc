@@ -1,0 +1,159 @@
+qa-050 sc-amortize 分支补丁二:qa-046 的"值直接写终态"(开关 K5_DIRECT,默认 0,只在补丁一生效的阵上起作用)移到 k9 的源上。只给分支 sc-amortize 用。
+内容与 dialog/qa-046-output-direct.patch 相同,只有一处因 k9 的整理而不同:compact 的 bin 循环里那一行,k7 是
+  } else if (bi == BIN_BATCH_S || (bi >= BIN_ESC8 && bi <= BIN_ESC128)) {
+k9(qa-047 删了 esc64 / esc_rank128 两档)是 … bi <= BIN_ESC32。cherry-pick 在这一行冲突,取 k9 的上界,下一行照原补丁加 "|| x5_direct"。别处没有冲突,没有手改。
+基 = 补丁一应用之后:src/spgemm_kernel_hash.cu 的 blob 8ae9c2b80c2be8db8e354573ddd4f46de980accc
+应用后 blob(git hash-object)应为:
+  src/spgemm_kernel_hash.cu   483bed31089bd91719293790beebccfc2badca9a
+patch-id(git patch-id --stable):803ce203a702e4b1009ea6fbbfed2c74b402a8d7        +48 −8
+说明见 dialog/qa-046-output-direct.patch 的头部与 dialog/qa-046-output-knife.md 二节。要你方留意的一处:k7 上先导时 K3_RETRYCS 默认关,k9 默认开(重试行 ≤ 2048 项的走计数排序载体)。
+  直写态下重试行仍由末段从重试表写进终态,与载体无关(读码);精确计数之后欠估的重试没有了,只剩位图跨度门登记的。验收见 qa-050 七节。
+没有在我方机器上编译、运行或做语法检查。核过的同补丁一。
+
+diff --git a/src/spgemm_kernel_hash.cu b/src/spgemm_kernel_hash.cu
+index 8ae9c2b80c2be8db8e354573ddd4f46de980accc..483bed31089bd91719293790beebccfc2badca9a 100644
+--- a/src/spgemm_kernel_hash.cu
++++ b/src/spgemm_kernel_hash.cu
+@@ -15,6 +15,7 @@
+ #include <algorithm>
+ #include <cstdlib>
+ #include <cstring>
++#include <memory>
+ #include <vector>
+ 
+ // hash SPA:C = A·A,SMEM hash 累加器(atomicCAS 插列+atomicAdd 累值);pipeline count→累加→compact→sort;overflow→回退
+@@ -3860,12 +3861,23 @@ static __global__ void fus_gather_kernel(const int *rows, int n, const int *flag
+     if (flag[row]) { const int idx = atomicAdd(out_cnt, 1); out_list[idx] = row; }
+ }
+ 
++// 刀⑤ 第二样(K5_DIRECT):直写态下 tmp 与终态同偏移,行级拷贝整段不发;只在 compact 的 bin 循环里为真
++static bool g_x5_nocopy = false;
++// 刀⑤ 第二样:键 8 B → 列号 4 B 的整段收窄(偏移相同,不分行),一块 2048 项
++static __global__ void x5_narrow_kernel(const unsigned long long *key, int *col, long long n)
++{
++    const long long b0 = (long long)blockIdx.x * 2048;
++    const long long e1 = (b0 + 2048 < n) ? b0 + 2048 : n;
++    for (long long e = b0 + threadIdx.x; e < e1; e += blockDim.x) col[e] = (int)(key[e] & 0xffffffffu);
++}
++
+ // 刀C1 发射 helper:5 个调用点统一走此门(env 读一次;默认 0 = 原核逐位)。
+ static void launch_copy_warp(int n_rows, const int *rows_ptr,
+                              const long long *d_off, const int *d_row_nnz, const int *dC_rp,
+                              const unsigned long long *d_tmp_key, const double *d_tmp_val,
+                              int *dC_ci, double *d_val, const int *d_row_ovf)
+ {
++    if (g_x5_nocopy) return;   // 刀⑤ K5_DIRECT
+     static int g_ccv2 = -1;
+     if (g_ccv2 < 0) { const char *e = getenv("COMPACT_COPY_V2"); g_ccv2 = (e && *e) ? atoi(e) : 0; }
+     int grid = (n_rows + WPR_COPY_ROWS - 1) / WPR_COPY_ROWS;
+@@ -6096,11 +6108,13 @@ static void hash_product(
+     }
+     // 刀⑤ 输出刀(qa-046):K5_EXACT=D(登记 4)= 抽样行的 Σ乘积数 ÷ Σ输出非零数 ≤ D 的阵走精确计数;不设 / 0 = 原样。
+     // K5_FORCE=1 只给验收用(不看非零数下限与三道门,让小阵也走这条路),不进运行卡
+-    static int g_k5exact = -1, g_k5force = 0;
++    // K5_DIRECT=1:走了精确计数的阵,tmp 的值区直接放在终态 C 里(见 tmp 分配处);K5_EXACT 不开时不起作用
++    static int g_k5exact = -1, g_k5force = 0, g_k5direct = 0;
+     if (g_k5exact < 0) {
+         const char *e = getenv("K5_EXACT"); g_k5exact = (e && *e) ? atoi(e) : 0; if (g_k5exact < 0) g_k5exact = 0;
+         const char *ef = getenv("K5_FORCE"); g_k5force = (g_k5exact > 0 && ef && *ef && atoi(ef) > 0) ? 1 : 0;
+-        if (g_k5exact > 0) fprintf(stderr, "[k2] K5_EXACT=%d%s\n", g_k5exact, g_k5force ? " K5_FORCE=1" : "");
++        const char *ed = getenv("K5_DIRECT"); g_k5direct = (g_k5exact > 0 && ed && *ed && atoi(ed) > 0) ? 1 : 0;
++        if (g_k5exact > 0) fprintf(stderr, "[k2] K5_EXACT=%d%s%s\n", g_k5exact, g_k5direct ? " K5_DIRECT=1" : "", g_k5force ? " K5_FORCE=1" : "");
+     }
+     // PIPEFUSE step-1(docs/58):count_flop 后不再 host 回传 —— device 规约 total_flop + avg 门,
+     // construct/merge 无条件背靠背 launch(门命中自退化),host 读数推迟到 binning 已有同步。
+@@ -7466,8 +7480,28 @@ static void hash_product(
+     if (tmp_slots < 0 || tmp_slots > (long long)A_rows * (long long)A_cols)   // B4 探针:tmp 下溢现场
+         fprintf(stderr, "[B4] tmp_slots=%lld(tmp_dev=%lld total_est=%lld dense_nr=%d d5h=%d dense_est=%lld dense_nnz=%lld k7=%d A_rows=%d)\n",
+                 tmp_slots, tmp_slots_dev, total_est, dense_nr, d5h_rows, dense_est_sum, dense_nnz_sum, k7_nr, A_rows);
++    // 刀⑤ 第二样(K5_DIRECT=1):每行 est 精确 → d_off 与终态行指针逐行相同、tmp_slots = C_nnz。终态缓冲 [rp | 列 | 值] 现在就分配,
++    // d_tmp_val 指到它的值区:累加核原样写 tmp,值一次到位;收尾只把 8 B 的键收成 4 B 的列号,无序的 bin 照旧走排序载体
++    // (各载体都是整行读进 SMEM / 寄存器、过栅栏后才写,读写同一段安全)。有矩阵级 dense、方案5、D5H、K7、CNT_FUSE、DCEST、
++    // BIN_HEAVY 的阵不走。这一块用 CallArena 装:drv_free 认得块里的指针,各处原有的释放清单不用改,返回时由析构归还;
++    // CALL_ARENA=0 或 USE_DEV_POOL=1 时 on() 为假,照旧分配
++    bool x5_direct = false;
++    char *x5_dc = nullptr; double *x5_val = nullptr;
++    std::unique_ptr<CallArena> x5_out;
++    if (x5_exact && g_k5direct && dense_nr == 0 && !dense_mode && !dense_win_mode && !g_d5h_on && k7_nr == 0 && !g_cnf && !g_dcest
++        && h_cnt[BIN_HEAVY] == 0 && total_est > 0 && total_est <= (long long)INT_MAX && tmp_slots == total_est) {
++        const size_t rp_al = ALIGN8((size_t)(A_rows + 1) * sizeof(int)), ci_al = ALIGN8((size_t)total_est * sizeof(int));   // 与 Stage 4 的 C_rp_al、C_ci_al 同式
++        const size_t x5_sz = rp_al + ci_al + (size_t)total_est * sizeof(double);
++        x5_out.reset(new CallArena(x5_sz, true));
++        if (x5_out->on()) {
++            x5_dc = (char *)x5_out->take(x5_sz);
++            x5_val = (double *)(x5_dc + rp_al + ci_al);
++            x5_direct = true;
++            dbg("[k2] K5_DIRECT nnz=%lld\n", total_est);
++        }
++    }
+     d_tmp_key = decltype(d_tmp_key)(dev_alloc((size_t)tmp_slots * sizeof(unsigned long long)));
+-    d_tmp_val = decltype(d_tmp_val)(dev_alloc((size_t)tmp_slots * sizeof(double)));
++    d_tmp_val = x5_direct ? x5_val : decltype(d_tmp_val)(dev_alloc((size_t)tmp_slots * sizeof(double)));
+     // 刀②(qa-042,TMPVAL_ZERO=0):默认路径上要零起点的只有 bin 20(dense_largest pass3 的 atomicAdd),改由它清自己那几行;
+     // DCEST、CNT_FUSE、BSEARCH 任一打开,或本次有 K7 行,照旧整块清。不设 / 1 = 原样
+     static int g_tmpzero = -1, g_tz_bsearch = -1;
+@@ -8227,7 +8261,7 @@ static void hash_product(
+     if (!g_cnf && !g_dcest) {   /* CNT_FUSE: underflow check deferred to late cnnz; DCEST: fixup 后校正 */
+     if ((dense_nr > 0 || d5h_rows > 0 || k7_nr > 0)
+             ? ((long long)C_nnz_result - dense_nnz_sum - d5h_nnz_sum - k7_nnz_sum > tmp_slots)
+-            : ((long long)C_nnz_result > total_est)) {
++            : ((long long)C_nnz_result > total_est || (x5_direct && (long long)C_nnz_result != total_est))) {   // 刀⑤:直写态两者必须相等,否则偏移对不上 → 同样判废回退
+         fprintf(stderr, "[hash] est underflow: C_nnz=%d > total_est=%lld → 回退 merge"
+                         " [组件: dense_nr=%d dense_sum=%lld d5h_rows=%d d5h_sum=%lld tmp_slots=%lld hash侧=%lld]\n",
+                 C_nnz_result, total_est, dense_nr, dense_nnz_sum, d5h_rows, d5h_nnz_sum,
+@@ -8286,7 +8320,7 @@ static void hash_product(
+         }
+         // ⚠ 2026-08-27 rajat16 实测 294411 行内乱序(原 0)= 某紧凑路径交叉写读(疑 csort 多趟/
+         //   gapped 区间重读)。默认关闭,守卫+代码保留,FIX2=1 可开(普通阵 margin 普遍 ≥0)
+-        in_place = (min_marg >= 0) && g_fix2 && ((long long)C_nnz_result > INPLACE_MIN_CNNZ)
++        in_place = (min_marg >= 0) && g_fix2 && !x5_direct && ((long long)C_nnz_result > INPLACE_MIN_CNNZ)
+                    && (dense_nr == 0) && (h_d3_n == 0) && !g_d5h_on && (k7_nr == 0);   // 方案5/D5H/K7 互斥:direct 写终态与 tmp 前缀紧缩重叠,且 est 已置 0 致 margin 失义
+         dbg("[%s] compact in_place=%d (min_margin=%lld)\n", tag, (int)in_place, min_marg);
+     }
+@@ -8296,7 +8330,7 @@ static void hash_product(
+         dC_ci = (int*)d_tmp_key;          // col 前缀紧缩进 key 区(4B 写 ≤ 8B 源,同一守卫)
+         d_val_ip = d_tmp_val;             // val 原地(等宽,守卫直接适用)
+     } else {
+-        dC = decltype(dC)(dev_alloc(C_total));
++        dC = x5_direct ? (void *)x5_dc : decltype(dC)(dev_alloc(C_total));   // 刀⑤:直写态的终态缓冲在 tmp 分配处已备好,布局同下
+         char *cb = (char*)dC;
+         dC_ci = (int*)(cb + C_rp_al);
+         d_val_ip = (double*)(cb + C_rp_al + C_ci_al);
+@@ -8674,7 +8708,7 @@ static void hash_product(
+         if (g_cflat < 0) { const char *e = getenv("COMPACT_FLAT"); g_cflat = (e && *e) ? (atoi(e) > 0 ? 1 : 0) : 1; }
+         static int g_flatb_v = -1;   // FLATB(T4d):bins2-6 hash 行并入条目级拷贝
+         if (g_flatb_v < 0) { const char *e = getenv("FLATB"); g_flatb_v = (e && *e && atoi(e) > 0) ? 1 : 0; }
+-        bool flat_on = g_cflat && !in_place && !(dense_mode || dense_win_mode)
++        bool flat_on = g_cflat && !in_place && !x5_direct && !(dense_mode || dense_win_mode)
+                        && C_nnz_result > 0 && !att;
+         // 预门(10-21):拷贝桶行数=0 的阵连 count kernel+D2H 同步都不付(h_cnt 已在 host;
+         // ldoor/Long_Coup 类全 hash 梯阵原白付一趟)。零行 → h_ce 必 0 → 门必败,语义不变。
+@@ -8701,6 +8735,11 @@ static void hash_product(
+         }
+         if (!in_place)
+             CHECK_CUDA(cudaMemcpy(dC, dC_rp, C_rp_sz, cudaMemcpyDeviceToDevice));   // row_ptr 落位(~A_rows ints,微秒级,纳入计时)
++        if (x5_direct) {   // 刀⑤ K5_DIRECT:列号整段收窄;值已在终态。下面的循环里行级拷贝不发,无序的 bin 照旧排序(覆盖自己那几行),重试行照旧由末段写入
++            x5_narrow_kernel<<<(int)(((long long)C_nnz_result + 2047) / 2048), 256>>>(d_tmp_key, dC_ci, (long long)C_nnz_result);
++            CHECK_CUDA(cudaGetLastError());
++            g_x5_nocopy = true;
++        }
+         for (int bi = 0; bi < ((dense_mode || dense_win_mode) ? 1 : N_BINS); bi++) {
+             int n = (dense_mode || dense_win_mode) ? A_rows : h_cnt[bi];
+             int *rows_ptr = (dense_mode || dense_win_mode) ? nullptr : (d_sort + h_off[bi]);
+@@ -8730,7 +8769,7 @@ static void hash_product(
+                 launch_copy_warp(n, rows_ptr, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, d_row_ovf);
+                 CHECK_CUDA(cudaGetLastError());   // TEMP:定位
+             } else if (bi == BIN_BATCH_S || (bi >= BIN_ESC8 && bi <= BIN_ESC32)) {
+-                if (flat_on) continue;   // COMPACT_FLAT 已覆盖
++                if (flat_on || x5_direct) continue;   // COMPACT_FLAT 已覆盖;刀⑤ K5_DIRECT 已收窄
+                 // BATCH_S 行 est≤32(distinct ≤ 32 上界):串行 ≤32 次 = 0 闲 lane,CTA 3M→94K
+                 if (g_compact_t)
+                     hash_compact_copy_thread_kernel<<<(n + (HASH_BLOCK_STRUCT - 1)) / HASH_BLOCK_STRUCT, HASH_BLOCK_STRUCT>>>(rows_ptr, n, d_off, d_row_nnz, dC_rp, d_tmp_key, d_tmp_val, dC_ci, d_val, d_row_ovf);
+@@ -8888,6 +8927,7 @@ static void hash_product(
+                 CHECK_CUDA(cudaGetLastError());
+             }
+         }
++        g_x5_nocopy = false;
+         if (d_retry_n > 0) {
+             if (d_retry_needs_sort) {
+                 // docs/54:retry 免排序路径 —— hash_global 乱序输出 → csort 善后
