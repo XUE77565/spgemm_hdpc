@@ -5770,7 +5770,8 @@ static __global__ void hash_check_sorted_kernel(const int *row_ptr, const int *c
 #define X5_F1 384                 // 档 1:≤ 384 且行长 ≤ 64 → 一个 warp 一行,512 槽
 #define X5_F2 1536                // 档 2:≤ 1536 → 一块一行,128 线程,2048 槽
 #define X5_F3 6144                // 档 3:≤ 6144 → 一块一行,512 线程,8192 槽;更大的行 = 档 4,走现成的 hash_dense_count_kernel
-#define X5_NT 6                   // 档 5:乘积数 ≤ 1 的行,est 由分档核直接写
+#define X5_F2A 768                // 档 6(K5_SYMG 第 3 位打开时才有行):原档 2 里乘积数 ≤ 768 的行 → 一块一行,64 线程,1024 槽
+#define X5_NT 7                   // 档 5:乘积数 ≤ 1 的行,est 由分档核直接写;档 6 见上一行(不开时恒为 0 行)
 
 // 一块一行的只键计数,返回本线程占到的新槽数。分组算法照 hash_mid_kernel 逐字抄
 template<int LOG_NTHR, int HT_P>
@@ -5859,7 +5860,7 @@ static __global__ void __launch_bounds__(512, 4) x5_sample_kernel(
 
 // 分档:写 tier[行] 与各档行数;档 5 直接写 est;档 4 的 Σ乘积数进 big。计数的 warp 聚合同 compute_bucket_kernel
 static __global__ void x5_tier_kernel(const int *d_flop, const int *A_rp, int A_rows,
-                                      int *est, int *tier, int *cnt, unsigned long long *big)
+                                      int *est, int *tier, int *cnt, unsigned long long *big, const int f2a)
 {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= A_rows) return;
@@ -5868,7 +5869,7 @@ static __global__ void x5_tier_kernel(const int *d_flop, const int *A_rp, int A_
     if (f <= 1)                      { t = 5; est[i] = f > 0 ? 1 : 0; }
     else if (f <= X5_F0 && al <= 32) t = 0;
     else if (f <= X5_F1 && al <= 64) t = 1;
-    else if (f <= X5_F2)             t = 2;
+    else if (f <= X5_F2)             t = (f2a > 0 && f <= f2a) ? 6 : 2;   // qa-050:f2a = 0 时与原来相同
     else if (f <= X5_F3)             t = 3;
     else                             { t = 4; atomicAdd(big, (unsigned long long)f); }
     tier[i] = t;
@@ -5902,6 +5903,79 @@ __global__ void x5_sym_batch_kernel(
             unsigned slot = ((unsigned)(j * 2654435761u)) & (HT - 1);
             int probes = 0;
             while (true) {
+                const int prev = atomicCAS(&t_col[slot], -1, j);
+                if (prev == -1) { won++; break; }
+                if (prev == j) break;
+                slot = (slot + 1) & (HT - 1);
+                if (++probes >= HT) break;
+            }
+        }
+    }
+    __syncwarp();
+    for (int off = 16; off; off >>= 1) won += __shfl_down_sync(0xffffffff, won, off);
+    if (lane == 0) est[i] = won;
+}
+
+// ═════ sc-amortize 第一刀(dialog/qa-050-amortize-kernel.md):档 0、1 的计数核换 lane 分组与"先读后 CAS"═════
+// 开关 K5_SYMG(位掩码,只在 K5_EXACT 开着时起作用;不设 / 0 = 上面的 x5_sym_batch_kernel 原样发射,本核不发):
+//   第 1 位 = warp 内分组:每 2^lg 个 lane 一组、管 A 的一个元素,32 >> lg 组同时走;lg 由行长、乘积数、最长的 B 行定;
+//   第 2 位 = 探测先读槽:读到本键就走,读到别的键往下探,读到空槽才 CAS(与 x5_count_row 相同)。
+// 两位可以单开,用来把两处各占多少分开。lg = 5 时一组 32 个 lane、一次一个元素,走法与原核相同。
+// 静态 SMEM、每 SM 的行数(一个 warp 一行)、计数的定义(本线程用 CAS 占到的新槽数之和)都与原核相同,est 应与原核逐行相同。
+__device__ __forceinline__ int x5_warp_lg(const int a_len, const int prods, const int maxbl)
+{
+    if (a_len <= 1) return 5;
+    const int max_bl = maxbl > 0 ? maxbl : 1;
+    int avg = (int)((unsigned)max(prods - max_bl, 0) / (unsigned)(a_len - 1));   // 除最长的那条之外,B 行的平均长度
+    if (avg < 1) avg = 1;
+    int lg = 31 - __clz((unsigned)avg);
+    if ((3 << lg) < 2 * avg) lg++;                          // 向最近的 2 的幂取整
+    if (lg > 5) lg = 5;
+    int sub = (max_bl + (1 << lg) - 1) >> lg;               // 最长的 B 行要走几个内圈
+    int it = (a_len + (32 >> lg) - 1) >> (5 - lg);          // A 的元素要走几个外圈
+    while (sub > 2 * it && lg < 5) { lg++; sub = (max_bl + (1 << lg) - 1) >> lg; it = (a_len + (32 >> lg) - 1) >> (5 - lg); }
+    while (it > 2 * sub && lg > 0) { lg--; sub = (max_bl + (1 << lg) - 1) >> lg; it = (a_len + (32 >> lg) - 1) >> (5 - lg); }
+    while ((32 >> lg) > a_len && (1 << lg) < max_bl && lg < 5) lg++;   // 组数多过元素数:空着的组并回去
+    return lg;
+}
+
+template<int HT, int WPB, int RF>
+__global__ __launch_bounds__(WPB * 32, 2048 / (WPB * 32)) void x5_sym_batch_g_kernel(
+    const int *__restrict__ A_rp, const int *__restrict__ A_ci,
+    const int *__restrict__ B_rp, const int *__restrict__ B_ci,
+    const int *__restrict__ rows, int n,
+    const int *__restrict__ d_flop, const int *__restrict__ d_maxbl, int *__restrict__ est, const int grp)
+{
+    const int warp = (blockIdx.x * blockDim.x + threadIdx.x) >> 5;
+    const int lane = threadIdx.x & 31;
+    if (warp >= n) return;
+    const int i = rows[warp];
+    __shared__ int s_tab[WPB][HT];
+    int *t_col = s_tab[warp & (WPB - 1)];
+    for (int s = lane; s < HT; s += 32) t_col[s] = -1;
+    __syncwarp();
+    const int rs = A_rp[i], re = A_rp[i + 1];
+    const int lg = grp ? x5_warp_lg(re - rs, d_flop[i], d_maxbl[i]) : 5;   // 整个 warp 同一个值
+    const int gs = 1 << lg, ng = 32 >> lg;
+    const int my_g = lane >> lg, my_id = lane & (gs - 1);
+    int won = 0;
+    for (int p = rs + my_g; p < re; p += ng) {
+        const int k = A_ci[p];
+        const int ks = B_rp[k], ke = B_rp[k + 1];
+        for (int q = ks + my_id; q < ke; q += gs) {
+            const int j = B_ci[q];
+            unsigned slot = ((unsigned)(j * 2654435761u)) & (HT - 1);
+            int probes = 0;
+            while (true) {
+                if (RF) {
+                    const int entry = t_col[slot];
+                    if (entry == j) break;
+                    if (entry != -1) {
+                        slot = (slot + 1) & (HT - 1);
+                        if (++probes >= HT) break;
+                        continue;
+                    }
+                }
                 const int prev = atomicCAS(&t_col[slot], -1, j);
                 if (prev == -1) { won++; break; }
                 if (prev == j) break;
@@ -6116,6 +6190,13 @@ static void hash_product(
         const char *ed = getenv("K5_DIRECT"); g_k5direct = (g_k5exact > 0 && ed && *ed && atoi(ed) > 0) ? 1 : 0;
         if (g_k5exact > 0) fprintf(stderr, "[k2] K5_EXACT=%d%s%s\n", g_k5exact, g_k5direct ? " K5_DIRECT=1" : "", g_k5force ? " K5_FORCE=1" : "");
     }
+    // sc-amortize 第一刀(qa-050):K5_SYMG = 位掩码,只在 K5_EXACT 开着时起作用;不设 / 0 = 计数遍照原样发射。
+    //   1 = 档 0、1 换 warp 内分组的计数核;2 = 档 0、1 的探测先读后 CAS;4 = 原档 2 里乘积数 ≤ X5_F2A 的行改用 64 线程 1024 槽
+    static int g_k5symg = -1;
+    if (g_k5symg < 0) {
+        const char *e = getenv("K5_SYMG"); g_k5symg = (g_k5exact > 0 && e && *e) ? (atoi(e) & 7) : 0;
+        if (g_k5symg > 0) fprintf(stderr, "[k2] K5_SYMG=%d\n", g_k5symg);
+    }
     // PIPEFUSE step-1(docs/58):count_flop 后不再 host 回传 —— device 规约 total_flop + avg 门,
     // construct/merge 无条件背靠背 launch(门命中自退化),host 读数推迟到 binning 已有同步。
     // 动机:reduce 的 host 空档 = GPU 掉频空档(DVFS toll,docs/57),消它让 mh 链在热频率衔接。
@@ -6246,7 +6327,8 @@ static void hash_product(
             int *x5_cnt = x5_buf + 2, *x5_off = x5_cnt + X5_NT, *x5_pos = x5_off + X5_NT;
             int *x5_tier = x5_buf + X5_CTR, *x5_list = x5_tier + A_rows;
             CHECK_CUDA(cudaMemsetAsync(x5_buf, 0, X5_CTR * sizeof(int)));
-            x5_tier_kernel<<<(A_rows + 255) / 256, 256>>>(d_flop, dA_rp, A_rows, d_est, x5_tier, x5_cnt, (unsigned long long *)x5_buf);
+            x5_tier_kernel<<<(A_rows + 255) / 256, 256>>>(d_flop, dA_rp, A_rows, d_est, x5_tier, x5_cnt, (unsigned long long *)x5_buf,
+                                                          (g_k5symg & 4) ? X5_F2A : 0);
             bin_offsets_kernel<<<1, 32>>>(x5_cnt, x5_off, X5_NT);
             scatter_rows_kernel<<<(A_rows + 255) / 256, 256>>>(x5_tier, A_rows, x5_off, x5_pos, x5_list);
             CHECK_CUDA(cudaGetLastError());
@@ -6257,12 +6339,23 @@ static void hash_product(
             const int *hn = h_c + 2, *ho = h_c + 2 + X5_NT;
             dbg("[k2] K5_EXACT tiers=%d/%d/%d/%d/%d/%d big=%.2f%%\n", hn[0], hn[1], hn[2], hn[3], hn[4], hn[5],
                 total_flop > 0 ? 100.0 * (double)h_big / (double)total_flop : 0.0);
+            if (g_k5symg > 0) dbg("[k2] K5_SYMG=%d t2a=%d\n", g_k5symg, hn[6]);
             if (!g_k5force && 10ull * h_big > (unsigned long long)total_flop) {   // 门 ② 复核不过:退回 MinHash
                 dev_free(x5_buf); x5_buf = nullptr;
                 return;
             }
-            if (hn[0] > 0) x5_sym_batch_kernel<128, 8><<<(hn[0] + 7) / 8, 256>>>(dA_rp, dA_ci, dB_rp, dB_ci, x5_list + ho[0], hn[0], d_est);
-            if (hn[1] > 0) x5_sym_batch_kernel<512, 8><<<(hn[1] + 7) / 8, 256>>>(dA_rp, dA_ci, dB_rp, dB_ci, x5_list + ho[1], hn[1], d_est);
+            const int x5_grp = g_k5symg & 1;                // qa-050:K5_SYMG 第 1、2 位都不开 = 原来的两个发射,一字不动
+            if (hn[0] > 0) {
+                if ((g_k5symg & 3) == 0) x5_sym_batch_kernel<128, 8><<<(hn[0] + 7) / 8, 256>>>(dA_rp, dA_ci, dB_rp, dB_ci, x5_list + ho[0], hn[0], d_est);
+                else if (g_k5symg & 2)   x5_sym_batch_g_kernel<128, 8, 1><<<(hn[0] + 7) / 8, 256>>>(dA_rp, dA_ci, dB_rp, dB_ci, x5_list + ho[0], hn[0], d_flop, d_maxbl, d_est, x5_grp);
+                else                     x5_sym_batch_g_kernel<128, 8, 0><<<(hn[0] + 7) / 8, 256>>>(dA_rp, dA_ci, dB_rp, dB_ci, x5_list + ho[0], hn[0], d_flop, d_maxbl, d_est, x5_grp);
+            }
+            if (hn[1] > 0) {
+                if ((g_k5symg & 3) == 0) x5_sym_batch_kernel<512, 8><<<(hn[1] + 7) / 8, 256>>>(dA_rp, dA_ci, dB_rp, dB_ci, x5_list + ho[1], hn[1], d_est);
+                else if (g_k5symg & 2)   x5_sym_batch_g_kernel<512, 8, 1><<<(hn[1] + 7) / 8, 256>>>(dA_rp, dA_ci, dB_rp, dB_ci, x5_list + ho[1], hn[1], d_flop, d_maxbl, d_est, x5_grp);
+                else                     x5_sym_batch_g_kernel<512, 8, 0><<<(hn[1] + 7) / 8, 256>>>(dA_rp, dA_ci, dB_rp, dB_ci, x5_list + ho[1], hn[1], d_flop, d_maxbl, d_est, x5_grp);
+            }
+            if (hn[6] > 0) x5_sym_kernel<6, 1024><<<hn[6], 64, 1024 * sizeof(int)>>>(dA_rp, dA_ci, dB_rp, dB_ci, x5_list + ho[6], d_flop, d_maxbl, d_est);
             if (hn[2] > 0) x5_sym_kernel<7, 2048><<<hn[2], 128, 2048 * sizeof(int)>>>(dA_rp, dA_ci, dB_rp, dB_ci, x5_list + ho[2], d_flop, d_maxbl, d_est);
             if (hn[3] > 0) x5_sym_kernel<9, 8192><<<hn[3], 512, 8192 * sizeof(int)>>>(dA_rp, dA_ci, dB_rp, dB_ci, x5_list + ho[3], d_flop, d_maxbl, d_est);
             if (hn[4] > 0) {                                // 档 4:现成的窗口计数核,窗宽照 DCFUSE 的写法;row_nnz 的位置给 d_est
