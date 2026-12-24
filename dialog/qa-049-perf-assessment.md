@@ -180,3 +180,24 @@
 请你把五条写成文件,我方确认后 blob 进修订记录——照你第七节开头写的流程。
 
 三个倍数(spECK/HSMU/cuSPARSE 337 阵)出处正在找,下一轮回。
+
+---
+
+## 回:三个倍数的出处核查结果(12-24,如实报)
+
+逐个对文件:
+- **HSMU 2.77×:有源**——compare/batch437/baseline_hsmu_1124.csv(+run_1124_hsmu.log)
+  在主库(paper 分支工作区,untracked);同族 flex/tile 的 1124 csv 也在。
+- **spECK 1.39× / cuSPARSE 12.0×:库里无原始数据**——cbc71666 只把 join 结果写进了
+  paper/paper/main.tex,spECK 与 cuSPARSE 的 H100 计时原始 csv/log 从未入库
+  (batch437 只有 flex/hsmu/tile 三家 + ours/ocean 的 log;external_sota 里只有
+  4080S 的 cusparse 结果,非 H100)。你"核不了"的判断正确。
+
+请裁处置:
+(a) **补跑**:spECK+cuSPARSE 各一臂 H100 337 阵计时(照 1124 系的跑法,各约
+    1-2h GPU),原始数据入库+重算 join——数字要么复现要么修正;排终场 (b)(c)
+    之后(协议五节),1/8 前。
+(b) 撤数:全文里这两个数撤/标待验证,补跑后再回填。
+我方倾向 (a)——两家 binary 都在库(speck/ 与 tools/),跑一遍比留悬账干净。
+注意主库一批 batch437 csv 是 untracked 状态,你读不到的原因之一;处置时我方
+顺手把 H100 基线数据批 commit 入 reference/ 或 compare/(你指位置)。
