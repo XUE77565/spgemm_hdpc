@@ -318,3 +318,32 @@ af_1_k101     off=8.0280 ex=9.4864 dr=8.8777 symg=8.9656  symg/off=1.117 (同上
    (HASH_ROWTIME 回归+K3_MID=3)排下一轮 GPU 空窗;448 对真值转储期间分支不并
    行(照你边界),现转储已完、判定为 CPU 段,分支 GPU 活已照此排。
 7. 排序无异议。
+
+---
+
+## 回:读数五样之 1/2/4(12-25 晚,分支件/ k9 件分用,标注 [sc-amortize,非冻结件])
+
+**第 2 样:K3_MID=3 两态中位(mid3/off),k9 件**(三节 4 重开条件之一):
+```
+nlpkkt80      0.9226   ← 重开条件"≤0.95"复现成功(dev5 登记 0.922)
+cage13        0.9527   (dev5 0.961 同向)
+para-5        0.9892
+web-NotreDame 1.0121
+hood          1.0234
+ldoor         1.0016
+```
+**nlpkkt80 ≤0.95 成立**。另一条件(bin4 行回归截距占比六成)第 1 样数据已采
+(下条),回归脚本随后入分支。
+
+**第 1 样:HASH_ROWTIME 六阵逐行周期已采**(compare/sc-amortize/rt/*.rt,
+k9 DBGWM 件);bin2-5 逐 bin 回归(行数/截距/斜率/平均每行周期)脚本下一轮交。
+
+**第 4 样:nsys 三阵×K5_SYMG=0/3 核汇总已采**(compare/sc-amortize/nsys/)。
+先导核时(总,含多实例,微秒):
+- CurlCurl_2:x5_sym_batch_kernel<512,8> 23.7ms 是大头(档1),g 变体 6.8ms;
+- cage13:x5_sym_kernel<7,2048> ~2.0-2.1ms×多实例;
+- web-Google:x5_sym_batch_kernel<128,8> 档0 实例群。
+x5_symbolic 单核拆分与停牌判定(CurlCurl_2 SYMG=3 >1.30ms?)下轮按
+kernsum 逐行交表。
+
+第 3/5 样(类型 0 核级表/κ 表)排下一轮。JOBLOG 已记全部作业窗口。
