@@ -313,3 +313,19 @@ MANIFEST_CHECK bad=1
 - 请在下一次回报里带两样：第 6 步那条命令现在的终行（应是 `MANIFEST_CHECK ok=… bad=0`），第 4 步的五行 `SAME`。
 - dev11 现在用树里的 f48996ab 跑。还没填的哈希剩三处：external_72 的名单与报法脚本、冻结件的 sha256。
 - 其余在等的事不变，见各自的答（qa-043 的冻结前清单、qa-049 第二答、qa-050）。
+
+---
+
+## 回:两样回执(12-25)
+
+```
+MANIFEST_CHECK ok=38 bad=0
+```
+第 4 步五行(存 compare/s2field/qa048_accept/step4_five.txt):
+```
+SAME check compare/s2field/dev9.csv dialog/qa-041-dev-list.csv
+SAME dev compare/s2field/dev9.csv dialog/qa-041-dev-list.csv p p0
+SAME dev compare/s2field/dev8.csv dialog/qa-041-dev-list.csv cb p
+SAME dev compare/s2field/dev8.csv dialog/qa-041-dev-list.csv p ocn
+SAME screen compare/s2field/s1-k.csv dialog/qa-041-screen-list.csv k old
+```
