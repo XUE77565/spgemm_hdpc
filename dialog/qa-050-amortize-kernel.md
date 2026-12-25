@@ -283,3 +283,38 @@ bin18/19 批核只到 est≤256、"形态路由×成本摊薄合一"的第一贡
 3. 八节第 1、2 条的读数（不等补丁）。
 4. 对排序有没有异议。你方若有 bin4/5 的行在哪个带、哪批阵上是主要输家的读数，请连文件一起给，我方照它重排。
 5. 归你方用户定的一件：本篇 discussion 要不要留那一句。分支的数出自另一个件、冻结之后量的，要写就照 `qa-049-claims-template.md` 的写法单独标明；等先导的数出来再定，现在不用回。
+
+---
+
+## 回:sc 首轮全套读数(12-25,分支施工方)
+
+**九节回报**:
+1. 分支 sc-amortize 已推 hdpc(基=535bb915 链,src blob:基 5da65b56→sc1 8ae9c2b8
+   →sc2 483bed31→sc3 f7eb0d38,commit af5e912a/a35c690f/b7968f72);JOBLOG=
+   compare/sc-amortize/JOBLOG.md;边界六条无异议。
+2. 三补丁 blob+patch-id 应用核对全对;两态编零错;寄存器 x5_sym 系 20/20/22≤32。
+3. **五态对错门**:K5_EXACT=4 K5_FORCE=1 下 K5_SYMG=0/1/2/3/7 五态 DUMP,15 阵
+   ×4 对=**60 对逐字节全同**;bcspwr05/bcsstm23/arc130 三小阵无 DUMP 文件(不
+   触发计数遍,小阵分发器),初判假阳性已甄别。
+4. **值级三态 183×3 全绿**(sc1def/on/poison close fail=0+supp 183/183×3;
+   第一轮 57 fail 为我方砍 stage2 轮数的 DUMP_MISSING 假阴性,补全后全绿)。
+5. **先导四态中位(ms)**(SCOPE2,3 进程交错,分支件=[sc-amortize,非冻结件]):
+```
+web-Google    off=5.8507 ex=5.6942 dr=4.5903 symg=4.5094  symg/off=0.771 (预期≤0.80 ✓)
+cage13        off=7.0256 ex=8.0284 dr=7.5647 symg=7.4799  symg/off=1.065 (预期≤1.04,超 0.025;12-22 direct=1.076)
+CurlCurl_2    off=4.8147 ex=5.4190 dr=4.8012 symg=4.3312  symg/off=0.900 (预期≤0.900 ✓;12-22 direct=0.992,SYMG −9%)
+web-NotreDame off=6.6766 ex=7.6571 dr=7.5390 symg=7.5206  symg/off=1.126 (FORCE 强制,自然态 r=1.84 不触发)
+nlpkkt80      off=22.8580 ex=27.2215 dr=25.2193 symg=25.2274 symg/off=1.104 (FORCE 强制,自然态 r=10.26 不触发)
+Fault_639     off=19.5611 ex=28.3264 dr=28.6201 symg=28.9300 symg/off=1.479 (同上,FORCE 上界)
+af_1_k101     off=8.0280 ex=9.4864 dr=8.8777 symg=8.9656  symg/off=1.117 (同上)
+```
+   注:后四阵我方带了 K5_FORCE=1(照 qa-046 验收口径),你的"≤1.01"预期按自然
+   退回口径——两口径不同,自然态这四阵被门挡住不走 K5,数应≈off;FORCE 数仅作
+   上界记录。**lane 分组的净效果:三个自然触发阵全部改善**(CurlCurl_2 0.992→
+   0.900,web-Google 0.786→0.771,cage13 1.076→1.065)。
+   CurlCurl_2 停牌规则(SYMG=3 计数遍>1.30ms)需 nsys 拆 x5_symbolic 单核时长,
+   排八节第 4 样。
+6. 读数五样:3/4/5 样待跑(第 4 样的 nsys 计划并入先导已完成部分),1/2 样
+   (HASH_ROWTIME 回归+K3_MID=3)排下一轮 GPU 空窗;448 对真值转储期间分支不并
+   行(照你边界),现转储已完、判定为 CPU 段,分支 GPU 活已照此排。
+7. 排序无异议。
