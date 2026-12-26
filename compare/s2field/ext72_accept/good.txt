@@ -1,0 +1,48 @@
+CHECK ext72 list_format: PASS 8 行
+CHECK ext72 list_rows: PASS 8 阵
+CHECK ext72 run_format: PASS 8 行
+CHECK run rows: PASS csv 8 行,名单 8 行
+CHECK run order: PASS 次序与名单逐行相同
+CHECK run unique: PASS 不重复 8
+CHECK run run_id: PASS ['x72self']
+CHECK run drv_blob: PASS ['dddddddddddddddd']
+CHECK run card_blob: PASS ['cccccccccccccccc']
+CHECK run rowidx: PASS 
+CHECK run start_ts: PASS 2026-01-01 00:00:00 … 2026-01-01 00:07:00
+CHECK run arms: PASS ['new', 'ocn']
+CHECK run new.status: PASS {'OK': 6, 'TIMEOUT': 1, 'RC=1': 1}
+CHECK run new.5proc: PASS 不合小阵规则的行 0
+CHECK run ocn.status: PASS {'OK': 6, 'ERR:CONVERT:CalledProcessError': 1, 'NOPROF': 1}
+CHECK run ocn.5proc: PASS 不合小阵规则的行 0
+CHECK run ocn.N10: PASS N≠10 的行 0
+CHECK ext72 rotate: PASS 两种臂序按行号轮换
+CHECK ext72 truth_format: PASS 8 行
+CHECK ext72 truth_rows: PASS 8 阵
+CHECK ext72 nofile_vs_run: PASS 
+CHECK ext72 truth_fail: PASS 没有判 FAIL 的阵
+
+== 逐阵全表(制表符分列;used = 进不进平均数;d = ln(new ÷ ocn),两臂都 OK 就写)
+ROW	row	mat	new_status	new_ms	new_nproc	ocn_status	ocn_ms	ocn_nproc	truth	tool	d	used
+ROW	0	x0	OK	2.0000	1	OK	2.5000	1	PASS	pair	-0.2231	1
+ROW	1	x1	OK	0.5000	5	OK	0.4000	5	PASS	pair	+0.2231	1
+ROW	2	x2	TIMEOUT	-	0	OK	3.0000	1	PASS	verify_fast	-	0
+ROW	3	x3	OK	5.0000	1	OK	4.0000	1	UNVERIFIED	-	+0.2231	0
+ROW	4	x4	RC=1	-	0	ERR:CONVERT:CalledProcessError	-	0	NOFILE	-	-	0
+ROW	5	x5	OK	10.0000	1	OK	360.0000	1	PASS	verify_fast	-3.5835	1
+ROW	6	x6	OK	30.0000	1	OK	24.0000	1	PASS	pair	+0.2231	1
+ROW	7	x7	OK	7.0000	1	NOPROF	-	0	PASS	pair	-	0
+
+== 计数
+COUNT 名单 8 阵
+COUNT new 臂失败 2(其中下不到的阵 1):RC=1 ×1, TIMEOUT ×1
+COUNT ocn 臂失败 2(其中下不到的阵 1):ERR:CONVERT:CalledProcessError ×1, NOPROF ×1
+COUNT 下不到 1
+COUNT 验不动 1
+COUNT 真值 PASS 6(按工具:pair ×4, verify_fast ×2)
+COUNT 真值所用的件 abababababababababababababababababababababababababababababababab
+COUNT 条目数对不上 1(new 臂的 C_nnz 对真值转储的条目数;只列出,不去行)
+WARN x6 C_nnz=999 n_dump=106
+
+== 平均数:两臂都 OK 且真值 PASS 的阵,不加权。一场,不出赢输
+MEAN n=4 mean(d)=-0.8401 2se=1.8410 即 new÷ocn 的 GM=0.4317 (0.0685,2.7208)
+EXT72_DONE rows=8 used=4
