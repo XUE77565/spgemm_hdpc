@@ -47,10 +47,10 @@
 ## 4. 正确性验证范围
 
 - 三态 183 份:全绿(上节)
-- 448 阵全集对真值:compare/s2valgate/k9_full448.csv(待填:448/448 PASS,
-  pair/verify_fast 分布+nan/inf=0;判定过程 rows2.csv+judge/*.txt 在
-  spgemm-scratch/final448,收口后入库存档)
-- 两条路互证无独立真值的阵:待 448 表出后填(Raj1 在途)
+- 448 阵全集对真值:**448/448 全 PASS,零 FAIL**——
+  compare/s2valgate/k9_full448.csv(448 行;pair 340/verify_fast 108;
+  nan_inf 全零;判定过程 rows2.csv+judge/*.txt 存 spgemm-scratch/final448)
+- 两条路互证无独立真值的阵:无(448 全集判毕)
 
 ## 5. 计时链
 
