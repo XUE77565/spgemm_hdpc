@@ -26,7 +26,7 @@ bash /tmp/freeze_audit.sh > /tmp/freeze_audit.txt 2>&1; cp /tmp/freeze_audit.txt
 | 要补的 | 放哪 | 要求 |
 |---|---|---|
 | 三个研究补丁从 main 上撤回 | main | 对 4e13f226、c16c1e2b、fc989ae8 依次做普通的 `git revert`；不改历史，分支 `sc-amortize` 不动 |
-| dev11 全套 | `compare/s2field/` | 卡、`PREFLIGHT-dev11.md`、`dev11.csv`、`.log`、`.watch.log`、`dev11.judge.p-q0.txt`、`dev11.judge.p0-q0.txt`、`dev11.judge.p-p0.txt`、`dev11_rawlogs.tar.gz`、`POSTFLIGHT-dev11.md`。每份 judge 文件只放那一对 |
+| dev12 全套 | `compare/s2field/` | 卡、`PREFLIGHT-dev12.md`、`dev12.csv`、`.log`、`.watch.log`、`dev12.judge.p-q0.txt`、`dev12.judge.p0-q0.txt`、`dev12.judge.p-p0.txt`、`dev12_rawlogs.tar.gz`、`POSTFLIGHT-dev12.md`。每份 judge 文件只放那一对 |
 | 448 阵的真值表 | `compare/s2valgate/k9_full448.csv` | 448 行，表头见第三节 |
 | 448 阵判的原样输出 | 打成一个包 | 每阵一份 `SUPP` 行或 verify_fast 的全文，nan、inf 的计数，转储的起止时刻 |
 | 第 12 项 | `compare/s2field/k9_item12.csv` | 表头 `mat,k9_ms,k7_ms,ratio`，四行：gupta3、hangGlider_4、human_gene1、pattern1；各 3 进程中位 |
@@ -53,6 +53,8 @@ env -i PATH="$PATH" HOME="$HOME" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" CUDA_VISIBLE
 BUILD release <sha256> <源码 blob 40 位> <编译完成 YYYY-MM-DD HH:MM>
 BUILD WM <sha256> <源码 blob 40 位> <编译完成>
 BUILD DBGWM <sha256> <源码 blob 40 位> <编译完成>
+FILE WM <盘上的绝对路径>
+FILE DBGWM <盘上的绝对路径>
 TRUTH448 pair=<阵数> verify_fast=<阵数> nan=0 inf=0
 RAW448 <包的路径> <字节数> <sha256>
 ARCHIVE <包的路径> <字节数> <sha256>
@@ -77,7 +79,7 @@ mat,tool,verdict,bin_sha256,n_dump,hdr_nnz,n_truth,n_S,n_extra,n_outside_S,n_mis
 
 ## 四、脚本
 
-它只读文件、算哈希，另外调用两个库里的脚本：`s2judge.py`（重判 dev11）与 `make_manifest.py`（C16）。
+它只读文件、算哈希，另外调用两个库里的脚本：`s2judge.py`（重判 dev12）与 `make_manifest.py`（C16）。
 
 ```bash
 export TZ=Asia/Shanghai LC_ALL=C.UTF-8
@@ -89,8 +91,11 @@ S2=compare/s2field; VG=compare/s2valgate; F=$S2/FREEZE-k9.md; A=$S2/freeze_audit
 KC=1043bbb072015f505596fcd3237b8e8b3c534a1e
 KB=5da65b56ec529302669fc9f79c71c24065ba3435
 KS=efe2b3ced0d82d6b3051c45b9eca95b359a27108e1f0962365b9eec48b2bcb29
-WM=78e31beed4030bd584ab941752442e1ed46bfd9fbc250dcc9ebc8535570dfe6c
-DW=76f3642b1caba4791373fcf109da36a527ff3f9cbb4ee68f11f1e6d795ddcd35
+WMP=78e31beed4030bd584ab941752442e1ed46bfd9fbc250dcc9ebc8535570dfe6c
+F=$S2/FREEZE-k9.md
+WM=$(awk '$1=="BUILD"&&$2=="WM"{print $3}' $F); DW=$(awk '$1=="BUILD"&&$2=="DBGWM"{print $3}' $F)
+WF=$(awk '$1=="FILE"&&$2=="WM"{print $3}' $F); DF=$(awk '$1=="FILE"&&$2=="DBGWM"{print $3}' $F)
+nstr() { strings -a "$1" 2>/dev/null | grep -c -- "$2"; }
 K9=$HOME/spgemm-certified/spgemm_k9; K=src/spgemm_kernel_hash.cu
 git fetch -q origin
 echo "# date=$(date '+%F %T %z') head=$(git rev-parse HEAD) audit=$(git hash-object dialog/qa-051-freeze-audit.md) freeze=$(git hash-object $F)"
@@ -109,12 +114,14 @@ ck B08 release件没有写权限 "$(stat -c %A $K9 | grep -cx -- '-r.x[^w]*')" 1
 ck B09 清单写着提交 "$(has $F $KC)" yes
 ck B10 清单写着blob "$(has $F $KB)" yes
 ck B11 清单的release行 "$(awk '$1=="BUILD"&&$2=="release"{print $3}' $F)" $KS
-ck B12 清单的WM行 "$(awk '$1=="BUILD"&&$2=="WM"{print $3}' $F)" $WM
-ck B13 清单的DBGWM行 "$(awk '$1=="BUILD"&&$2=="DBGWM"{print $3}' $F)" $DW
+ck B12 清单的WM行是转储用的件 "$(printf '%s' "$WM" | grep -cE '^3ceffbfb9c293ad3c[0-9a-f]{47}$') $(sha "$WF")" "1 $WM"
+ck B13 清单的DBGWM行 "$(printf '%s' "$DW" | grep -cE '^0363a763287324e3[0-9a-f]{48}$') $(sha "$DF")" "1 $DW"
 ck B14 每个件都出自冻结的blob "$(awk -v b=$KB '$1=="BUILD"&&$4!=b' $F | wc -l)" 0
 REV=$(git log -1 --format=%cd --date=format-local:'%Y-%m-%d %H:%M' -- $K)
 ck B15 每个件编译时树是对的 "$(awk -v r="$REV" '$1=="BUILD"{t=$5" "$6; if (t !~ /^202[67]-[01][0-9]-[0-3][0-9] [0-9][0-9]:[0-9][0-9]$/ || t < "2026-12-23 00:00" || (t >= "2026-12-24 14:31" && t <= r)) n++} END{print n+0}' $F)" 0
 ck B16 构建记录里有sha256 "$(has $S2/BUILD-k9.md $KS)" yes
+ck B17 三个件里都没有k8与分支的开关 "$(for f in $K9 "$WF" "$DF"; do echo "$(nstr "$f" ESC128)$(nstr "$f" K5_EXACT)"; done | tr '\n' ' ')" "00 00 00 "
+ck B18 三个件里都有k9的开关 "$(for f in $K9 "$WF" "$DF"; do [ "$(nstr "$f" K3_DVETO)" -gt 0 ] && echo y; done | wc -l)" 3
 # 默认态
 L=$A/hood.default.log
 W=$(printf '%s\n' '[k2] CALL_ARENA=1' '[k2] DEVSCAN=1' '[k2] K3_DFRAC=50' '[k2] K3_DVETO=16' '[k2] K3_MID=1' '[k2] K4_TAIL=1' '[k2] TMPVAL_ZERO=0' '[mempool] MALLOC_ASYNC=ON(cudaMallocAsync + releaseThreshold=MAX)' '[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)' '[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)' | sort)
@@ -131,7 +138,7 @@ ck D03 六张表都是183行PASS "$(for t in def on poison; do awk -F, 'NR>1&&$5
 ck D04 电池比对的终行 "$(tail -1 $S2/k9_gate2_classify.txt | grep -c '^GATE2_CLASSIFY files=60 .* MM=0 .* OTHER=0 LINECOUNT_DIFF=0 MISSING=0$')" 1
 ck D05 电池比对首行写了两侧的件 "$(head -1 $S2/k9_gate2_classify.txt | grep -oE '[0-9a-f]{64}' | sort -u | wc -l)" 2
 ck D06 七阵重试段新旧相同 "$(for f in $S2/k9_gate2_retry/*.new.seg; do cmp -s $f ${f%.new.seg}.old.seg && echo y; done | wc -l)" 7
-ck D07 四阵真值判 "$(for m in Si41Ge41H72 std1_Jac3 Zd_Jac2 crankseg_2; do grep -qF $WM $VG/k9_pair/$m.txt && grep -x 'SUPP_VERDICT PASS' $VG/k9_pair/$m.txt; done | wc -l)" 4
+ck D07 四阵真值判 "$(for m in Si41Ge41H72 std1_Jac3 Zd_Jac2 crankseg_2; do grep -qF $WMP $VG/k9_pair/$m.txt && grep -x 'SUPP_VERDICT PASS' $VG/k9_pair/$m.txt; done | wc -l)" 4
 # 448 阵对真值
 T=$VG/k9_full448.csv
 HD=mat,tool,verdict,bin_sha256,n_dump,hdr_nnz,n_truth,n_S,n_extra,n_outside_S,n_missing,nonfinite_dump,nonfinite_truth,nonfinite_S,order_ok,nerr_present_max,nerr_missing_max,nerr_max,L1,L2,L3,NERR_MAX,dup_rows,printed_nnz,n_nan,n_inf,note
@@ -143,16 +150,16 @@ ck E05 清单写的分工与表相同 "$(grep '^TRUTH448 ' $F)" "TRUTH448 pair=$
 pack() { set -- $(grep "^$1 " $F); p=${2/#\~/$HOME}; [ -s "$p" ] && [ "$(stat -c %s "$p")" = "$3" ] && [ "$(sha "$p")" = "$4" ] && tar tf "$p" > /dev/null 2>&1 && echo ok || echo bad; }
 ck E06 原样输出的包 "$(pack RAW448)" ok
 # 计时链
-ck G01 dev11的文件齐 "$(for f in cards/dev11.json PREFLIGHT-dev11.md dev11.csv dev11.log dev11.watch.log dev11.judge.p-q0.txt dev11.judge.p0-q0.txt dev11.judge.p-p0.txt dev11_rawlogs.tar.gz POSTFLIGHT-dev11.md; do git cat-file -e HEAD:$S2/$f 2>/dev/null && echo y; done | wc -l)" 10
-ck G02 dev11的卡只换了run_id "$(python3 -I -c "import json; a=json.load(open('$S2/cards/dev10.json')); b=json.load(open('$S2/cards/dev11.json')); print(a.pop('run_id'), b.pop('run_id'), a==b)")" "dev10 dev11 True"
-ck G03 一次起跑跑到头 "$(grep -c '^# S2RUN meta' $S2/dev11.log) $(tail -1 $S2/dev11.log | grep -c '^S2RUN_DONE run_id=dev11 .*rows=130 .*leftover=(empty)')" "1 1"
-P=$(git log --diff-filter=A --format=%ct -- $S2/PREFLIGHT-dev11.md | tail -1); ST=$(date -d "$(head -1 $S2/dev11.log | sed -n 's/.* start=\([0-9-]* [0-9:]* [+0-9]*\) .*/\1/p')" +%s)
+ck G01 dev12的文件齐 "$(for f in cards/dev12.json PREFLIGHT-dev12.md dev12.csv dev12.log dev12.watch.log dev12.judge.p-q0.txt dev12.judge.p0-q0.txt dev12.judge.p-p0.txt dev12_rawlogs.tar.gz POSTFLIGHT-dev12.md; do git cat-file -e HEAD:$S2/$f 2>/dev/null && echo y; done | wc -l)" 10
+ck G02 dev12的卡只换了run_id "$(python3 -I -c "import json; a=json.load(open('$S2/cards/dev10.json')); b=json.load(open('$S2/cards/dev12.json')); print(a.pop('run_id'), b.pop('run_id'), a==b)")" "dev10 dev12 True"
+ck G03 一次起跑跑到头 "$(grep -c '^# S2RUN meta' $S2/dev12.log) $(tail -1 $S2/dev12.log | grep -c '^S2RUN_DONE run_id=dev12 .*rows=130 .*leftover=(empty)')" "1 1"
+P=$(git log --diff-filter=A --format=%ct -- $S2/PREFLIGHT-dev12.md | tail -1); ST=$(date -d "$(head -1 $S2/dev12.log | sed -n 's/.* start=\([0-9-]* [0-9:]* [+0-9]*\) .*/\1/p')" +%s)
 ck G04 PREFLIGHT先于起跑入库 "$([ -n "$P" ] && [ "$P" -lt "$ST" ] && echo yes || echo no)" yes
-ck G05 窗口里没有别的活 "$(wc -l < $S2/dev11.watch.log | awk '{print ($1>0)}') $(grep -vc 'other=0$' $S2/dev11.watch.log)" "1 0"
-python3 -I scripts/s2judge.py check $S2/dev11.csv dialog/qa-041-dev-list.csv > /tmp/fa_check.txt; ck G06 记录检查 "$? $(grep -c ': FAIL' /tmp/fa_check.txt)" "0 0"
-for p in "p q0" "p0 q0" "p p0"; do set -- $p; python3 -I scripts/s2judge.py dev $S2/dev11.csv dialog/qa-041-dev-list.csv $1 $2 > /tmp/fa_$1-$2.txt
-  ck G07.$1-$2 判NODIFF "$(grep -c "^DECISION $1/$2: NODIFF" /tmp/fa_$1-$2.txt)" 1
-  ck G08.$1-$2 重判与入库的相同 "$(grep '^DECISION' /tmp/fa_$1-$2.txt)" "$(grep "^DECISION $1/$2:" $S2/dev11.judge.$1-$2.txt)"; done
+ck G05 窗口里没有别的活 "$(wc -l < $S2/dev12.watch.log | awk '{print ($1>0)}') $(grep -vc 'other=0$' $S2/dev12.watch.log)" "1 0"
+python3 -I scripts/s2judge.py check $S2/dev12.csv dialog/qa-041-dev-list.csv > /tmp/fa_check.txt; ck G06 记录检查 "$? $(grep -c ': FAIL' /tmp/fa_check.txt)" "0 0"
+for p in "p q0" "p0 q0" "p p0"; do set -- $p; python3 -I scripts/s2judge.py dev $S2/dev12.csv dialog/qa-041-dev-list.csv $1 $2 > /tmp/fa_$1-$2.txt
+  ck G07.$1-$2 判NODIFF或ADOPT "$(grep -cE "^DECISION $1/$2: (NODIFF|ADOPT) " /tmp/fa_$1-$2.txt)" 1
+  ck G08.$1-$2 重判与入库的相同 "$(grep '^DECISION' /tmp/fa_$1-$2.txt)" "$(grep "^DECISION $1/$2:" $S2/dev12.judge.$1-$2.txt)"; done
 ck G09 整理三块在0.3-1带没有变慢 "$(grep '^DECISION p/p0:' /tmp/fa_p-p0.txt | grep -c "'0.3-1'")" 0
 ck G10 五次采纳的判词都在 "$(grep -hE '^DECISION (on/k|k4/p|m1/p|t1/p|cb/p): ADOPT' $S2/dev1.judge.txt $S2/dev4.judge.k4p.txt $S2/dev5.judge.m1p.txt $S2/dev6.judge.t1p.txt $S2/dev8.judge.cb-p.txt | wc -l)" 5
 ck G11 终场b的登记值 "$(grep -c 'GM=0.9089  (0.8584,0.9624)' $S2/dev8.judge.cb-p.txt)" 1
@@ -178,11 +185,11 @@ echo "FREEZE_AUDIT fail=$nfail"
 
 | `FREEZE-k9.md` 的栏 | 编号 | 要什么出处 |
 |---|---|---|
-| 1 件 | B01–B16 | git 里的提交与 blob；盘上的件；`BUILD-k9.md` |
+| 1 件 | B01–B18 | git 里的提交与 blob；盘上的件；`BUILD-k9.md` |
 | 2 默认态 | C01–C06 | `hood.default.log`；冻结提交的源码 |
 | 3 门 | D01–D07 | `k9_close_*`、`k9_supp_*` 的 log 与表；`k9_gate2_classify.txt`；`k9_gate2_retry/`；`k9_pair/` |
 | 4 正确性验证范围 | D01–D03、D07、E01–E06 | 三态 183 的表；`k9_full448.csv` 与原样输出的包 |
-| 5 计时链 | G01–G12 | dev1、4、5、6、8 的 judge；dev11 全套；`k9_item12.csv` |
+| 5 计时链 | G01–G12 | dev1、4、5、6、8 的 judge；dev12 全套；`k9_item12.csv` |
 | 6 已知事项 | H03、第五节第 2 条 | 每条自带出处 |
 | 7 归档与终场 | H05、J01–J04 | 归档包；`MANIFEST-B.md`；协议的清单 |
 | 写法 | A00–A02、H01、H02、H04、H06 | 清单自己 |
@@ -193,17 +200,17 @@ G10 里 `on/k` 那一条在 `dev1.judge.txt`，是 MALLOC_ASYNC 翻默认的依�
 
 写进 `compare/s2field/freeze_audit_k9/manual.md`，每条写"过"或"不过"，加依据。
 
-1. **件是从对的源码编的。** 你方写一句确认：release、WM、DBG、DBGWM 各件都由 blob 5da65b56 的源码编出；12-24 14:31（你方时间）之后，没有一个冻结用的件是从改过的树编的。同时说明 `0363a763287324e3` 是什么件：`compare/sc-amortize/JOBLOG.md` 12-25 17:14 一行把它写成"k9 件"，`BUILD-k9.md` 里没有它。写明它的种类、编译时刻、源码 blob，以及冻结证据里有没有用过它。过的条件：确认写了，而且它没有进冻结证据；进了，就要有自己的 `BUILD` 行并过 B14、B15。
-2. **已知事项写全。** 清单第 6 栏至少有这六条，各带出处：同件两跑的值不逐位相同，结构相同，已知的阵列名；3–10 带；dev9 与 dev11 的 0.3–1 带；qa-046 的两块不在冻结件里；12-23 午后那一轮门作废；大阵一节的两组选阵。少一条就是不过。
+1. **件是从对的源码编的。** 你方写一句确认：release、WM、DBG、DBGWM 各件都由 blob 5da65b56 的源码编出；12-24 14:31（你方时间）之后，没有一个冻结用的件是从改过的树编的。同时写明 WM 件为什么有两个：四阵真值（`k9_pair/`）用的是 78e31bee，448 阵用的是 3ceffbfb；DBGWM 也有两个（76f3642b、0363a763）。各写编译时刻与命令。过的条件：确认写了，四个都由 5da65b56 编出。
+2. **已知事项写全。** 清单第 6 栏至少有这六条，各带出处：同件两跑的值不逐位相同，结构相同，已知的阵列名；3–10 带；dev9 与 dev12 的 0.3–1 带；qa-046 的两块不在冻结件里；12-23 午后那一轮门作废；大阵一节的两组选阵。少一条就是不过。
 3. **448 阵转储的起止。** 写出起止时刻，与 `JOBLOG.md` 的各行对一遍。有交叠照实写，不算不过：这一遍判的是输出的值，不读时间。没写起止才是不过。
 
 ## 六、什么情形不能用这份
 
-- dev11 的 G07 或 G09 不过：k9 不请批。照 2026-12-24 修订第三节办，并立刻告诉我方。k8 的 blob、sha256、dev11 的比法、第 12 项都不同，要另一份审法。
+- dev12 的 G07 或 G09 不过：k9 不请批。`p0 q0` 判 ADOPT 不算不过：它只说明 k8 没有变慢。照 2026-12-24 修订第三节办，并立刻告诉我方。k8 的 blob、sha256、dev12 的比法、第 12 项都不同，要另一份审法。
 - 448 阵里有一阵真值 FAIL：停，报我方。不改阈值，不删行。
 - 判据本身看着写错了：不改，把那一行的输出原样发来。
 
-## 七、现在这份草稿要改的（blob 5e9b17ca，a5505373）
+## 七、最早那份草稿要改的（blob 5e9b17ca，a5505373；留作记录，后来改过的以脚本为准）
 
 | 栏 | 现在写的 | 问题 | 改成 |
 |---|---|---|---|

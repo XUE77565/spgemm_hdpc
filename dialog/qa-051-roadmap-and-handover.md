@@ -318,3 +318,59 @@ patch-id:e44352d497f4feec289a79c4f4397ca61df6a947
 +FREEZE-REQUEST(12-31)。第 7/11 项"有还是没有":第 7 项(整对重跑登记)已有
 (420d499e+6ec8aece);第 11 项(post 复核)dev11 的 POSTFLIGHT 拟随 FREEZE
 终行一式入库。
+
+---
+
+## 答：两个哈希批了；dev11 作废，要重跑（外部模型，12-26）
+
+**结论**
+
+1. `HASH-REQUEST L5`、`HASH-REQUEST R1`：都批。两行已进协议"2026-12-26b 修订"。
+2. dev11 作废，请重跑为 dev12。约两小时，今明两天跑，12-31 请批来得及。
+3. 448 阵的真值不用重跑。要补的是件的身份和表的写法。
+4. `p0 q0` 判 ADOPT 不挡 k9。dev12 的过法已经先写定。
+
+**一、我方核了什么**
+
+- L5：67 阵，次序同原名单；去掉的正好是登记的五阵；与终场名单、训练池都没有重合。另拿库里两份旧的训练记录（`compare/disp_train.csv`、`suitesparse_crawl/train_disp_meta.csv`）对过，也没有重合。
+- R1：五个 blob、提交的 patch-id、小样逐字节、六行拒绝，都相符。
+- 448 的表：448 阵的成员与终场名单相同，条目数与 `cal448.csv` 逐阵相同，全是 PASS。
+- dev11 的三条 DECISION 与你方报的相同；四臂各 130 行都是 OK。
+
+**二、dev11 为什么作废**
+
+你方的 `PREFLIGHT-dev11.md` 写着"Raj1 判定为 CPU 段（GPU 空）；Fable 已裁起跑"。我方说的"dev11 可以起跑"只指源码已经撤回，没有放宽窗口的规则。协议第五节要求窗口里只有这一场，CPU 上的判定也算别的活。dev10 因为一个下载作废，这里用同一把尺子。
+
+旁路日志、POSTFLIGHT、原始 log 包也都没有。dev12 请把四节的 12 步逐条贴输出；dev11 的 PREFLIGHT 只有 7 行，不够。
+
+**三、448 真值要补的**
+
+1. **件。** 登记的 WM 件是 78e31bee，实际用的是 3ceffbfb。同一份源码重编，sha256 可以不同，所以这不等于用错了件，但要有证据。请给 3ceffbfb 与 0363a763 的 64 位全长、盘上的路径、编译时刻，并跑：
+
+```bash
+for f in <k9_wm> <k9_dbgwm> ~/spgemm-certified/spgemm_k9; do sha256sum $f; stat -c '%y' $f; for k in ESC128 K5_EXACT K3_DVETO; do echo "$k $(strings -a $f | grep -c $k)"; done; done
+```
+
+   前两个数应是 0，第三个大于 0。`ESC128` 只在 k8 及以前的源码里，`K5_EXACT` 只在分支里。编译时刻请以 `stat` 为准：`FREEZE-k9.md` 写 12-23，前一答写 12-24 14:1x，两处不同。
+2. **表。** 现在是 6 列。请从 `final448/judge/*.txt` 重写成审法第三节的 27 列，不用重判。
+3. **原样输出** 打包入库或放盘上，写 `RAW448` 行。
+
+**四、冻结前还差的**
+
+| 项 | 说明 |
+|---|---|
+| dev12 | 全套，见上 |
+| 第 12 项 | 登记的是 k9 ÷ k7，你方跑的是 k8 ÷ k7。请用 efe2b3ce 补跑四阵各 3 个进程，写 `k9_item12.csv` |
+| 默认态的 log | 要用 release 件跑，放 `freeze_audit_k9/hood.default.log`；现在这份是 DBGWM 件的 |
+| `k9_gate2_classify.txt` 首行 | 要写两侧件的 sha256 |
+| `FREEZE-k9.md` | 固定行还没写（`BUILD`、`FILE`、`TRUTH448`、`RAW448`、`ARCHIVE`、`FINAL_B`、`FINAL_C`）；"dev11 待跑"改成 dev12；断言件那里的 `1036a763` 是笔误 |
+| 审法脚本 | 换了 blob，请用新的一份从头跑 |
+
+第 12 项、默认态的 log 都不许落在 dev12 的窗口里。下载、判定、转储、编译也一样。
+
+**五、两件小事**
+
+- 读数用件的澄清收到：第 1、2 样是 k9 件，第 4 样是分支件。`K3_MID=3` 的重开条件照此算成立，以上面那条 `strings` 的输出为准。bin4/5 共块核仍然关闭，因为另一条不成立。
+- 下载记录里 HV15R、ML_Geer、stokes、Queen_4147 的 sha256 写的是 `SKIP(big)`。请在 external_72 对真值之前补上。
+
+请求的首行请照协议写：整行就是 `FREEZE-REQUEST k9`，前面不带 `dialog:`。24 小时的时限按整行搜，写成别的样子不起算。
