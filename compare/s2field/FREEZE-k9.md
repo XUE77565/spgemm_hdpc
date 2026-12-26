@@ -6,19 +6,28 @@
 
 - 源 commit 链:k7(1f24f1af)→k8 三开关翻默认(afebccb1)→k9 三刀
   (t2/ESC/RETRY2 各一 commit,合件 1043bbb0);src blob =
-  5da65b56ec529302669fc9f79c71c24065ba3435(git hash-object,main 分支)
+  5da65b56ec529302669fc9f79c71c24065ba3435(git hash-object;commit 1043bbb0;
+  main 撤回三刀后(99d04ae7)两者相同)
 - release 件:~/spgemm-certified/spgemm_k9,sha256 =
-  efe2b3ced0d82d6b3051c45b9eca95b359a27108e1f0962365b9eec48b2bcb29,权限 775
+  efe2b3ced0d82d6b3051c45b9eca95b359a27108e1f0962365b9eec48b2bcb29,权限 555
+  (chmod a-w 于 12-26,审法七节)
+- WM/DBGWM 件(BUILD 三行):
+  k9_wm   sha256=3ceffbfb9c293ad3c…(final_chain 12-23 编,src=5da65b56)
+  k9_dbgwm sha256=0363a763287324e3…(同上;即 JOBLOG 那行的件)
 - 构建记录:compare/s2field/BUILD-k9.md(commit+patch-id/make+nvcc/sha+权限/门终行)
 
 ## 2. 默认态
 
-- 断言阵:hood(DBG 件,/tmp/k8_dbg 与 k9 同法)——指示行 `[mempool] host pinned
-  arena ready: 8192 MB (USE_MEMPOOL=ON)`、`[mempool] device arena OFF`、
-  `[k2] DEVSCAN=1`、`[mempool] MALLOC_ASYNC=ON`、`[k2] CALL_ARENA=1`、
-  `[k2] K4_TAIL=1`、`[k2] K3_DVETO=16`、`[k2] K3_DFRAC=50`、`[k2] K3_MID=1`
-- 逃生门:K3_RETRYCS=0/K3_DVETO=0/K3_DFRAC=0/K4_TAIL=0/RTABLE=0/HH_CENSUS=0
-  /ESC_K=0/COMPACT_FLAT=0 等(全部 =0 逃生态断言过零逃逸,见 k8/k9 门1)
+- 断言阵:hood,件=k9_dbgwm(1036a763),log 入库 compare/s2field/hood.default.log,
+  十行指示行原样(与 mid3/hood.off.r1.log 相同):
+  `[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)`
+  `[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)`
+  `[k2] DEVSCAN=1` `[mempool] MALLOC_ASYNC=ON(cudaMallocAsync + releaseThreshold=MAX)`
+  `[k2] CALL_ARENA=1` `[k2] K4_TAIL=1` `[k2] K3_DVETO=16` `[k2] K3_DFRAC=50`
+  `[k2] TMPVAL_ZERO=0` `[k2] K3_MID=1`
+- 逃生门九个逐列:K3_RETRYCS=0、K3_DVETO=0、K3_DFRAC=0、K4_TAIL=0、RTABLE=0、
+  HH_CENSUS=0、ESC_K=0、COMPACT_FLAT=0(以上=0 关)、TMPVAL_ZERO=1(注意:此开关
+  逃生值是 1)。逃生态断言见 k8/k9 门1
 - 不再读的开关:RETRY2、ESC64、ESC128、K4_CFT_MAX;K4_TAIL 第 2 位(=2 同 0,
   =3 同 1)
 
@@ -26,12 +35,14 @@
 
 - 门1(两态编+指纹+逃生态):BUILD-k9.md 门 1 节
 - 门2(数组门+电池):k8 数组门(逃生态≡k7 默认、默认≡k7+cb 逐位)在
-  k8_gates.log→已入 k9_mishap_archive 关联说明;k9 电池 GATE2_SORTED
-  files=60 DIFF=0(compare/s2field/k9_gate2_classify.txt:OTHER=0)
+  k8 数组门 log 已入库 compare/s2field/k8_gates.log;
+  k9 电池两个终行分开引:GATE2_SORTED files=60 DIFF=0 在 k9_gate2.txt;
+  GATE2_CLASSIFY files=60 OTHER=0 LINECOUNT_DIFF=0 在 k9_gate2_classify.txt
 - 门2 补(整理刀三块各自):t2/ESC 三阵多态 DUMP(cmp 全同)+RETRY2 四真值
   PASS+七阵段 SAME(compare/s2field/k9_gate2_retry/、s2valgate/k9_pair/)
-- 门3(三态 183×3):compare/s2valgate/k9_close_*/k9_supp_*(clean 重跑,
-  18176189;午后作废轮见 k9_mishap_archive)
+- 门3(三态 183×3):compare/s2valgate/k9_close_def.log、k9_close_on.log、k9_close_poison.log、
+  k9_close_supp_def.csv、k9_close_supp_on.csv、k9_close_supp_poison.csv
+  (干净重跑,commit 18176189;作废轮说明 k9_mishap_archive/README.md)
 
 ## 4. 正确性验证范围
 
@@ -39,11 +50,12 @@
 - 448 阵全集对真值:compare/s2valgate/k9_full448.csv(待填:448/448 PASS,
   pair/verify_fast 分布+nan/inf=0;判定过程 rows2.csv+judge/*.txt 在
   spgemm-scratch/final448,收口后入库存档)
-- 两条路互证无独立真值的阵:无(448 全集判后此行为空)
+- 两条路互证无独立真值的阵:待 448 表出后填(Raj1 在途)
 
 ## 5. 计时链
 
-- k4(修事故)→dev4 ADOPT −6.55%;MALLOC_ASYNC 翻默认
+- k4(修事故)→dev4 ADOPT −6.55%;MALLOC_ASYNC 翻默认出处
+  compare/s2field/dev1.judge.txt 的 DECISION 行
 - 刀③ m1+t1:dev5 m1p ADOPT −1.34%/dev6 t1p ADOPT −1.37%(k6/k7)
 - cb 三开关:dev8 cb/p ADOPT −1.86%(k8,commit afebccb1)
 - 整理三刀:dev9 p/p0 NODIFF+dev10(作废,协议五节)+**dev11 待跑**
