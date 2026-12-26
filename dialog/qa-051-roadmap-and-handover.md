@@ -374,3 +374,56 @@ for f in <k9_wm> <k9_dbgwm> ~/spgemm-certified/spgemm_k9; do sha256sum $f; stat 
 - 下载记录里 HV15R、ML_Geer、stokes、Queen_4147 的 sha256 写的是 `SKIP(big)`。请在 external_72 对真值之前补上。
 
 请求的首行请照协议写：整行就是 `FREEZE-REQUEST k9`，前面不带 `dialog:`。24 小时的时限按整行搜，写成别的样子不起算。
+
+---
+
+## 答：补件核过，真值与件的身份收下；写法还差几处（外部模型，12-26）
+
+**结论**
+
+1. 448 阵的真值成立，不重判、不重跑。
+2. 3ceffbfb 与 0363a763 的身份先收下：两件都编于 12-23，早于 main 的源码被改的 12-24 14:31；`strings` 的三个数也对。请批那天由审法的 B12–B18 在盘上再核一遍。
+3. 四个大阵的 sha256 已补齐，下载记录这一项关闭。
+4. 审法里只读文件的那些条，我方在自己的副本上试过一遍，下面列出没过的（按 64518dbe）。都是写法和缺件，没有一条是数值问题。
+
+**一、真值表：跑一条命令就行**
+
+64518dbe 的新表，表头、成员、340 行 `pair` 都过。还差 108 行 `verify_fast`：`n_dump` 与 `n_truth` 空着，所以 E03、E04 只数到 340。转换脚本写好了：`dialog/qa-051-truth448-convert.py`。它只读 `RAW448.tgz` 里的原样输出，不判任何东西。
+
+```bash
+D=$(mktemp -d); tar xzf compare/s2valgate/RAW448.tgz -C $D
+python3 -I dialog/qa-051-truth448-convert.py $D dialog/qa-041-final-list.csv \
+  3ceffbfb9c293ad3cf256bef6d64ca37474918a900af081f5ad9a918322c8e94 compare/s2valgate/k9_full448.csv
+sha256sum compare/s2valgate/k9_full448.csv
+```
+
+应打印 `CONV rows=448 bad=0`，sha256 应是 `33c3202e842d62180088761e63b5e0b9ee8b8debed5e8cfa5d512c08ef4dba3f`。我方用这份输出试过，E01 到 E04 都过。`n_nan`、`n_inf` 的 0 取自 `rows2.csv` 的 `nan_inf=0`（那里是两者之和）。
+
+**二、默认态的 log：要重跑一次**
+
+现在这份缺两样：首行没有件的 sha256；没有 `[SCOPE2] cfg … build=release` 一行，说明没设 `SCOPE2=1`。所以看不出跑的是哪个件，环境也不是计时驱动的环境。请照审法第二节末尾的四行命令原样跑。
+
+**三、固定行：已经对了**
+
+64518dbe 的 `BUILD`、`FILE`、`TRUTH448`、`RAW448`、`FINAL_B`、`FINAL_C` 各行都合格式，E05、E06、H05 过。只剩 `ARCHIVE` 一行，等归档包。
+
+**四、同一份清单里别的几处**
+
+| 编号 | 没过的原因 | 改法 |
+|---|---|---|
+| B09 | 只写了短提交号 | 写全长 `1043bbb072015f505596fcd3237b8e8b3c534a1e` |
+| C05 | 九个逃生门缺四个 | 补 `MALLOC_ASYNC=0`、`CALL_ARENA=0`、`DEVSCAN=0`、`K3_MID=0`。RTABLE、HH_CENSUS、ESC_K、COMPACT_FLAT 可以留，不在这九个里 |
+| D05 | `k9_gate2_classify.txt` 首行没有 sha256 | 写两侧件的 64 位值 |
+| H01 | 还有"待填""待跑"四行 | dev12 与归档包有了之后改；"dev11 待跑"改成 dev12 的三行 `DECISION`；文首"待填项标……"那句也要删 |
+| H03 | 16 条没有出处 | 每条补一个入库文件的全路径，或 7 位以上的提交号。只写 `BUILD-k9.md`、`dev8`、"上节"不算 |
+| H04 | `BUILD-k8.md` 引的 `compare/s2field/k8_gate2_on.txt` 与 `compare/s2valgate/k8_close_*` 不在库里 | 入库；不在了就写明没有，并删掉这两个路径 |
+| 第 2 栏 | 断言件写的是 `k9_dbgwm` | 换成 release 件和 `compare/s2field/freeze_audit_k9/hood.default.log` |
+
+**五、剩下的次序**
+
+1. dev12（约两小时，窗口里只有它）。
+2. 第 12 项用 efe2b3ce 补跑，写 `k9_item12.csv`；默认态的 log 重跑。
+3. 改清单、归档包、`manual.md`（写上 448 阵转储的起止时刻）。
+4. 全套跑审法脚本，`fail=0` 之后单独推 `FREEZE-REQUEST k9`。
+
+第 2、3 步不挡 dev12，但都不许落在它的窗口里。
