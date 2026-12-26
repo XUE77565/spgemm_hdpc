@@ -1,0 +1,314 @@
+qa-051 附(协议修订 2026-12-24 第四节第 5 条的 R1):external_72 一场的报法。只新增文件,不改任何已有文件。
+验收步骤在 dialog/qa-051-roadmap-and-handover.md 我方的答里。基 = main@a5505373,或之后 scripts/s2judge.py 仍是 D2(f48996ab)的任何提交。
+应用后五个 blob(git hash-object)应为:
+  scripts/ext72_report.py               07dc4cfe074eafb7471a1e9707af59a3197ecbea   ← R1
+  dialog/qa-051-selftest/list.csv       c6c97fcbfa436d9153f95acd1fdebd3619c9243a
+  dialog/qa-051-selftest/run.csv        247c7d3e8c65221a933b6c60b65c4a2ec633a60c
+  dialog/qa-051-selftest/truth.csv      cfbbacd462ee0fe39122f097b67c45714637c887
+  dialog/qa-051-selftest/expect.txt     2dfd7a6ef3c72b538e8b06d6af1e6c73ce895f88
+patch-id(git patch-id --stable):e44352d497f4feec289a79c4f4397ca61df6a947
+ext72_report.py   读三个 csv:一场的读数、清过的名单、对真值的表。表头逐字核,有一处不合就不出数,退出码 2,末行写原因。
+                  记录检查与 mean、se 用 scripts/s2judge.py 的 check、valid_d、stats(导入,不改它)。
+                  出:逐阵全表;两臂各自的失败数;下不到、验不动的阵数;两臂都 OK 且真值 PASS 的阵上不加权的 mean(d) ± 2se。
+                  不出赢输;不因读数大小去掉任何一行。
+qa-051-selftest/  8 阵的合成小样,不是测量数据。expect.txt 出自我方另写的一份算式(Decimal,不导入库里任何脚本),MEAN 一行另用 awk 复算过。
+这个脚本没有在我方机器上运行过。核过的:git apply --check;应用到库外拷贝后的五个 blob;语法解析(ast.parse,不执行);
+没有未定义的名字;csv 的表头与 s2run.py 写的、真值表的 SUPP 各列与 s2_valgate_supp.py 的 COLS 逐个相同。
+输出与 expect.txt 不同时,错的可能是脚本,也可能是期望文件:把输出原样发来,不改补丁,用 git apply -R 退回。
+
+diff --git a/dialog/qa-051-selftest/expect.txt b/dialog/qa-051-selftest/expect.txt
+new file mode 100644
+index 00000000..2dfd7a6e
+--- /dev/null
++++ b/dialog/qa-051-selftest/expect.txt
+@@ -0,0 +1,26 @@
++
++== 逐阵全表(制表符分列;used = 进不进平均数;d = ln(new ÷ ocn),两臂都 OK 就写)
++ROW	row	mat	new_status	new_ms	new_nproc	ocn_status	ocn_ms	ocn_nproc	truth	tool	d	used
++ROW	0	x0	OK	2.0000	1	OK	2.5000	1	PASS	pair	-0.2231	1
++ROW	1	x1	OK	0.5000	5	OK	0.4000	5	PASS	pair	+0.2231	1
++ROW	2	x2	TIMEOUT	-	0	OK	3.0000	1	PASS	verify_fast	-	0
++ROW	3	x3	OK	5.0000	1	OK	4.0000	1	UNVERIFIED	-	+0.2231	0
++ROW	4	x4	RC=1	-	0	ERR:CONVERT:CalledProcessError	-	0	NOFILE	-	-	0
++ROW	5	x5	OK	10.0000	1	OK	360.0000	1	PASS	verify_fast	-3.5835	1
++ROW	6	x6	OK	30.0000	1	OK	24.0000	1	PASS	pair	+0.2231	1
++ROW	7	x7	OK	7.0000	1	NOPROF	-	0	PASS	pair	-	0
++
++== 计数
++COUNT 名单 8 阵
++COUNT new 臂失败 2(其中下不到的阵 1):RC=1 ×1, TIMEOUT ×1
++COUNT ocn 臂失败 2(其中下不到的阵 1):ERR:CONVERT:CalledProcessError ×1, NOPROF ×1
++COUNT 下不到 1
++COUNT 验不动 1
++COUNT 真值 PASS 6(按工具:pair ×4, verify_fast ×2)
++COUNT 真值所用的件 abababababababababababababababababababababababababababababababab
++COUNT 条目数对不上 1(new 臂的 C_nnz 对真值转储的条目数;只列出,不去行)
++WARN x6 C_nnz=999 n_dump=106
++
++== 平均数:两臂都 OK 且真值 PASS 的阵,不加权。一场,不出赢输
++MEAN n=4 mean(d)=-0.8401 2se=1.8410 即 new÷ocn 的 GM=0.4317 (0.0685,2.7208)
++EXT72_DONE rows=8 used=4
+diff --git a/dialog/qa-051-selftest/list.csv b/dialog/qa-051-selftest/list.csv
+new file mode 100644
+index 00000000..c6c97fcb
+--- /dev/null
++++ b/dialog/qa-051-selftest/list.csv
+@@ -0,0 +1,9 @@
++mat,mtx_path,role,ocn_1015_ms,band,band_pop,subset
++x0,/nonexistent/x0.mtx,sample,,,,external72
++x1,/nonexistent/x1.mtx,sample,,,,external72
++x2,/nonexistent/x2.mtx,sample,,,,external72
++x3,/nonexistent/x3.mtx,sample,,,,external72
++x4,/nonexistent/x4.mtx,sample,,,,external72
++x5,/nonexistent/x5.mtx,sample,,,,external72
++x6,/nonexistent/x6.mtx,sample,,,,external72
++x7,/nonexistent/x7.mtx,sample,,,,external72
+diff --git a/dialog/qa-051-selftest/run.csv b/dialog/qa-051-selftest/run.csv
+new file mode 100644
+index 00000000..247c7d3e
+--- /dev/null
++++ b/dialog/qa-051-selftest/run.csv
+@@ -0,0 +1,9 @@
++run_id,drv_blob,card_blob,row,mat,start_ts,order,new_status,new_ms,new_nproc,new_r1,new_min,new_median,new_call,new_in,new_out,new_scan,new_uploads,new_C_nnz,ocn_status,ocn_ms,ocn_nproc,ocn_r1,ocn_min,ocn_N,ocn_iterlines
++x72self,dddddddddddddddd,cccccccccccccccc,0,x0,2026-01-01 00:00:00,new>ocn,OK,2.0000,1,2.000000,2.0000,,,,,,,100,OK,2.5000,1,2.500000,2.5000,10,20
++x72self,dddddddddddddddd,cccccccccccccccc,1,x1,2026-01-01 00:01:00,ocn>new,OK,0.5000,5,0.500000,0.5000,,,,,,,101,OK,0.4000,5,0.400000,0.4000,10,20
++x72self,dddddddddddddddd,cccccccccccccccc,2,x2,2026-01-01 00:02:00,new>ocn,TIMEOUT,,0,,,,,,,,,,OK,3.0000,1,3.000000,3.0000,10,20
++x72self,dddddddddddddddd,cccccccccccccccc,3,x3,2026-01-01 00:03:00,ocn>new,OK,5.0000,1,5.000000,5.0000,,,,,,,103,OK,4.0000,1,4.000000,4.0000,10,20
++x72self,dddddddddddddddd,cccccccccccccccc,4,x4,2026-01-01 00:04:00,new>ocn,RC=1,,0,,,,,,,,,,ERR:CONVERT:CalledProcessError,,0,,,,
++x72self,dddddddddddddddd,cccccccccccccccc,5,x5,2026-01-01 00:05:00,ocn>new,OK,10.0000,1,10.000000,10.0000,,,,,,,105,OK,360.0000,1,360.000000,360.0000,10,20
++x72self,dddddddddddddddd,cccccccccccccccc,6,x6,2026-01-01 00:06:00,new>ocn,OK,30.0000,1,30.000000,30.0000,,,,,,,999,OK,24.0000,1,24.000000,24.0000,10,20
++x72self,dddddddddddddddd,cccccccccccccccc,7,x7,2026-01-01 00:07:00,ocn>new,OK,7.0000,1,7.000000,7.0000,,,,,,,107,NOPROF,,0,,,,
+diff --git a/dialog/qa-051-selftest/truth.csv b/dialog/qa-051-selftest/truth.csv
+new file mode 100644
+index 00000000..cfbbacd4
+--- /dev/null
++++ b/dialog/qa-051-selftest/truth.csv
+@@ -0,0 +1,9 @@
++mat,tool,verdict,bin_sha256,n_dump,hdr_nnz,n_truth,n_S,n_extra,n_outside_S,n_missing,nonfinite_dump,nonfinite_truth,nonfinite_S,order_ok,nerr_present_max,nerr_missing_max,nerr_max,L1,L2,L3,NERR_MAX,dup_rows,printed_nnz,n_nan,n_inf,note
++x0,pair,PASS,abababababababababababababababababababababababababababababababab,100,100,100,100,0,0,0,0,0,0,1,1e-15,0.0,1e-15,,,,,,,,,
++x1,pair,PASS,abababababababababababababababababababababababababababababababab,101,101,101,101,0,0,0,0,0,0,1,1e-15,0.0,1e-15,,,,,,,,,
++x2,verify_fast,PASS,abababababababababababababababababababababababababababababababab,102,,102,,,,,,,,,,,,0,0,0,nan,0,102,0,0,
++x3,,UNVERIFIED,,,,,,,,,,,,,,,,,,,,,,,,out of memory in both tools
++x4,,NOFILE,,,,,,,,,,,,,,,,,,,,,,,,download failed
++x5,verify_fast,PASS,abababababababababababababababababababababababababababababababab,105,,105,,,,,,,,,,,,0,0,3,2.000e-15,0,105,0,0,
++x6,pair,PASS,abababababababababababababababababababababababababababababababab,106,106,106,106,0,0,0,0,0,0,1,1e-15,0.0,1e-15,,,,,,,,,
++x7,pair,PASS,abababababababababababababababababababababababababababababababab,107,107,107,107,0,0,0,0,0,0,1,1e-15,0.0,1e-15,,,,,,,,,
+diff --git a/scripts/ext72_report.py b/scripts/ext72_report.py
+new file mode 100644
+index 00000000..07dc4cfe
+--- /dev/null
++++ b/scripts/ext72_report.py
+@@ -0,0 +1,213 @@
++#!/usr/bin/env python3
++"""ext72_report.py —— external_72 一场的报法(协议 dialog/qa-041-protocol.md 修订 2026-12-24 第四节第 5 条)。只读三个 csv,只用标准库。
++
++  python3 -I scripts/ext72_report.py <run.csv> <list.csv> <truth.csv>
++
++run.csv   scripts/s2run.py 写的那一场,order = new>ocn,rotate = true。
++list.csv  清过的名单。列与 L2 逐字相同;role = sample,subset = external72,mtx_path 是绝对路径,
++          ocn_1015_ms、band、band_pop 三列都空。下不到的阵留在名单里。
++truth.csv 冻结件对真值的结果,名单里每阵恰一行,次序不限。表头见 TRUTH_COLS。
++          verdict:PASS | FAIL | UNVERIFIED(验不动)| NOFILE(下不到)。
++          tool:pair | verify_fast;NOFILE 留空,UNVERIFIED 可留空。UNVERIFIED、NOFILE 的 note 写原因。
++          pair 填 n_dump…nerr_max(SUPP 行原样);verify_fast 填 n_dump、n_truth、L1…n_inf;不适用的格留空。
++          verify_fast 判 PASS(nerr) 的,verdict 写 PASS,L3 与 NERR_MAX 照抄。
++
++报什么:逐阵全表(两臂的读数与状态、真值判词);两臂各自的失败数;下不到、验不动的阵数;
++        两臂都 OK 且真值 PASS 的阵上,d = ln(new ÷ ocn) 的不加权 mean(d) ± 2se。
++不出赢输。只有一场,不判"不稳":两臂都 OK 且真值 PASS 的行全进平均数,不因读数大小去掉任何一行。
++记录检查与 mean、se 的算法用同目录的 s2judge.py(check、valid_d、stats),不另写一份。
++
++出了数:退出码 0,末行 EXT72_DONE …。任何一条 CHECK 是 FAIL:不出数,退出码 2,末行 EXT72_REFUSE reason=<原因>:
++  LIST(名单格式)、RUN(csv 格式或记录检查)、TRUTH(真值表格式,或判词与它自己的数对不上)、
++  MISMATCH(真值表写下不到、csv 里却有读数)、TRUTH_FAIL(有阵判 FAIL,协议:停下报)。
++"""
++import csv, math, os, re, sys
++
++sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
++import s2judge as J
++
++LIST_COLS = ['mat', 'mtx_path', 'role', 'ocn_1015_ms', 'band', 'band_pop', 'subset']
++RUN_COLS = ['run_id', 'drv_blob', 'card_blob', 'row', 'mat', 'start_ts', 'order',
++            'new_status', 'new_ms', 'new_nproc', 'new_r1', 'new_min',
++            'new_median', 'new_call', 'new_in', 'new_out', 'new_scan', 'new_uploads', 'new_C_nnz',
++            'ocn_status', 'ocn_ms', 'ocn_nproc', 'ocn_r1', 'ocn_min', 'ocn_N', 'ocn_iterlines']
++SUPP_COLS = ['n_dump', 'hdr_nnz', 'n_truth', 'n_S', 'n_extra', 'n_outside_S', 'n_missing',
++             'nonfinite_dump', 'nonfinite_truth', 'nonfinite_S', 'order_ok',
++             'nerr_present_max', 'nerr_missing_max', 'nerr_max']          # = s2_valgate_supp.py 的 COLS
++FAST_COLS = ['L1', 'L2', 'L3', 'NERR_MAX', 'dup_rows', 'printed_nnz', 'n_nan', 'n_inf']
++TRUTH_COLS = ['mat', 'tool', 'verdict', 'bin_sha256'] + SUPP_COLS + FAST_COLS + ['note']
++VERDICTS = ['PASS', 'FAIL', 'UNVERIFIED', 'NOFILE']
++LINE = 1e-10
++ORDERS = ['new>ocn', 'ocn>new']     # s2run.py 的 rotate:两臂的两种次序按行号轮换
++
++
++def chk(name, bad, detail=''):
++    """bad:不合的说明(列表),空 = PASS。"""
++    print(f'CHECK ext72 {name}: {"FAIL" if bad else "PASS"} {"; ".join(bad[:5]) if bad else detail}')
++    return not bad
++
++
++def refuse(reason):
++    print(f'EXT72_REFUSE reason={reason}')
++    return 2
++
++
++def read(path, cols, name):
++    """表头必须逐字相同,每行的格数必须与表头相同。不合返回 None。"""
++    with open(path, newline='', encoding='utf-8') as f:
++        rows = list(csv.reader(f))
++    head = rows[0] if rows else []
++    bad = []
++    if head != cols:
++        bad.append(f'表头不符:应为 {",".join(cols)};实为 {",".join(head)}')
++    else:
++        bad = [f'第 {i} 行 {len(r)} 格,应为 {len(cols)}' for i, r in enumerate(rows[1:], 2) if len(r) != len(cols)]
++        if len(rows) < 2:
++            bad.append('没有数据行')
++    if not chk(name, bad, f'{len(rows) - 1} 行'):
++        return None
++    return [dict(zip(cols, r)) for r in rows[1:]]
++
++
++def list_bad(rows):
++    bad = []
++    seen = set()
++    for e in rows:
++        m = e['mat']
++        if not m or m in seen:
++            bad.append(f'{m or "(空名)"} 重复或为空')
++        seen.add(m)
++        if e['role'] != 'sample' or e['subset'] != 'external72':
++            bad.append(f'{m} role={e["role"]} subset={e["subset"]}')
++        if e['ocn_1015_ms'] or e['band'] or e['band_pop']:
++            bad.append(f'{m} 的 ocn_1015_ms、band、band_pop 应为空')
++        if not e['mtx_path'].startswith('/'):
++            bad.append(f'{m} 的 mtx_path 不是绝对路径')
++    return bad
++
++
++def is0(t, keys):
++    return all(t[k] == '0' for k in keys)
++
++
++def pass_ok(t):
++    """判 PASS 的一行,它自己的数撑不撑得住(线同 s2_valgate_supp.py 与 verify_fast.py,另要 nan、inf 都是 0)。"""
++    if t['tool'] == 'pair':
++        e = J.fnum(t['nerr_max'])
++        return (is0(t, ['nonfinite_dump', 'nonfinite_truth', 'nonfinite_S']) and t['order_ok'] == '1'
++                and e is not None and 0 <= e <= LINE and t['n_dump'].isdigit())
++    e = J.fnum(t['NERR_MAX'])
++    return (is0(t, ['L1', 'L2', 'dup_rows', 'n_nan', 'n_inf']) and t['n_dump'].isdigit() and t['printed_nnz'] == t['n_dump']
++            and (t['L3'] == '0' or (t['L3'].isdigit() and e is not None and 0 <= e <= LINE)))
++
++
++def truth_bad(rows, mats):
++    bad = []
++    names = [t['mat'] for t in rows]
++    if len(set(names)) != len(names):
++        bad.append('有重复的阵')
++    if set(names) != set(mats):
++        bad.append(f'缺 {sorted(set(mats) - set(names))[:5]} 多 {sorted(set(names) - set(mats))[:5]}')
++    shas = {t['bin_sha256'] for t in rows if t['verdict'] in ('PASS', 'FAIL')}
++    if len(shas) > 1:
++        bad.append(f'判过的行出自不止一个件:{sorted(shas)[:3]}')
++    for t in rows:
++        m, v = t['mat'], t['verdict']
++        if v not in VERDICTS:
++            bad.append(f'{m} verdict={v}')
++        elif v in ('PASS', 'FAIL'):
++            if t['tool'] not in ('pair', 'verify_fast'):
++                bad.append(f'{m} tool={t["tool"]}')
++            elif not re.fullmatch(r'[0-9a-f]{64}', t['bin_sha256']):
++                bad.append(f'{m} bin_sha256 不是 64 位')
++            elif v == 'PASS' and not pass_ok(t):
++                bad.append(f'{m} 判 PASS,但它的数不合判据')
++        else:
++            if not t['note']:
++                bad.append(f'{m} {v} 没有写原因')
++            if v == 'NOFILE' and t['tool']:
++                bad.append(f'{m} NOFILE 却有 tool={t["tool"]}')
++    return bad
++
++
++def tally(vals):
++    c = {}
++    for v in vals:
++        c[v] = c.get(v, 0) + 1
++    return ', '.join(f'{k} ×{c[k]}' for k in sorted(c)) or '无'
++
++
++def report(run_path, list_path, truth_path):
++    raw = read(list_path, LIST_COLS, 'list_format')
++    if raw is None or not chk('list_rows', list_bad(raw), f'{len(raw)} 阵'):
++        return refuse('LIST')
++    if read(run_path, RUN_COLS, 'run_format') is None:
++        return refuse('RUN')
++    lst, rows = J.load_list(list_path), J.load_run(run_path)
++    ok, _ = J.check(rows, lst, 'run')
++    ok = chk('rotate', [f'第 {i} 行 order={r["order"]}' for i, r in enumerate(rows) if r['order'] != ORDERS[i % 2]],
++             '两种臂序按行号轮换') and ok
++    if not ok:
++        return refuse('RUN')
++    tr = read(truth_path, TRUTH_COLS, 'truth_format')
++    if tr is None or not chk('truth_rows', truth_bad(tr, [e['mat'] for e in lst]), f'{len(tr)} 阵'):
++        return refuse('TRUTH')
++    T = {t['mat']: t for t in tr}
++    if not chk('nofile_vs_run', [f'{r["mat"]} 写下不到,csv 里却有 OK 的臂' for r in rows
++                                 if T[r['mat']]['verdict'] == 'NOFILE' and 'OK' in (r['new_status'], r['ocn_status'])]):
++        return refuse('MISMATCH')
++    if not chk('truth_fail', [f'{t["mat"]} 判 FAIL({t["tool"]})' for t in tr if t['verdict'] == 'FAIL'], '没有判 FAIL 的阵'):
++        return refuse('TRUTH_FAIL')
++
++    print('\n== 逐阵全表(制表符分列;used = 进不进平均数;d = ln(new ÷ ocn),两臂都 OK 就写)')
++    print('\t'.join(['ROW', 'row', 'mat', 'new_status', 'new_ms', 'new_nproc', 'ocn_status', 'ocn_ms', 'ocn_nproc',
++                     'truth', 'tool', 'd', 'used']))
++    ds, diff = [], []
++    for r in rows:
++        t = T[r['mat']]
++        d = J.valid_d(r, 'new', 'ocn')
++        used = d is not None and t['verdict'] == 'PASS'
++        if used:
++            ds.append(d)
++        if r['new_status'] == 'OK' and t['verdict'] == 'PASS' and r['new_C_nnz'] != t['n_dump']:
++            diff.append((r['mat'], r['new_C_nnz'], t['n_dump']))
++        print('\t'.join(['ROW', r['row'], r['mat'], r['new_status'], r['new_ms'] or '-', r['new_nproc'],
++                         r['ocn_status'], r['ocn_ms'] or '-', r['ocn_nproc'],
++                         t['verdict'], t['tool'] or '-', '-' if d is None else f'{d:+.4f}', '1' if used else '0']))
++
++    print('\n== 计数')
++    print(f'COUNT 名单 {len(rows)} 阵')
++    for a in ('new', 'ocn'):
++        bad = [r for r in rows if r[a + '_status'] != 'OK']
++        nof = sum(T[r['mat']]['verdict'] == 'NOFILE' for r in bad)
++        print(f'COUNT {a} 臂失败 {len(bad)}(其中下不到的阵 {nof}):{tally(r[a + "_status"] for r in bad)}')
++    print(f'COUNT 下不到 {sum(t["verdict"] == "NOFILE" for t in tr)}')
++    print(f'COUNT 验不动 {sum(t["verdict"] == "UNVERIFIED" for t in tr)}')
++    print(f'COUNT 真值 PASS {sum(t["verdict"] == "PASS" for t in tr)}(按工具:{tally(t["tool"] for t in tr if t["verdict"] == "PASS")})')
++    print(f'COUNT 真值所用的件 {" ".join(sorted({t["bin_sha256"] for t in tr if t["verdict"] == "PASS"})) or "无"}')
++    print(f'COUNT 条目数对不上 {len(diff)}(new 臂的 C_nnz 对真值转储的条目数;只列出,不去行)')
++    for m, a, b in diff:
++        print(f'WARN {m} C_nnz={a} n_dump={b}')
++
++    print('\n== 平均数:两臂都 OK 且真值 PASS 的阵,不加权。一场,不出赢输')
++    n, m, se = J.stats(ds)
++    if n == 0:
++        print('MEAN n=0 不出数')
++    elif n == 1:
++        print(f'MEAN n=1 mean(d)={m:+.4f} 只有一阵,没有 2se')
++    else:
++        print(f'MEAN n={n} mean(d)={m:+.4f} 2se={2 * se:.4f} 即 new÷ocn 的 GM={math.exp(m):.4f} '
++              f'({math.exp(m - 2 * se):.4f},{math.exp(m + 2 * se):.4f})')
++    print(f'EXT72_DONE rows={len(rows)} used={n}')
++    return 0
++
++
++def main(argv):
++    if len(argv) != 4:
++        print(__doc__)
++        return 1
++    return report(argv[1], argv[2], argv[3])
++
++
++if __name__ == '__main__':
++    sys.exit(main(sys.argv))

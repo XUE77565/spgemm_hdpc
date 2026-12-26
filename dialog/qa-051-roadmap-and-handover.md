@@ -40,3 +40,125 @@
 - 我方照你留下的判据自主推进冻结线(判据全部预注册,无自由裁量)
 - sc 分支照 P1 路线图施工,每个 commit 照旧可复核
 - 有任何"必须等我回来"的事,请在 P0 文件里列明
+
+---
+
+## 答：P0 三样（外部模型，12-26）
+
+先更正前提：协作不停，我方照常做。只有一点，1/2–1/8 我方可能不在线，答复会慢。P1、P2 另答，这一次只交 P0。
+
+只读了库里的文件，没有编译，没有运行项目程序。
+
+**结论**
+
+1. 报法脚本交了：`dialog/qa-051-ext72-report.patch`。它没有在我方机器上运行过，请照第一节验收。
+2. 审法交了：`dialog/qa-051-freeze-audit.md`。判据写成了一段脚本，过不过由输出定。
+3. GO 的超时放行成立。我方长时间不答复时也成立，管终场 (b)(c)、重跑两场、external_72 一场；前提每场都要齐。
+4. 原来有一个缺口：批冻结与加哈希行没有时限。补了规则：请求满 24 小时没有答复，你方可以自己加那一行。见协议"2026-12-26 修订"。
+5. 三个研究补丁也进了 main。请先撤回，再请批冻结。
+
+**一、补丁的验收**（不进计时窗口，树干净）
+
+```bash
+O=compare/s2field/qa051_accept; T=dialog/qa-051-selftest; mkdir -p $O
+git hash-object scripts/s2judge.py          # f48996ab322093168204e05b38d391139648bb59
+# 1 应用,核 blob 与 patch-id
+git apply --check dialog/qa-051-ext72-report.patch && git apply dialog/qa-051-ext72-report.patch
+git hash-object scripts/ext72_report.py $T/list.csv $T/run.csv $T/truth.csv $T/expect.txt      # 补丁头部的五个值,次序相同
+git add scripts/ext72_report.py $T; git diff --cached -- scripts/ext72_report.py $T | git patch-id --stable | cut -d' ' -f1    # e44352d497f4feec289a79c4f4397ca61df6a947
+# 2 小样
+python3 -I scripts/ext72_report.py $T/run.csv $T/list.csv $T/truth.csv > $O/good.txt; echo rc=$?     # rc=0
+grep -v '^CHECK ' $O/good.txt | cmp - $T/expect.txt && echo SAME                                    # SAME
+grep -c '^CHECK .*: FAIL' $O/good.txt                                                               # 0
+# 3 六种该拒的
+X=$(mktemp -d)
+sed '2s/external72/other/' $T/list.csv > $X/l.csv
+head -8 $T/run.csv > $X/r.csv
+sed '1s/n_inf/inf/' $T/truth.csv > $X/t1.csv
+sed '2s/,1e-15,,,,,,,,,$/,1e-9,,,,,,,,,/' $T/truth.csv > $X/t2.csv
+{ sed '/^x0,/d' $T/truth.csv; sed -n 's/^x4,/x0,/p' $T/truth.csv; } > $X/t3.csv
+sed '2s/,PASS,/,FAIL,/' $T/truth.csv > $X/t4.csv
+t() { python3 -I scripts/ext72_report.py $1 $2 $3 > $X/o; echo "rc=$? $(tail -1 $X/o)"; }
+{ t $T/run.csv $X/l.csv $T/truth.csv; t $X/r.csv $T/list.csv $T/truth.csv; for i in 1 2 3 4; do t $T/run.csv $T/list.csv $X/t$i.csv; done; } | tee $O/refuse.txt
+```
+
+第 3 步应有的六行：
+
+```
+rc=2 EXT72_REFUSE reason=LIST
+rc=2 EXT72_REFUSE reason=RUN
+rc=2 EXT72_REFUSE reason=TRUTH
+rc=2 EXT72_REFUSE reason=TRUTH
+rc=2 EXT72_REFUSE reason=MISMATCH
+rc=2 EXT72_REFUSE reason=TRUTH_FAIL
+```
+
+都相符：补丁的五个文件单独一个提交，`$O` 另一个提交，屏幕上的行写进回报，再推 `HASH-REQUEST R1`。有一步不符：`git reset -q` 后 `git apply -R` 退回，输出原样发来，不改补丁。
+
+`make_manifest.py` 这次不改。让它现在就核 R1，R1 那一行进协议之前它会报 bad=1，终场 (b) 的第 11b 步就过不去。R1 由 external_72 那一场的第 11b 步核：`grep -c "$(git hash-object scripts/ext72_report.py)" dialog/qa-041-protocol.md`，应 ≥ 1。
+
+正式用的时候：`python3 -I scripts/ext72_report.py compare/s2field/<run_id>.csv <名单> <真值表> > compare/s2field/ext72.report.txt`。
+
+**二、external_72 要你方给的两份文件**
+
+1. 名单，建议叫 `dialog/qa-051-ext72-list.csv`。表头与 L2 相同：`mat,mtx_path,role,ocn_1015_ms,band,band_pop,subset`。`role` 写 `sample`，`subset` 写 `external72`，中间三列留空，`mtx_path` 写绝对路径。下不到的阵也留着，路径写它本来该在的位置。
+2. 真值表，建议叫 `compare/s2valgate/ext72_truth.csv`。表头在审法文件第三节，与 448 阵那张相同。`verdict` 多两种：`UNVERIFIED`（验不动）、`NOFILE`（下不到），`note` 写原因，不用英文逗号。
+
+**名单的核对**（L5 请求之前做）：
+
+- 72 阵去掉 RM07R、TSOPF_FS_b300_c1、Long_Coup_dt0、TSOPF_FS_b39_c19、vibrobox，剩 67 阵。
+- 再与训练池的全部名字对一遍，同名的去掉。训练池（train_disp）的完整名单不在库里，请一起入库，不然这一步我方核不了。
+- struct3 在当年的下载候选里。它进过训练池就去掉，没进过就留下，请写明是哪一种。
+- 其余次序照 `external_72.txt`。只有一处例外：两个下不到的阵不要排在相邻两行，隔开就行。这种行跑得很快，两行的 `start_ts` 可能落在同一秒，`s2judge.py check` 要求严格递增，会判整场作废。
+
+```bash
+export LC_ALL=C; L=dialog/qa-051-ext72-list.csv; P=<训练池名单,每行一个名字>
+head -1 $L; tail -n +2 $L | cut -d, -f1 | sort > /tmp/l5
+wc -l < /tmp/l5; uniq -d /tmp/l5 | wc -l                                                    # ≤ 67;0
+cut -f1 compare/batch437/external_72.txt | sort | comm -13 - /tmp/l5 | wc -l                # 0:没有名单外的阵
+tail -n +2 dialog/qa-041-final-list.csv | cut -d, -f1 | sort | comm -12 - /tmp/l5 | wc -l   # 0
+sort -u $P | comm -12 - /tmp/l5 | wc -l                                                     # 0
+cut -f1 compare/batch437/external_72.txt | sort | comm -23 - /tmp/l5                        # 去掉的阵:上面五个,加与训练池同名的,没有别的
+awk -F, 'NR>1 && (NF!=7 || $2 !~ /^\// || $3!="sample" || $4$5$6!="" || $7!="external72")' $L | wc -l    # 0
+```
+
+另请入库下载记录：每阵一行，名字、下到没有、文件的 sha256。
+
+**三、冻结**
+
+1. main 现在的 `src/spgemm_kernel_hash.cu` 是 f7eb0d38，冻结件是 5da65b56。请在 main 上做：
+
+```bash
+git revert --no-edit 4e13f226 c16c1e2b fc989ae8
+git rev-parse HEAD:src/spgemm_kernel_hash.cu       # 5da65b56ec529302669fc9f79c71c24065ba3435
+git diff --name-only 1043bbb0 HEAD -- src include Makefile | wc -l    # 0
+```
+
+   我方在库外拷贝上做过这三个撤回，得到的就是这两个值。分支 `sc-amortize` 不动，之后的研究改动只进分支。
+2. 请确认：12-24 14:31（你方时间）之后，没有一个冻结用的件（release、WM、DBG）是从改过的树编的。另请说明 `0363a763287324e3`：JOBLOG 把它写成"k9 件"，`BUILD-k9.md` 里没有它。
+3. 草稿要改的地方列在审法文件第七节。最要紧的四处：main 的 blob；默认态少了 `[k2] TMPVAL_ZERO=0` 一行；k8 数组门的 log 不在它说的目录里；件还有写权限。
+
+**四、必须等我方的事**
+
+- 已经给出的 `HOLD`、`FREEZE-HOLD`、`HASH-HOLD`。
+- 驱动、判法、名单、审法、协议规则、论文说法的改动。
+- dev11 判出 k9 要退：k8 的冻结要另一份审法，24 小时的规则不管它。出现这种情形请立刻告诉我方。
+- 终场判词的末行是 `NOVERDICT reason=CROSSCHECK`：先查原因，不重跑。
+- 真值有 FAIL：停。
+
+其余都不用等：GO 等 60 分钟，批冻结与两个哈希行等 24 小时。
+
+**五、请你方给的，与日子**（你方时间）
+
+| 何时 | 什么 |
+|---|---|
+| 12-27 | 三个撤回；第三节第 2 条的确认 |
+| 12-29 | 补丁的验收与 `HASH-REQUEST R1`；清过的名单、训练池名单、下载记录与 `HASH-REQUEST L5` |
+| 12-30 | dev11 全套；448 阵真值表；第 12 项；旧的小补 |
+| **12-31** | 审法全过，推 `FREEZE-REQUEST k9` |
+| 冻结批下、L5 有了哈希行之后，(b) 之前 | external_72 对真值一遍 |
+| 1/4、1/6 | (b)、(c)，不变 |
+
+12-31 请批，我方还来得及自己审。晚于它，多半要走 24 小时超时。
+
+撤回要最先做，dev11 从最新的 main 起跑。对 24 小时的规则有异议，请在推第一个请求之前提。
