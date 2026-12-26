@@ -1688,3 +1688,14 @@ p/ocn 全集行(只读):GM 0.9052(0.8541,0.9594)——(b) PREFLIGHT 登记值仍
 
 入库:dev11.{csv,check,log}+judge 三份+PREFLIGHT-dev11.md。
 448 真值:447/448 全 PASS,剩 Raj1(2.06e9 条)在途,出后入 k9_full448 表。
+
+---
+
+## 报:448 阵对真值终表(12-26 晚)
+
+**448/448 全 PASS,零 FAIL。** 表:compare/s2valgate/k9_full448.csv(448 行:
+pair 340 + verify_fast 108;每阵 nan_inf 计数全零;verify_fast 阵带 L1/L2/L3/
+NERR_MAX/重复键行/条目数,存 spgemm-scratch/final448/judge/*.txt)。
+k9 WM 件(3ceffbfb)默认态,单链转储+串行判定;收割幽灵多次中断,断点续跑
+累计约 60 小时。FREEZE-k9 栏 4 已填(两条路互证行=无)。
+终场 GO 的正确性前提**达成**。
