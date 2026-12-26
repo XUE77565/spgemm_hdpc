@@ -11,7 +11,8 @@
 - 门1(指纹):hood 默认态四行 K3_MID=1/K4_TAIL=1/K3_DVETO=16/K3_DFRAC=50;pkustk10 上
   K3_RETRYCS=1+lo=816;逃生态(K3_*=0)零行;三态 C_nnz 同(34242180)
 - 数组门:k8逃生态≡k7默认(跨件 DUMP 逐位)、k8默认≡k7+cb(DUMP 逐位)——12 阵
-- 门2a:60 电池 GATE2_SORTED files=60 same=60 DIFF=0(compare/s2field/k8_gate2_on.txt)
+- 门2a:60 电池 GATE2_SORTED files=60 same=60 DIFF=0——入库文件:compare/s2field/k8_gate2_on.txt
+  (分类审计 k8_gate2_classify 同批,见 qa048_accept/step4_five.txt)
 - 门3:三态 183(def/on/poison close fail=0+supp 183×3,compare/s2valgate/k8_close_*)
 - 值级16加阵:9 逐位同+7 浮点序差(L1 全 0,streamcmp,读数见 k8_adds/streamcmp
   与 dialog 12-23 晨报;Fable 92a7a91c 认可两条路互证)

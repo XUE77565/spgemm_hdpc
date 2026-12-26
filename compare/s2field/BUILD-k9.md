@@ -20,3 +20,7 @@
 775 /home/xueyizhou/spgemm-certified/spgemm_k9
 775 /tmp/mainwt/spgemm_test
 ```
+
+## chmod 后终态(12-26)
+- `stat -c '%a'` = 555(chmod a-w,审法七节)
+- `sha256sum` = efe2b3ced0d82d6b3051c45b9eca95b359a27108e1f0962365b9eec48b2bcb29(与冻结清单同)
