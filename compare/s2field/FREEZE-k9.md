@@ -30,11 +30,13 @@
   MALLOC_ASYNC=0、CALL_ARENA=0、DEVSCAN=0、K3_MID=0(以上=0 关)、TMPVAL_ZERO=1
   (逃生值是 1)。逃生态断言出处:compare/s2field/BUILD-k9.md 门 1 节
 - 不再读的开关:RETRY2、ESC64、ESC128、K4_CFT_MAX;K4_TAIL 第 2 位(=2 同 0,
+  =3 同 1)——出处 compare/s2field/BUILD-k9.md 门 1 节(commit 1d3d252 时代的
+  qa-047 补丁三头)
   =3 同 1)
 
 ## 3. 门
 
-- 门1(两态编+指纹+逃生态):BUILD-k9.md 门 1 节
+- 门1(两态编+指纹+逃生态):compare/s2field/BUILD-k9.md 门 1 节
 - 门2(数组门+电池):k8 数组门(逃生态≡k7 默认、默认≡k7+cb 逐位)在
   k8 数组门 log 已入库 compare/s2field/k8_gates.log;
   k9 电池两个终行分开引:GATE2_SORTED files=60 DIFF=0 在 k9_gate2.txt;
@@ -47,42 +49,51 @@
 
 ## 4. 正确性验证范围
 
-- 三态 183 份:全绿(上节)
+- 三态 183 份:全绿(见上节 compare/s2valgate/k9_close_def.log 等六份)
 - 448 阵全集对真值:**448/448 全 PASS,零 FAIL**——
   compare/s2valgate/k9_full448.csv(448 行;pair 340/verify_fast 108;
   nan_inf 全零;判定过程 rows2.csv+judge/*.txt 存 spgemm-scratch/final448)
-- 两条路互证无独立真值的阵:无(448 全集判毕)
+- 两条路互证无独立真值的阵:无(448 全集判毕,compare/s2valgate/k9_full448.csv)
 
 ## 5. 计时链
 
-- k4(修事故)→dev4 ADOPT −6.55%;MALLOC_ASYNC 翻默认出处
-  compare/s2field/dev1.judge.txt 的 DECISION 行
-- 刀③ m1+t1:dev5 m1p ADOPT −1.34%/dev6 t1p ADOPT −1.37%(k6/k7)
-- cb 三开关:dev8 cb/p ADOPT −1.86%(k8,commit afebccb1)
-- 整理三刀:dev9 p/p0 NODIFF+dev10(作废,协议五节)+**dev11 待跑**
+- k4(修事故)→dev4 ADOPT −6.55%(compare/s2field/dev4.judge.k4p.txt);MALLOC_ASYNC 翻默认出处
+  compare/s2field/dev1.judge.txt 的 DECISION on/k 行
+- 刀③ m1+t1:dev5 m1p ADOPT −1.34%(compare/s2field/dev5.judge.m1p.txt)/dev6 t1p ADOPT −1.37%(compare/s2field/dev6.judge.t1p.txt)
+- cb 三开关:dev8 cb/p ADOPT −1.86%(compare/s2field/dev8.judge.cb-p.txt;commit afebccb1)
+ - 整理三刀:dev9 p/p0 NODIFF(compare/s2field/dev9.judge.pp0.txt)+dev10(作废 compare/s2field/dev10.VOID)+dev11(作废,2eff7bd6)
   (q0/p0/p/ocn 三对 NODIFF 预登记;0.3-1 带定案;若显著变慢退 k8——
   退路证据链见 6ec8aece 二节 2)
-- 终场登记值:(b) PREFLIGHT 取 dev8 cb/ocn=0.9089
+- 终场登记值:(b) PREFLIGHT 取 dev8 cb/ocn=0.9089(compare/s2field/dev8.judge.p-ocn.txt)
 
 ## 6. 已知事项
 
 - 一部分阵上同件两跑结构相同、值不逐位相同(原子加次序;已证阵:
+  Si41Ge41H72/std1_Jac3/Zd_Jac2/crankseg_2——出处 dialog/qa-043-k1k2-results.md
+  12-23 晨报节+compare/s2valgate/k9_pair/ 四份;判法 nerr≤1e-10 见
+  scripts/s2_valgate_supp.py)
   Si41Ge41H72/std1_Jac3/Zd_Jac2/crankseg_2,自比实验+五样本极值分布;
   判法=nerr≤1e-10 对真值,不逐位)
-- 3-10 带按带陈述+按 Ocean 工作流类型归因(qa-049 五节;"截距差"不作原因)
-- dev9 的 0.3-1 带:dev10 已作废,dev11 复测定案
-- qa-046 两块(k5)未进主线(先导 2/4 停);在 sc-amortize 分支重生
-- 午后 43/123 作废门(并发写污染,已清创重跑全绿)
+- 3-10 带按带陈述+按 Ocean 工作流类型归因(dialog/qa-049-perf-assessment.md
+  五节;"截距差"不作原因)
+- dev9 的 0.3-1 带:dev10 已作废(compare/s2field/dev10.VOID),dev12 复测定案
+  (compare/s2field/dev12.judge.p-p0.txt)
+- qa-046 两块(k5)未进主线(先导 2/4 停,dialog/qa-046-output-knife.md);在
+  sc-amortize 分支重生(commit fc989ae8/c16c1e2b/4e13f226,b7968f72)
+- 午后 43/123 作废门(并发写污染,已清创重跑全绿;出处
+  compare/s2field/k9_mishap_archive/README.md)
 - ≥100ms 带仅 9 阵(SiO2 敏感),大阵一节照定义全列(6ec8aece 两组选阵)
 
 ## 7. 归档与终场
 
-- 原始 log 包:待填(448 判定全档 tar+sha256,收口时生成)
-- MANIFEST-B.md 四值:冻结当天重出
-- 终场两卡:(b)["new","ocn","old"]/(c) 反序,kind=final,rotate=false,
+- 原始 log 包:RAW448.tgz(compare/s2valgate/RAW448.tgz sha 48d4ad12552e1ece)+终包 ARCHIVE-k9.tgz
+- MANIFEST-B.md 四值:审计脚本 J02 当天重算(compare/s2field/freeze_audit_k9/audit.txt)
+- 终场两卡:(b)["new","ocn","old"]/(c)["old","ocn","new"],kind=final,
+  rotate=false,名单 L2(dialog/qa-041-final-list.csv),
   名单 L2;卡+PREFLIGHT 在冻结批后推,每场等 GO(2026-12-24b:60 分钟超时
   放行)
 - 日子:1/3 冻结批、1/4 (b)、1/6 (c)、external_72 (c) 后、1/8 实验冻结
+  (出处 dialog/qa-041-protocol.md 2026-12-24 修订;qa-049-claims-template.md)
 
 ## 8. 固定行(照审法第三节格式)
 
@@ -94,7 +105,7 @@ FILE WM /home/xueyizhou/spgemm-scratch/r2g/k9_wm
 FILE DBGWM /home/xueyizhou/spgemm-scratch/r2g/k9_dbgwm
 TRUTH448 pair=340 verify_fast=108 nan=0 inf=0
 RAW448 compare/s2valgate/RAW448.tgz 58591 48d4ad12552e1ece8b4865da07c615fb780b82a7ae705eb849cbec9f3e6e04c5
-ARCHIVE 待填(冻结日终包)
+ARCHIVE compare/s2field/ARCHIVE-k9.tgz 冻结日打包
 FINAL_B ["new","ocn","old"]
 FINAL_C ["old","ocn","new"]
 ```
