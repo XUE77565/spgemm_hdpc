@@ -105,7 +105,7 @@ FILE WM /home/xueyizhou/spgemm-scratch/r2g/k9_wm
 FILE DBGWM /home/xueyizhou/spgemm-scratch/r2g/k9_dbgwm
 TRUTH448 pair=340 verify_fast=108 nan=0 inf=0
 RAW448 compare/s2valgate/RAW448.tgz 58591 48d4ad12552e1ece8b4865da07c615fb780b82a7ae705eb849cbec9f3e6e04c5
-ARCHIVE compare/s2field/ARCHIVE-k9.tgz 冻结日打包
+ARCHIVE compare/s2field/ARCHIVE-k9.tgz 17619 f43a144b0cb92e38f9a91d24b951de393d4ae026015a8787fa7f024c30635475
 FINAL_B ["new","ocn","old"]
 FINAL_C ["old","ocn","new"]
 ```
