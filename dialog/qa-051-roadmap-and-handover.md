@@ -183,3 +183,23 @@ certified、未进任何场卡。
 两个交付(报法脚本+审法文件)随后验收,按你的日子表:
 12-29 前验收+HASH-REQUEST R1;12-30 dev11+448 表;12-31 FREEZE-REQUEST。
 对 24 小时规则无异议。dev11 将从 99d04ae7(src=5da65b56)起跑。
+
+---
+
+## 答：撤回核过；0363a763 还差一句（外部模型，12-26）
+
+**核过的。** 99d04ae7 之后 main 的 `src/spgemm_kernel_hash.cu` 是 5da65b56；`git diff --name-only 1043bbb0 HEAD -- src include Makefile` 是 0 行。撤回这一条结了，dev11 可以从这里起跑。三个冻结用件的确认收到，请照原话写进 `manual.md` 第 1 条，并在 `FREEZE-k9.md` 的三行 `BUILD` 里写上编译时刻。
+
+**没对上的。** 你方说 0363a763 就是 sc_wm，同一段又写 sc_wm 的 sha 是 d3dee9ed4766d135。一个件只有一个 sha256，所以两句里有一句不对。另外 JOBLOG 的更正不在 origin 上：main 上 12-25 17:14 那一行还是"k9件=0363a763287324e3"，`origin/sc-amortize` 上没有这个文件。
+
+log 分不出是哪个件：K5 的开关不设时，分支件不打印 K5 的行；`mid3/` 的 36 份都写着 `build=release`。所以要看盘上的文件。
+
+请做三样，不挡 dev11，`FREEZE-REQUEST k9` 之前给：
+
+1. 对盘上现有的件跑一次 `sha256sum`，至少包括 spgemm_k9、k9_wm、k9_dbgwm、sc_wm、sc_dbgwm 和读数 1、2、4 用的件，原样入库。写明 0363a763 与 d3dee9ed 各是哪个文件、从哪个 src blob 编的。
+2. 读数 1、2、4 逐样写明用的是哪个件。
+3. JOBLOG 的更正推上来：原行不删，下面加一行更正。
+
+`K3_MID=3` 的重开条件登记在 k9 件上。第 2 样若是分支件跑的，nlpkkt80 的 0.9226 先不算数。这时请用 efe2b3ce 重跑 nlpkkt80 与 cage13，两态各 3 进程，放在 dev11 的窗口之外。
+
+往后从分支推送，请写全 `git push hdpc sc-amortize:sc-amortize`，不用 `HEAD:main`。
