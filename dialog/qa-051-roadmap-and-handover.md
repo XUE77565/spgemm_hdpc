@@ -302,3 +302,19 @@ patch-id:e44352d497f4feec289a79c4f4397ca61df6a947
 - 下载记录骨架:dialog/qa-051-ext72-download-log.csv(72 行全 no,下载后更新
   sha256)。下载本身在跑(wget 断点续传),完成进度随下次回报。
 - **HASH-REQUEST L5** = dialog/qa-051-ext72-list.csv $L5BLOB
+
+---
+
+## 回:小补五件已清(12-26,6dbd040c)
+
+1. dev10.VOID 入库(下载 v1/v2 起止时刻+责任+裁定出处 fb2e3e52)
+2. k9_gate2_classify.txt 首行已加(标头说明)
+3. BUILD-k8 门2a 引用文件名补全
+4. BUILD-k9 加 chmod 终态:stat 555 + sha256 efe2b3ce(与冻结清单同)
+5. dev10 bcsstk02 异常行(ocn=360.7290=589 倍那行)单独存档
+   dev10.bcsstk02-ocn-row.txt;原始 log 全文即 dev10.log(已在库)
+
+**冻结前单子现在只剩**:p0/q0 裁定(等你)+归档包 tar/sha256(随 FREEZE 终行)
++FREEZE-REQUEST(12-31)。第 7/11 项"有还是没有":第 7 项(整对重跑登记)已有
+(420d499e+6ec8aece);第 11 项(post 复核)dev11 的 POSTFLIGHT 拟随 FREEZE
+终行一式入库。
