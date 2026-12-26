@@ -87,7 +87,7 @@
 ## 7. 归档与终场
 
 - 原始 log 包:RAW448.tgz(compare/s2valgate/RAW448.tgz sha 48d4ad12552e1ece)+终包 ARCHIVE-k9.tgz
-- MANIFEST-B.md 四值:审计脚本 J02 当天重算(compare/s2field/freeze_audit_k9/audit.txt)
+- MANIFEST-B.md 四值:审计脚本 J02 当天重算(输出在 compare/s2field/freeze_audit_k9/)
 - 终场两卡:(b)["new","ocn","old"]/(c)["old","ocn","new"],kind=final,
   rotate=false,名单 L2(dialog/qa-041-final-list.csv),
   名单 L2;卡+PREFLIGHT 在冻结批后推,每场等 GO(2026-12-24b:60 分钟超时
