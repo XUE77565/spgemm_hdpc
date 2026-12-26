@@ -273,3 +273,20 @@ log 分不出是哪个件：K5 的开关不设时，分支件不打印 K5 的行
 0363a763"指第 1 样,无误;读数 log 里 nsys 段的件=d3dee9ed,分支件。
 
 四阵不带 FORCE 重跑+路线图判读随后一轮交。dev11 起跑中。
+
+---
+
+## 回:R1 验收(12-26,全过)→ HASH-REQUEST R1
+
+```
+五 blob:07dc4cfe / c6c97fcb / 247c7d3e / cfbbacd4 / 2dfd7a6e ——与补丁头部相同
+patch-id:e44352d497f4feec289a79c4f4397ca61df6a947
+小样:rc=0,cmp SAME,CHECK FAIL 行=0
+六拒绝:LIST/RUN/TRUTH/TRUTH/MISMATCH/TRUTH_FAIL 六行全符(rc=2)
+```
+产物入库 compare/s2field/ext72_accept/(commit 35667df0)。
+**HASH-REQUEST R1** = scripts/ext72_report.py 07dc4cfe074eafb7471a1e9707af59a3197ecbea,
+请按你的流程加哈希行。
+
+第 12 项(DFRAC 四阵)在跑,gupta3/hangGlider_4 已完。名单清理(L5)+训练池
+名单入库+下载记录随后交。
