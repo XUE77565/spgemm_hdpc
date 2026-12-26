@@ -18,7 +18,7 @@
 
 ## 2. 默认态
 
-- 断言阵:hood,件=k9_dbgwm(1036a763),log 入库 compare/s2field/hood.default.log,
+- 断言阵:hood,件=k9_dbgwm(0363a763),log 入库 compare/s2field/hood.default.log,
   十行指示行原样(与 mid3/hood.off.r1.log 相同):
   `[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)`
   `[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)`
@@ -82,3 +82,18 @@
   名单 L2;卡+PREFLIGHT 在冻结批后推,每场等 GO(2026-12-24b:60 分钟超时
   放行)
 - 日子:1/3 冻结批、1/4 (b)、1/6 (c)、external_72 (c) 后、1/8 实验冻结
+
+## 8. 固定行(2eff7bd6 四节)
+
+```
+BUILD   compare/s2field/BUILD-k9.md(b89a19b0 前后各版,含 chmod 终态)
+FILE    efe2b3ced0d82d6b3051c45b9eca95b359a27108e1f0962365b9eec48b2bcb29  spgemm_k9(stat 555,2026-12-23 14:16:55)
+        3ceffbfb9c293ad3cf256bef6d64ca37474918a900af081f5ad9a918322c8e94  k9_wm(2026-12-23 14:17:44)
+        0363a763287324e3bc6515ea1a3de8533a7e6cd9c75add673ae630f1a6c541f5  k9_dbgwm(2026-12-23 14:59:08)
+        strings:三件 ESC128=0 K5_EXACT=0 K3_DVETO>0(非分支件之证)
+TRUTH448 compare/s2valgate/k9_full448.csv(448 行 27 列,448/448 PASS)
+RAW448  compare/s2valgate/RAW448.tgz sha256=48d4ad12552e1ece…(judge 原样输出全档)
+ARCHIVE 待填(冻结日终包)
+FINAL_B 待((b) 收后填)
+FINAL_C 待((c) 收后填)
+```
