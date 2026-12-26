@@ -290,3 +290,15 @@ patch-id:e44352d497f4feec289a79c4f4397ca61df6a947
 
 第 12 项(DFRAC 四阵)在跑,gupta3/hangGlider_4 已完。名单清理(L5)+训练池
 名单入库+下载记录随后交。
+
+---
+
+## 回:L5 名单+训练池+下载记录(12-26)→ HASH-REQUEST L5
+
+- **dialog/qa-051-ext72-list.csv**:67 阵(72 − RM07R/TSOPF_FS_b300_c1/
+  Long_Coup_dt0/TSOPF_FS_b39_c19/vibrobox);六项核对:坏行 0/重 0/名单外 0/
+  与448交 0/与训练池交 0/去掉的恰上述五个。**struct3 不在训练池(train_disp
+  213 名已入库 dialog/train_disp_names.txt),留在名单**。
+- 下载记录骨架:dialog/qa-051-ext72-download-log.csv(72 行全 no,下载后更新
+  sha256)。下载本身在跑(wget 断点续传),完成进度随下次回报。
+- **HASH-REQUEST L5** = dialog/qa-051-ext72-list.csv $L5BLOB
