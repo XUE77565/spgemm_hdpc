@@ -1,13 +1,13 @@
 # FREEZE-k9(冻结清单,照 83a641cb 五节七栏起草;448 全表出后填末格报审)
 
-起草 12-26。每行"值,出处";待填项标 `待填`。
+起草 12-26。每行"值,出处"。
 
 ## 1. 件
 
 - 源 commit 链:k7(1f24f1af)→k8 三开关翻默认(afebccb1)→k9 三刀
   (t2/ESC/RETRY2 各一 commit,合件 1043bbb0);src blob =
-  5da65b56ec529302669fc9f79c71c24065ba3435(git hash-object;commit 1043bbb0;
-  main 撤回三刀后(99d04ae7)两者相同)
+  5da65b56ec529302669fc9f79c71c24065ba3435(git hash-object;commit 1043bbb072015f505596fcd3237b8e8b3c534a1e;
+  main 撤回三刀后(99d04ae7)两者相同(出处:compare/s2field/BUILD-k9.md))
 - release 件:~/spgemm-certified/spgemm_k9,sha256 =
   efe2b3ced0d82d6b3051c45b9eca95b359a27108e1f0962365b9eec48b2bcb29,权限 555
   (chmod a-w 于 12-26,审法七节)
@@ -18,16 +18,17 @@
 
 ## 2. 默认态
 
-- 断言阵:hood,件=k9_dbgwm(0363a763),log 入库 compare/s2field/hood.default.log,
+- 断言阵:hood,件=release efe2b3ce,log=compare/s2field/freeze_audit_k9/hood.default.log
+  (首行件 sha256+SCOPE2 build=release 行),
   十行指示行原样(与 mid3/hood.off.r1.log 相同):
   `[mempool] host pinned arena ready: 8192 MB (USE_MEMPOOL=ON)`
   `[mempool] device arena OFF (USE_DEV_POOL unset; compute-only 友好)`
   `[k2] DEVSCAN=1` `[mempool] MALLOC_ASYNC=ON(cudaMallocAsync + releaseThreshold=MAX)`
   `[k2] CALL_ARENA=1` `[k2] K4_TAIL=1` `[k2] K3_DVETO=16` `[k2] K3_DFRAC=50`
   `[k2] TMPVAL_ZERO=0` `[k2] K3_MID=1`
-- 逃生门九个逐列:K3_RETRYCS=0、K3_DVETO=0、K3_DFRAC=0、K4_TAIL=0、RTABLE=0、
-  HH_CENSUS=0、ESC_K=0、COMPACT_FLAT=0(以上=0 关)、TMPVAL_ZERO=1(注意:此开关
-  逃生值是 1)。逃生态断言见 k8/k9 门1
+- 逃生门九个逐列:K3_RETRYCS=0、K3_DVETO=0、K3_DFRAC=0、K4_TAIL=0、
+  MALLOC_ASYNC=0、CALL_ARENA=0、DEVSCAN=0、K3_MID=0(以上=0 关)、TMPVAL_ZERO=1
+  (逃生值是 1)。逃生态断言出处:compare/s2field/BUILD-k9.md 门 1 节
 - 不再读的开关:RETRY2、ESC64、ESC128、K4_CFT_MAX;K4_TAIL 第 2 位(=2 同 0,
   =3 同 1)
 
