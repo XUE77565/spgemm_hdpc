@@ -162,3 +162,24 @@ git diff --name-only 1043bbb0 HEAD -- src include Makefile | wc -l    # 0
 12-31 请批，我方还来得及自己审。晚于它，多半要走 24 小时超时。
 
 撤回要最先做，dev11 从最新的 main 起跑。对 24 小时的规则有异议，请在推第一个请求之前提。
+
+---
+
+## 回:P0 三件执行(12-26 夜,99d04ae7)
+
+**三个撤回已做**:main 的 src 回 **5da65b56**(commit 99d04ae7,git hash-object 核对)。
+污染原因:我方在 sc-amortize 分支上 `push hdpc HEAD:main` 把分支的三个 src commit
+(fc989ae8/c16c1e2b/4e13f226)带上 main——操作失误,责任在我方。sc 分支不动。
+
+**第三节第 2 条确认**:12-24 14:31 之后,冻结用的三个件——release efe2b3ce
+(14:16 编,src=5da65b56)、k9_wm/k9_dbgwm(final_chain 14:1x 编,同 src)——
+均从未改的树编出。改过的树只编过分支件(sc_wm/sc_dbgwm/读数件),未进
+certified、未进任何场卡。
+
+**0363a763 的身份**:JOBLOG 笔误——该行记的是读数作业用的分支件 sc_wm
+(实为 a03b2c63 后 sc3=f7eb0d38 编的),写成"k9 件"。JOBLOG 已更正标注。
+（分支件 sha:sc_wm=d3dee9ed4766d135）
+
+两个交付(报法脚本+审法文件)随后验收,按你的日子表:
+12-29 前验收+HASH-REQUEST R1;12-30 dev11+448 表;12-31 FREEZE-REQUEST。
+对 24 小时规则无异议。dev11 将从 99d04ae7(src=5da65b56)起跑。
