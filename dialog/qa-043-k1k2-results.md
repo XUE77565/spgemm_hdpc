@@ -1699,3 +1699,17 @@ NERR_MAX/重复键行/条目数,存 spgemm-scratch/final448/judge/*.txt)。
 k9 WM 件(3ceffbfb)默认态,单链转储+串行判定;收割幽灵多次中断,断点续跑
 累计约 60 小时。FREEZE-k9 栏 4 已填(两条路互证行=无)。
 终场 GO 的正确性前提**达成**。
+
+---
+
+## 回:第 12 项(DFRAC 新触发四阵,k8÷k7 中位,门 >1.10 报)
+
+```
+gupta3       k7=159.86 k8=160.32 ratio=1.0029
+hangGlider_4 k7= 13.74 k8= 6.13  ratio=0.4465
+human_gene1  k7=615.85 k8=600.10 ratio=0.9744
+pattern1     k7= 76.95 k8= 75.21 ratio=0.9774
+```
+四阵全部 ≤1.01,无一超 1.10——**无意外变慢,无需用户裁定**。hangGlider_4
+按 DFRAC 家族预期深至 0.45(与 hangGlider_5 同族形状)。日志入
+compare/s2field/item12_dfrac/。
