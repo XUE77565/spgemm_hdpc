@@ -1,0 +1,798 @@
+# S2RUN meta run_id=final_b drv_blob=752e296ecbebf413 card_blob=2dbed2826479b015 kind=final start=2026-12-29 06:04:52 +0800 root=/tmp/mainwt head=df3bd64a5ded980ac8467945bfc905f500b85090 list=dialog/qa-041-final-list.csv list_blob=016498eb5b3efa2864fa64ea5ad9fd1410790835 rows=448 order=new>ocn>old rotate=False quiet=load1<=5.0,foreign_cpu<=50.0%,gpu_apps=0 small=<1.0ms→5proc timeout=1500s env_base={'CUDA_VISIBLE_DEVICES': '0', 'USE_MEMPOOL': '1', 'MP_HOST_MB': '8192', 'D6EXP': '0', 'SCOPE2': '1', 'METHOD': 'adaptive'} banned=('ADAPT_EXPAND', 'H2DOVL', 'USE_DEV_POOL', 'HASH_EXPAND') user=xueyizhou pid=2171586 python=3.12.3 arms={"new": {"env": {}, "path": "/home/xueyizhou/spgemm-certified/spgemm_k9", "sha256": "efe2b3ced0d82d6b3051c45b9eca95b359a27108e1f0962365b9eec48b2bcb29", "type": "ours"}, "ocn": {"cfg": "/home/xueyizhou/spgemm-certified/ocean_bench_upstream.json", "cfg_sha256": "d72b54f224b3588b0ccdb2a525e507ac5123fcd226b204fc1a5737faf7043f59", "convert": "/home/xueyizhou/spgemm-challenge/ocean/convert", "convert_sha256": "ce568d433162c64835464a92690ce6561c6c1fb3be27e347a7100813dcc8bd6e", "cwd": "/home/xueyizhou/spgemm-challenge/ocean", "path": "/home/xueyizhou/spgemm-certified/spgemm_ocean_upstream", "sha256": "7ef679651d10f1a7d847c2d3a11ad258e1b610afccaeceb1d6034ae32905aeaf", "type": "ocean"}, "old": {"env": {}, "path": "/home/xueyizhou/spgemm-certified/spgemm_s2cand", "sha256": "5d26ecb3b30f7aafbc21ebff72b3628c061ff77bce2e8f9b7c8f9254f60bcb2e", "type": "ours"}}
+# snapshot:
+$ date
+2026-12-29 06:04:52 +0800
+$ uptime
+ 06:04:52 up 47 days, 13:20, 42 users,  load average: 0.62, 0.76, 0.89
+$ who
+yuanbo   pts/0        2026-11-24 16:33 (tmux(3017565).%0)
+xueyizhou pts/1        2026-12-26 12:12 (tmux(3158772).%0)
+yuanbo   pts/2        2026-11-24 22:11 (tmux(3285050).%0)
+yuanbo   pts/3        2026-11-23 15:51 (tmux(1935451).%0)
+xueyizhou pts/9        2026-12-29 05:02 (10.102.1.172)
+tangshengzhong pts/8        2026-11-14 19:18 (tmux(1319428).%0)
+tangshengzhong pts/4        2026-11-17 00:55 (tmux(1319428).%1)
+yuanbo   pts/5        2026-12-24 15:53 (10.2.151.186)
+yuanbo   pts/6        2026-11-18 17:44 (tmux(3579981).%0)
+yuanbo   pts/11       2026-11-24 14:29 (tmux(2879002).%0)
+yuanbo   pts/17       2026-11-18 22:38 (tmux(3751926).%0)
+yuanbo   pts/20       2026-11-19 02:42 (tmux(3719281).%8)
+wuhaibin pts/7        2026-12-27 22:47 (10.2.151.232)
+xueyizhou pts/10       2026-12-29 05:02 (10.102.1.172)
+root     pts/16       2026-11-26 19:56 (tmux(1797840).%0)
+yuanbo   seat0        2026-12-25 13:00 (login screen)
+yuanbo   :1           2026-12-25 13:01 (:1)
+$ ps (not xueyizhou, top 15 by cpu)
+USER                     PID %CPU %MEM     ELAPSED COMMAND
+root                  558284  2.5  0.0  4-13:48:00 /usr/bin/kubelet --bootstrap-kubeconfig=/etc/kubernetes/bootstrap-kubelet.conf --kubeconfig=/etc/kubernetes/kubelet.conf --config=/var/lib/kubelet/config.yaml --container-runtime-endpoint=unix:///var/run/containerd/containerd.sock --pod-infra-container-image=registry.aliyuncs.com/google_containers/pause:3.9
+root                  557652  1.1  0.0  4-13:48:05 /usr/bin/containerd
+xuejing              2120115  0.5  0.0 16-11:28:30 /home/xuejing/.nvm/versions/node/v26.3.0/lib/node_modules/@openai/codex/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex -c features.code_mode_host=true app-server --listen unix://
+gdm                  1435677  0.4  0.0  3-16:57:51 /usr/bin/gnome-shell
+yuanbo               1426626  0.4  0.0  3-17:04:10 /usr/bin/gnome-shell
+root                 2147089  0.3  0.0       21:17 [kworker/u130:2-flush-8:16]
+xuejing              2961981  0.3  0.0 34-14:18:14 [codex] <defunct>
+root                 2113976  0.3  0.0       50:45 [kworker/u131:4-kvfree_rcu_reclaim]
+root                 2148042  0.3  0.0       20:26 [kworker/u132:0-flush-8:0]
+root                 2138647  0.2  0.0       29:15 [kworker/u132:1-flush-8:0]
+root                    4140  0.2  0.0 47-13:19:30 /opt/bin/flanneld --ip-masq --kube-subnet-mgr --healthz-port=8081
+root                 2149755  0.2  0.0       18:51 [kworker/u129:3-kvfree_rcu_reclaim]
+root                     224  0.2  0.0 47-13:20:46 [kcompactd1]
+root                     226  0.2  0.0 47-13:20:46 [kcompactd3]
+root                 2110859  0.2  0.0       53:40 [kworker/u129:4-writeback]
+$ nvidia-smi gpu
+index, name, driver_version, temperature.gpu, utilization.gpu [%], memory.used [MiB], power.draw [W]
+0, NVIDIA H100 PCIe, 570.195.03, 39, 0 %, 23 MiB, 49.93 W
+1, NVIDIA H100 PCIe, 570.195.03, 38, 0 %, 23 MiB, 48.08 W
+$ nvidia-smi compute-apps
+gpu_uuid, pid, process_name, used_gpu_memory [MiB]
+$ leftover timing processes (must be empty)
+(empty)
+
+[1/448 1138_bus] order=new>ocn>old new=0.1081 ocn=0.1827 old=0.1370
+[2/448 333SP] order=new>ocn>old new=10.9197 ocn=6.1749 old=17.4823
+[3/448 3Dspectralwave] order=new>ocn>old new=45.2891 ocn=56.2498 old=154.2064
+[4/448 3Dspectralwave2] order=new>ocn>old new=18.9650 ocn=22.5797 old=27.7385
+[5/448 3dtube] order=new>ocn>old new=4.0822 ocn=3.7710 old=5.9017
+[6/448 494_bus] order=new>ocn>old new=0.1023 ocn=0.1904 old=0.1660
+[7/448 662_bus] order=new>ocn>old new=0.0930 ocn=0.1918 old=0.1813
+[8/448 685_bus] order=new>ocn>old new=0.0972 ocn=0.1950 old=0.1793
+[9/448 AS365] order=new>ocn>old new=12.6399 ocn=7.3288 old=19.3328
+[10/448 BenElechi1] order=new>ocn>old new=7.2404 ocn=7.0302 old=9.6152
+[11/448 Bump_2911] order=new>ocn>old new=86.5531 ocn=79.1876 old=146.7224
+[12/448 CO] order=new>ocn>old new=8.7941 ocn=15.0834 old=13.5988
+[13/448 Chevron4] order=new>ocn>old new=3.5017 ocn=2.7138 old=6.4074
+[14/448 CoupCons3D] order=new>ocn>old new=14.0072 ocn=14.5195 old=20.3499
+[15/448 Cube_Coup_dt0] order=new>ocn>old new=85.0541 ocn=89.7494 old=157.6353
+[16/448 CurlCurl_2] order=new>ocn>old new=4.8130 ocn=3.7902 old=8.4031
+[17/448 CurlCurl_3] order=new>ocn>old new=7.2247 ocn=5.6657 old=11.7206
+[18/448 CurlCurl_4] order=new>ocn>old new=14.2092 ocn=11.2052 old=21.7991
+[19/448 Dubcova3] order=new>ocn>old new=2.6453 ocn=2.2112 old=4.2148
+[20/448 Emilia_923] order=new>ocn>old new=27.9500 ocn=24.9278 old=38.7115
+[21/448 F1] order=new>ocn>old new=31.2717 ocn=36.5691 old=40.5406
+[22/448 F2] order=new>ocn>old new=6.1868 ocn=7.3949 old=8.4250
+[23/448 FEM_3D_thermal2] order=new>ocn>old new=4.7656 ocn=1.7800 old=7.4567
+[24/448 Fault_639] order=new>ocn>old new=19.4384 ocn=17.5958 old=27.5549
+[25/448 Flan_1565] order=new>ocn>old new=90.1865 ocn=110.6450 old=116.5851
+[26/448 Freescale1] order=new>ocn>old new=8.2341 ocn=5.0549 old=14.3854
+[27/448 Ga10As10H30] order=new>ocn>old new=12.5308 ocn=14.6217 old=16.0087
+[28/448 Ga19As19H42] order=new>ocn>old new=19.7194 ocn=23.2492 old=24.5913
+[29/448 Ga3As3H12] order=new>ocn>old new=34.9698 ocn=37.7889 old=38.3032
+[30/448 Ga41As41H72] order=new>ocn>old new=41.7219 ocn=51.7517 old=51.2906
+[31/448 GaAsH6] order=new>ocn>old new=10.5484 ocn=16.3942 old=12.3122
+[32/448 Ge87H76] order=new>ocn>old new=16.7458 ocn=18.5426 old=21.0260
+[33/448 Ge99H100] order=new>ocn>old new=18.2885 ocn=20.2013 old=22.5506
+[34/448 Geo_1438] order=new>ocn>old new=42.3691 ocn=37.9337 old=58.4173
+[35/448 H2O] order=new>ocn>old new=2.7245 ocn=4.0945 old=4.2616
+[36/448 HTC_336_4438] order=new>ocn>old new=16.9032 ocn=13.5248 old=22.1566
+[37/448 HTC_336_9129] order=new>ocn>old new=17.0880 ocn=12.4475 old=22.0196
+[38/448 Hook_1498] order=new>ocn>old new=42.9328 ocn=41.0245 old=58.7800
+[39/448 Long_Coup_dt0] order=new>ocn>old new=59.8198 ocn=65.5377 old=135.6422
+[40/448 Long_Coup_dt6] order=new>ocn>old new=59.7973 ocn=65.4861 old=82.3823
+[41/448 M6] order=new>ocn>old new=11.7369 ocn=6.7684 old=18.5385
+[42/448 ML_Laplace] order=new>ocn>old new=20.2017 ocn=19.0920 old=24.9060
+[43/448 NLR] order=new>ocn>old new=14.2963 ocn=8.1563 old=21.3355
+[44/448 PFlow_742] order=new>ocn>old new=29.4980 ocn=34.1763 old=37.9026
+[45/448 RM07R] order=new>ocn>old new=47.5632 ocn=45.9342 old=55.3337
+[46/448 Raj1] order=new>ocn>old new=100.7672 ocn=77.1656 old=117.3161
+[47/448 Reuters911] order=new>ocn>old new=3.3721 ocn=2.8599 old=4.9072
+[48/448 Serena] order=new>ocn>old new=45.8043 ocn=46.4429 old=63.3598
+[49/448 Si10H16] order=new>ocn>old new=1.9966 ocn=2.0529 old=3.1368
+[50/448 Si34H36] order=new>ocn>old new=9.7704 ocn=11.2754 old=12.8469
+[51/448 Si41Ge41H72] order=new>ocn>old new=36.1846 ocn=45.1532 old=43.4097
+[52/448 Si87H76] order=new>ocn>old new=15.9801 ocn=21.7180 old=22.1767
+[53/448 SiO] order=new>ocn>old new=2.4027 ocn=2.9729 old=3.4986
+[54/448 SiO2] order=new>ocn>old new=100.7263 ocn=239.4960 old=105.0403
+[55/448 Stanford_Berkeley] order=new>ocn>old new=196.4149 ocn=117.9690 old=220.8736
+[56/448 StocF-1465] order=new>ocn>old new=11.0497 ocn=8.8730 old=16.5404
+[57/448 TSC_OPF_1047] order=new>ocn>old new=5.4775 ocn=5.6896 old=6.3083
+[58/448 TSC_OPF_300] order=new>ocn>old new=3.8666 ocn=4.4144 old=5.5065
+[59/448 TSOPF_FS_b162_c1] order=new>ocn>old new=6.7914 ocn=6.6102 old=8.6611
+[60/448 TSOPF_FS_b162_c3] order=new>ocn>old new=38.0729 ocn=53.9246 old=40.8191
+[61/448 TSOPF_FS_b162_c4] order=new>ocn>old new=69.0919 ocn=84.8095 old=72.2906
+[62/448 TSOPF_FS_b300] order=new>ocn>old new=68.0226 ocn=124.3560 old=70.9431
+[63/448 TSOPF_FS_b300_c1] order=new>ocn>old new=68.5494 ocn=124.5860 old=70.8058
+[64/448 TSOPF_FS_b300_c2] order=new>ocn>old new=305.3188 ocn=403.5270 old=310.9298
+[65/448 TSOPF_FS_b300_c3] order=new>ocn>old new=687.0796 ocn=857.5770 old=698.4255
+[66/448 TSOPF_FS_b39_c19] order=new>ocn>old new=141.3538 ocn=135.2530 old=148.3549
+[67/448 TSOPF_FS_b39_c7] order=new>ocn>old new=16.0059 ocn=24.7185 old=18.7474
+[quiet-wait TSOPF_FS_b9_c6] load=2.28 2026-12-29 07:20:40
+[68/448 TSOPF_FS_b9_c6] order=new>ocn>old new=7.1680 ocn=4.1588 old=9.8919
+[69/448 TSOPF_RS_b2052_c1] order=new>ocn>old new=4.9213 ocn=4.5732 old=6.4323
+[70/448 TSOPF_RS_b2383] order=new>ocn>old new=10.1403 ocn=10.1399 old=12.4546
+[71/448 TSOPF_RS_b2383_c1] order=new>ocn>old new=10.0889 ocn=10.1424 old=12.7195
+[72/448 TSOPF_RS_b678_c2] order=new>ocn>old new=5.8863 ocn=4.3426 old=7.4988
+[73/448 Zd_Jac2] order=new>ocn>old new=2.7197 ocn=2.5340 old=4.0882
+[74/448 Zd_Jac2_db] order=new>ocn>old new=1.2929 ocn=1.2159 old=2.3449
+[75/448 Zd_Jac3] order=new>ocn>old new=3.2714 ocn=3.4861 old=4.7038
+[76/448 Zd_Jac3_db] order=new>ocn>old new=1.3186 ocn=1.2010 old=2.3726
+[77/448 Zd_Jac6] order=new>ocn>old new=2.7842 ocn=2.8507 old=4.1745
+[78/448 Zd_Jac6_db] order=new>ocn>old new=1.2593 ocn=1.1408 old=2.4164
+[79/448 a0nsdsil] order=new>ocn>old new=12.2095 ocn=15.9592 old=18.1466
+[80/448 a2nnsnsl] order=new>ocn>old new=11.3998 ocn=14.9573 old=16.2818
+[81/448 a5esindl] order=new>ocn>old new=12.7706 ocn=11.5678 old=16.6229
+[82/448 af_0_k101] order=new>ocn>old new=7.8959 ocn=7.6390 old=11.2129
+[83/448 af_1_k101] order=new>ocn>old new=7.9142 ocn=7.5983 old=11.1708
+[84/448 af_2_k101] order=new>ocn>old new=7.8938 ocn=7.6389 old=11.1619
+[85/448 af_3_k101] order=new>ocn>old new=7.8958 ocn=7.5966 old=11.1976
+[86/448 af_4_k101] order=new>ocn>old new=7.9141 ocn=7.6933 old=11.4027
+[87/448 af_5_k101] order=new>ocn>old new=7.8974 ocn=7.6388 old=11.4795
+[88/448 af_shell1] order=new>ocn>old new=8.0307 ocn=7.7764 old=11.3675
+[89/448 af_shell10] order=new>ocn>old new=23.3584 ocn=23.1428 old=30.2914
+[90/448 af_shell2] order=new>ocn>old new=8.0287 ocn=7.7256 old=11.4004
+[91/448 af_shell3] order=new>ocn>old new=8.0260 ocn=7.7981 old=11.9080
+[92/448 af_shell4] order=new>ocn>old new=8.0310 ocn=7.7656 old=11.3056
+[93/448 af_shell5] order=new>ocn>old new=8.0353 ocn=7.7012 old=11.3738
+[94/448 af_shell6] order=new>ocn>old new=8.0293 ocn=7.7317 old=11.3381
+[95/448 af_shell7] order=new>ocn>old new=8.0330 ocn=7.7003 old=11.3713
+[96/448 af_shell8] order=new>ocn>old new=8.0287 ocn=7.7620 old=11.2731
+[97/448 af_shell9] order=new>ocn>old new=8.0385 ocn=7.7011 old=11.3207
+[98/448 appu] order=new>ocn>old new=9.8806 ocn=6.4567 old=11.9042
+[99/448 arc130] order=new>ocn>old new=0.1233 ocn=0.4101 old=0.2079
+[100/448 ash292] order=new>ocn>old new=0.0975 ocn=0.1911 old=0.1815
+[101/448 ash85] order=new>ocn>old new=0.0882 ocn=0.1637 old=0.1733
+[102/448 atmosmodd] order=new>ocn>old new=4.1778 ocn=2.1064 old=7.3621
+[103/448 atmosmodj] order=new>ocn>old new=4.1478 ocn=2.0923 old=7.2473
+[104/448 atmosmodl] order=new>ocn>old new=4.2274 ocn=2.4056 old=7.6085
+[105/448 atmosmodm] order=new>ocn>old new=4.2388 ocn=2.4313 old=8.0423
+[106/448 audikw_1] order=new>ocn>old new=94.5763 ocn=97.2517 old=174.3968
+[107/448 auto] order=new>ocn>old new=4.5799 ocn=3.4607 old=7.6430
+[108/448 av41092] order=new>ocn>old new=4.6381 ocn=4.7524 old=6.3019
+[109/448 bbmat] order=new>ocn>old new=1.5851 ocn=2.4790 old=2.5040
+[110/448 bcspwr01] order=new>ocn>old new=0.0866 ocn=0.1693 old=0.1645
+[111/448 bcspwr02] order=new>ocn>old new=0.0836 ocn=0.1729 old=0.1644
+[112/448 bcspwr03] order=new>ocn>old new=0.0882 ocn=0.1840 old=0.1730
+[113/448 bcspwr04] order=new>ocn>old new=0.0896 ocn=0.1990 old=0.1758
+[114/448 bcspwr05] order=new>ocn>old new=0.0964 ocn=0.1947 old=0.1824
+[115/448 bcspwr06] order=new>ocn>old new=0.1145 ocn=0.1581 old=0.1455
+[116/448 bcspwr07] order=new>ocn>old new=0.1234 ocn=0.1978 old=0.1486
+[117/448 bcspwr08] order=new>ocn>old new=0.1227 ocn=0.1815 old=0.1491
+[118/448 bcspwr09] order=new>ocn>old new=0.1162 ocn=0.1984 old=0.1477
+[119/448 bcspwr10] order=new>ocn>old new=0.2590 ocn=0.2038 old=0.5608
+[120/448 bcsstk01] order=new>ocn>old new=0.0894 ocn=0.3732 old=0.1816
+[121/448 bcsstk02] order=new>ocn>old new=0.1001 ocn=0.6657 old=0.2741
+[122/448 bcsstk03] order=new>ocn>old new=0.0853 ocn=0.1431 old=0.1646
+[123/448 bcsstk04] order=new>ocn>old new=0.1134 ocn=0.4227 old=0.1948
+[124/448 bcsstk05] order=new>ocn>old new=0.1055 ocn=0.3973 old=0.1915
+[125/448 bcsstk06] order=new>ocn>old new=0.1140 ocn=0.3026 old=0.2427
+[126/448 bcsstk07] order=new>ocn>old new=0.1202 ocn=0.3934 old=0.2428
+[127/448 bcsstk08] order=new>ocn>old new=0.2778 ocn=0.4596 old=0.5391
+[128/448 bcsstk09] order=new>ocn>old new=0.1188 ocn=0.3547 old=0.3367
+[129/448 bcsstk10] order=new>ocn>old new=0.1411 ocn=0.4244 old=0.2855
+[130/448 bcsstk11] order=new>ocn>old new=0.3051 ocn=0.4493 old=0.6087
+[131/448 bcsstk12] order=new>ocn>old new=0.2714 ocn=0.4054 old=0.6082
+[132/448 bcsstk13] order=new>ocn>old new=0.2664 ocn=0.5210 old=1.1350
+[133/448 bcsstk14] order=new>ocn>old new=0.3001 ocn=0.3736 old=0.8342
+[134/448 bcsstk15] order=new>ocn>old new=0.3002 ocn=0.4404 old=0.8348
+[135/448 bcsstk16] order=new>ocn>old new=0.4792 ocn=0.6644 old=1.1145
+[136/448 bcsstk17] order=new>ocn>old new=0.5997 ocn=0.6846 old=1.2279
+[137/448 bcsstk18] order=new>ocn>old new=0.3996 ocn=0.4291 old=1.0269
+[quiet-wait bcsstk19] load=1.49 2026-12-29 08:09:11
+[138/448 bcsstk19] order=new>ocn>old new=0.1012 ocn=0.3999 old=0.1788
+[139/448 bcsstk20] order=new>ocn>old new=0.0962 ocn=0.1618 old=0.1732
+[140/448 bcsstk21] order=new>ocn>old new=0.1634 ocn=0.1967 old=0.2548
+[141/448 bcsstk22] order=new>ocn>old new=0.0880 ocn=0.1893 old=0.1674
+[142/448 bcsstk23] order=new>ocn>old new=0.3260 ocn=0.3285 old=0.8503
+[143/448 bcsstk24] order=new>ocn>old new=0.3224 ocn=0.5185 old=0.8518
+[144/448 bcsstk25] order=new>ocn>old new=0.4736 ocn=0.4913 old=1.0824
+[145/448 bcsstk26] order=new>ocn>old new=0.1511 ocn=0.4131 old=0.3779
+[146/448 bcsstk27] order=new>ocn>old new=0.2310 ocn=0.4419 old=0.6425
+[147/448 bcsstk28] order=new>ocn>old new=0.3569 ocn=0.5966 old=0.9439
+[148/448 bcsstk29] order=new>ocn>old new=0.6549 ocn=0.7163 old=1.2947
+[149/448 bcsstk30] order=new>ocn>old new=1.9363 ocn=2.1599 old=2.8727
+[150/448 bcsstk31] order=new>ocn>old new=1.0254 ocn=1.1278 old=1.7576
+[151/448 bcsstk32] order=new>ocn>old new=1.5074 ocn=1.5816 old=2.3209
+[152/448 bcsstk33] order=new>ocn>old new=0.7288 ocn=1.3164 old=1.4180
+[153/448 bcsstk35] order=new>ocn>old new=1.0934 ocn=1.1949 old=1.9265
+[154/448 bcsstk36] order=new>ocn>old new=0.8959 ocn=1.0936 old=1.7081
+[155/448 bcsstk39] order=new>ocn>old new=1.4111 ocn=1.4427 old=2.2816
+[156/448 bcsstm01] order=new>ocn>old new=0.0843 ocn=0.1424 old=0.1591
+[157/448 bcsstm02] order=new>ocn>old new=0.0809 ocn=0.1494 old=0.1606
+[158/448 bcsstm03] order=new>ocn>old new=0.0777 ocn=0.1325 old=0.1568
+[159/448 bcsstm04] order=new>ocn>old new=0.0821 ocn=0.1516 old=0.1610
+[160/448 bcsstm05] order=new>ocn>old new=0.0788 ocn=0.1242 old=0.1530
+[161/448 bcsstm06] order=new>ocn>old new=0.0829 ocn=0.1512 old=0.1657
+[162/448 bcsstm07] order=new>ocn>old new=0.1209 ocn=0.3905 old=0.2414
+[163/448 bcsstm08] order=new>ocn>old new=0.1000 ocn=0.1251 old=0.1452
+[164/448 bcsstm09] order=new>ocn>old new=0.1166 ocn=0.1422 old=0.1361
+[165/448 bcsstm10] order=new>ocn>old new=0.1384 ocn=0.4245 old=0.2687
+[166/448 bcsstm11] order=new>ocn>old new=0.1098 ocn=0.1519 old=0.1411
+[167/448 bcsstm12] order=new>ocn>old new=0.1232 ocn=0.3606 old=0.3098
+[168/448 bcsstm13] order=new>ocn>old new=0.1997 ocn=0.4589 old=0.4225
+[169/448 bcsstm19] order=new>ocn>old new=0.0931 ocn=0.1528 old=0.1756
+[170/448 bcsstm20] order=new>ocn>old new=0.0836 ocn=0.1515 old=0.1848
+[171/448 bcsstm21] order=new>ocn>old new=0.1459 ocn=0.1498 old=0.1807
+[172/448 bcsstm22] order=new>ocn>old new=0.0813 ocn=0.1385 old=0.1602
+[173/448 bcsstm23] order=new>ocn>old new=0.1456 ocn=0.1578 old=0.1743
+[174/448 bcsstm24] order=new>ocn>old new=0.1529 ocn=0.1590 old=0.1825
+[175/448 bcsstm25] order=new>ocn>old new=0.2060 ocn=0.1652 old=0.6672
+[176/448 bcsstm26] order=new>ocn>old new=0.1170 ocn=0.1317 old=0.1456
+[177/448 bcsstm27] order=new>ocn>old new=0.2532 ocn=0.4416 old=0.6977
+[178/448 blckhole] order=new>ocn>old new=0.1439 ocn=0.1823 old=0.2255
+[179/448 blockqp1] order=new>ocn>old new=59.4729 ocn=70.9494 old=70.4978
+[180/448 bloweya] order=new>ocn>old new=7.3933 ocn=5.1567 old=9.7093
+[181/448 bloweybl] order=new>ocn>old new=5.8015 ocn=4.3376 old=7.9795
+[182/448 bloweybq] order=new>ocn>old new=7.7295 ocn=3.9245 old=11.3337
+[183/448 bmw3_2] order=new>ocn>old new=6.8589 ocn=6.7195 old=9.6644
+[184/448 bmw7st_1] order=new>ocn>old new=4.6213 ocn=4.7562 old=6.5261
+[185/448 bmwcra_1] order=new>ocn>old new=8.9741 ocn=9.8201 old=12.8407
+[quiet-wait bone010] load=3.44 2026-12-29 08:59:04
+[quiet-wait bone010] load=3.32 2026-12-29 09:00:04
+[quiet-wait bone010] load=6.99 2026-12-29 09:01:04
+[quiet-wait bone010] load=12.94 2026-12-29 09:02:04
+[quiet-wait bone010] load=14.88 2026-12-29 09:03:05
+[quiet-wait bone010] load=15.79 2026-12-29 09:04:05
+[quiet-wait bone010] load=16.03 2026-12-29 09:05:05
+[quiet-wait bone010] load=16.57 2026-12-29 09:06:05
+[quiet-wait bone010] load=16.21 2026-12-29 09:07:05
+[quiet-wait bone010] load=16.35 2026-12-29 09:08:05
+[quiet-wait bone010] load=16.67 2026-12-29 09:09:05
+[quiet-wait bone010] load=16.45 2026-12-29 09:10:05
+[quiet-wait bone010] load=16.53 2026-12-29 09:11:05
+[quiet-wait bone010] load=16.65 2026-12-29 09:12:05
+[quiet-wait bone010] load=16.45 2026-12-29 09:13:05
+[quiet-wait bone010] load=16.46 2026-12-29 09:14:06
+[quiet-wait bone010] load=17.70 2026-12-29 09:15:06
+[quiet-wait bone010] load=17.98 2026-12-29 09:16:06
+[quiet-wait bone010] load=17.52 2026-12-29 09:17:06
+[quiet-wait bone010] load=17.03 2026-12-29 09:18:06
+[quiet-wait bone010] load=17.02 2026-12-29 09:19:06
+[quiet-wait bone010] load=16.60 2026-12-29 09:20:06
+[quiet-wait bone010] load=16.98 2026-12-29 09:21:06
+[quiet-wait bone010] load=17.86 2026-12-29 09:22:06
+[quiet-wait bone010] load=17.07 2026-12-29 09:23:06
+[quiet-wait bone010] load=16.85 2026-12-29 09:24:06
+[quiet-wait bone010] load=16.56 2026-12-29 09:25:07
+[quiet-wait bone010] load=17.33 2026-12-29 09:26:07
+[quiet-wait bone010] load=17.19 2026-12-29 09:27:07
+[quiet-wait bone010] load=16.86 2026-12-29 09:28:07
+[quiet-wait bone010] load=16.77 2026-12-29 09:29:07
+[quiet-wait bone010] load=16.93 2026-12-29 09:30:07
+[quiet-wait bone010] load=17.37 2026-12-29 09:31:07
+[quiet-wait bone010] load=16.93 2026-12-29 09:32:07
+[quiet-wait bone010] load=16.91 2026-12-29 09:33:07
+[quiet-wait bone010] load=17.08 2026-12-29 09:34:07
+[quiet-wait bone010] load=16.98 2026-12-29 09:35:07
+[quiet-wait bone010] load=16.61 2026-12-29 09:36:07
+[quiet-wait bone010] load=16.62 2026-12-29 09:37:08
+[quiet-wait bone010] load=16.53 2026-12-29 09:38:08
+[quiet-wait bone010] load=16.52 2026-12-29 09:39:08
+[quiet-wait bone010] load=16.29 2026-12-29 09:40:08
+[quiet-wait bone010] load=16.59 2026-12-29 09:41:08
+[quiet-wait bone010] load=16.81 2026-12-29 09:42:08
+[quiet-wait bone010] load=16.62 2026-12-29 09:43:08
+[quiet-wait bone010] load=16.54 2026-12-29 09:44:08
+[quiet-wait bone010] load=15.65 2026-12-29 09:45:08
+[quiet-wait bone010] load=17.66 2026-12-29 09:46:08
+[quiet-wait bone010] load=18.17 2026-12-29 09:47:08
+[quiet-wait bone010] load=17.30 2026-12-29 09:48:09
+[quiet-wait bone010] load=17.44 2026-12-29 09:49:09
+[quiet-wait bone010] load=17.08 2026-12-29 09:50:09
+[quiet-wait bone010] load=16.85 2026-12-29 09:51:09
+[quiet-wait bone010] load=16.93 2026-12-29 09:52:09
+[quiet-wait bone010] load=16.64 2026-12-29 09:53:09
+[quiet-wait bone010] load=17.80 2026-12-29 09:54:09
+[quiet-wait bone010] load=17.42 2026-12-29 09:55:09
+[quiet-wait bone010] load=17.21 2026-12-29 09:56:09
+[quiet-wait bone010] load=17.07 2026-12-29 09:57:09
+[quiet-wait bone010] load=17.14 2026-12-29 09:58:09
+[quiet-wait bone010] load=16.95 2026-12-29 09:59:10
+[quiet-wait bone010] load=16.92 2026-12-29 10:00:10
+[quiet-wait bone010] load=16.71 2026-12-29 10:01:10
+[quiet-wait bone010] load=17.43 2026-12-29 10:02:10
+[quiet-wait bone010] load=17.86 2026-12-29 10:03:10
+[quiet-wait bone010] load=17.03 2026-12-29 10:04:10
+[quiet-wait bone010] load=16.44 2026-12-29 10:05:10
+[quiet-wait bone010] load=16.36 2026-12-29 10:06:10
+[quiet-wait bone010] load=17.24 2026-12-29 10:07:10
+[quiet-wait bone010] load=16.53 2026-12-29 10:08:10
+[quiet-wait bone010] load=16.35 2026-12-29 10:09:10
+[quiet-wait bone010] load=16.37 2026-12-29 10:10:11
+[quiet-wait bone010] load=16.28 2026-12-29 10:11:11
+[quiet-wait bone010] load=16.48 2026-12-29 10:12:11
+[quiet-wait bone010] load=16.57 2026-12-29 10:13:11
+[quiet-wait bone010] load=16.74 2026-12-29 10:14:11
+[quiet-wait bone010] load=17.55 2026-12-29 10:15:11
+[quiet-wait bone010] load=18.71 2026-12-29 10:16:11
+[quiet-wait bone010] load=17.55 2026-12-29 10:17:11
+[quiet-wait bone010] load=16.98 2026-12-29 10:18:11
+[quiet-wait bone010] load=16.75 2026-12-29 10:19:11
+[quiet-wait bone010] load=16.52 2026-12-29 10:20:11
+[quiet-wait bone010] load=16.70 2026-12-29 10:21:11
+[quiet-wait bone010] load=17.01 2026-12-29 10:22:12
+[quiet-wait bone010] load=17.75 2026-12-29 10:23:12
+[quiet-wait bone010] load=16.90 2026-12-29 10:24:12
+[quiet-wait bone010] load=17.01 2026-12-29 10:25:12
+[quiet-wait bone010] load=16.59 2026-12-29 10:26:12
+[quiet-wait bone010] load=16.90 2026-12-29 10:27:12
+[quiet-wait bone010] load=16.87 2026-12-29 10:28:12
+[quiet-wait bone010] load=16.91 2026-12-29 10:29:12
+[quiet-wait bone010] load=16.82 2026-12-29 10:30:12
+[quiet-wait bone010] load=16.81 2026-12-29 10:31:12
+[quiet-wait bone010] load=17.85 2026-12-29 10:32:12
+[quiet-wait bone010] load=17.14 2026-12-29 10:33:13
+[quiet-wait bone010] load=16.77 2026-12-29 10:34:13
+[quiet-wait bone010] load=17.02 2026-12-29 10:35:13
+[quiet-wait bone010] load=16.88 2026-12-29 10:36:13
+[quiet-wait bone010] load=16.49 2026-12-29 10:37:13
+[quiet-wait bone010] load=16.18 2026-12-29 10:38:13
+[quiet-wait bone010] load=16.23 2026-12-29 10:39:13
+[quiet-wait bone010] load=16.82 2026-12-29 10:40:13
+[quiet-wait bone010] load=16.79 2026-12-29 10:41:13
+[quiet-wait bone010] load=16.93 2026-12-29 10:42:13
+[quiet-wait bone010] load=17.35 2026-12-29 10:43:13
+[quiet-wait bone010] load=17.07 2026-12-29 10:44:14
+[quiet-wait bone010] load=18.89 2026-12-29 10:45:14
+[quiet-wait bone010] load=18.21 2026-12-29 10:46:14
+[quiet-wait bone010] load=17.54 2026-12-29 10:47:14
+[quiet-wait bone010] load=17.11 2026-12-29 10:48:14
+[quiet-wait bone010] load=16.80 2026-12-29 10:49:14
+[quiet-wait bone010] load=16.97 2026-12-29 10:50:14
+[quiet-wait bone010] load=16.99 2026-12-29 10:51:14
+[quiet-wait bone010] load=17.61 2026-12-29 10:52:14
+[quiet-wait bone010] load=17.25 2026-12-29 10:53:14
+[quiet-wait bone010] load=17.25 2026-12-29 10:54:14
+[quiet-wait bone010] load=16.91 2026-12-29 10:55:14
+[quiet-wait bone010] load=17.12 2026-12-29 10:56:15
+[quiet-wait bone010] load=17.03 2026-12-29 10:57:15
+[quiet-wait bone010] load=17.23 2026-12-29 10:58:15
+[quiet-wait bone010] load=17.11 2026-12-29 10:59:15
+[quiet-wait bone010] load=17.66 2026-12-29 11:00:15
+[quiet-wait bone010] load=16.94 2026-12-29 11:01:15
+[quiet-wait bone010] load=16.89 2026-12-29 11:02:15
+[quiet-wait bone010] load=17.15 2026-12-29 11:03:15
+[quiet-wait bone010] load=16.86 2026-12-29 11:04:15
+[quiet-wait bone010] load=16.31 2026-12-29 11:05:15
+[quiet-wait bone010] load=16.22 2026-12-29 11:06:15
+[quiet-wait bone010] load=16.21 2026-12-29 11:07:15
+[quiet-wait bone010] load=16.32 2026-12-29 11:08:16
+[quiet-wait bone010] load=16.26 2026-12-29 11:09:16
+[quiet-wait bone010] load=16.25 2026-12-29 11:10:16
+[quiet-wait bone010] load=16.69 2026-12-29 11:11:16
+[quiet-wait bone010] load=16.75 2026-12-29 11:12:16
+[quiet-wait bone010] load=16.55 2026-12-29 11:13:16
+[quiet-wait bone010] load=17.15 2026-12-29 11:14:16
+[quiet-wait bone010] load=18.17 2026-12-29 11:15:16
+[quiet-wait bone010] load=17.69 2026-12-29 11:16:16
+[quiet-wait bone010] load=17.38 2026-12-29 11:17:16
+[quiet-wait bone010] load=16.84 2026-12-29 11:18:16
+[quiet-wait bone010] load=16.91 2026-12-29 11:19:17
+[quiet-wait bone010] load=16.71 2026-12-29 11:20:17
+[quiet-wait bone010] load=17.14 2026-12-29 11:21:17
+[quiet-wait bone010] load=17.60 2026-12-29 11:22:17
+[quiet-wait bone010] load=17.03 2026-12-29 11:23:17
+[quiet-wait bone010] load=16.88 2026-12-29 11:24:17
+[quiet-wait bone010] load=16.85 2026-12-29 11:25:17
+[quiet-wait bone010] load=17.02 2026-12-29 11:26:17
+[quiet-wait bone010] load=16.79 2026-12-29 11:27:17
+[quiet-wait bone010] load=16.50 2026-12-29 11:28:17
+[quiet-wait bone010] load=17.17 2026-12-29 11:29:17
+[quiet-wait bone010] load=17.30 2026-12-29 11:30:18
+[quiet-wait bone010] load=16.98 2026-12-29 11:31:18
+[quiet-wait bone010] load=17.34 2026-12-29 11:32:18
+[quiet-wait bone010] load=16.94 2026-12-29 11:33:18
+[quiet-wait bone010] load=16.50 2026-12-29 11:34:18
+[quiet-wait bone010] load=16.48 2026-12-29 11:35:18
+[quiet-wait bone010] load=16.37 2026-12-29 11:36:18
+[quiet-wait bone010] load=16.20 2026-12-29 11:37:18
+[quiet-wait bone010] load=16.16 2026-12-29 11:38:18
+[quiet-wait bone010] load=16.19 2026-12-29 11:39:18
+[quiet-wait bone010] load=16.31 2026-12-29 11:40:18
+[quiet-wait bone010] load=16.51 2026-12-29 11:41:19
+[quiet-wait bone010] load=16.89 2026-12-29 11:42:19
+[quiet-wait bone010] load=16.67 2026-12-29 11:43:19
+[quiet-wait bone010] load=17.07 2026-12-29 11:44:19
+[quiet-wait bone010] load=18.12 2026-12-29 11:45:19
+[quiet-wait bone010] load=17.54 2026-12-29 11:46:19
+[quiet-wait bone010] load=16.85 2026-12-29 11:47:19
+[quiet-wait bone010] load=16.70 2026-12-29 11:48:19
+[quiet-wait bone010] load=16.68 2026-12-29 11:49:19
+[quiet-wait bone010] load=16.83 2026-12-29 11:50:19
+[quiet-wait bone010] load=17.30 2026-12-29 11:51:19
+[quiet-wait bone010] load=17.44 2026-12-29 11:52:19
+[quiet-wait bone010] load=16.86 2026-12-29 11:53:20
+[quiet-wait bone010] load=16.69 2026-12-29 11:54:20
+[quiet-wait bone010] load=17.42 2026-12-29 11:55:20
+[quiet-wait bone010] load=17.35 2026-12-29 11:56:20
+[quiet-wait bone010] load=16.97 2026-12-29 11:57:20
+[quiet-wait bone010] load=16.71 2026-12-29 11:58:20
+[quiet-wait bone010] load=17.68 2026-12-29 11:59:20
+[quiet-wait bone010] load=17.28 2026-12-29 12:00:20
+[quiet-wait bone010] load=16.87 2026-12-29 12:01:20
+[quiet-wait bone010] load=17.19 2026-12-29 12:02:20
+[quiet-wait bone010] load=17.49 2026-12-29 12:03:20
+[quiet-wait bone010] load=17.19 2026-12-29 12:04:21
+[quiet-wait bone010] load=16.76 2026-12-29 12:05:21
+[quiet-wait bone010] load=16.99 2026-12-29 12:06:21
+[quiet-wait bone010] load=16.78 2026-12-29 12:07:21
+[quiet-wait bone010] load=16.51 2026-12-29 12:08:21
+[quiet-wait bone010] load=16.30 2026-12-29 12:09:21
+[quiet-wait bone010] load=16.15 2026-12-29 12:10:21
+[quiet-wait bone010] load=16.35 2026-12-29 12:11:21
+[quiet-wait bone010] load=16.41 2026-12-29 12:12:21
+[quiet-wait bone010] load=16.59 2026-12-29 12:13:21
+[quiet-wait bone010] load=17.67 2026-12-29 12:14:21
+[quiet-wait bone010] load=18.17 2026-12-29 12:15:21
+[quiet-wait bone010] load=17.57 2026-12-29 12:16:22
+[quiet-wait bone010] load=17.18 2026-12-29 12:17:22
+[quiet-wait bone010] load=16.78 2026-12-29 12:18:22
+[quiet-wait bone010] load=16.75 2026-12-29 12:19:22
+[quiet-wait bone010] load=17.12 2026-12-29 12:20:22
+[quiet-wait bone010] load=17.73 2026-12-29 12:21:22
+[quiet-wait bone010] load=17.39 2026-12-29 12:22:22
+[quiet-wait bone010] load=17.25 2026-12-29 12:23:22
+[quiet-wait bone010] load=17.13 2026-12-29 12:24:22
+[quiet-wait bone010] load=18.19 2026-12-29 12:25:22
+[quiet-wait bone010] load=17.92 2026-12-29 12:26:22
+[quiet-wait bone010] load=17.32 2026-12-29 12:27:23
+[quiet-wait bone010] load=17.22 2026-12-29 12:28:23
+[quiet-wait bone010] load=18.30 2026-12-29 12:29:23
+[quiet-wait bone010] load=17.33 2026-12-29 12:30:23
+[quiet-wait bone010] load=17.37 2026-12-29 12:31:23
+[quiet-wait bone010] load=17.22 2026-12-29 12:32:23
+[quiet-wait bone010] load=16.67 2026-12-29 12:33:23
+[quiet-wait bone010] load=16.52 2026-12-29 12:34:23
+[quiet-wait bone010] load=16.36 2026-12-29 12:35:23
+[quiet-wait bone010] load=16.16 2026-12-29 12:36:23
+[quiet-wait bone010] load=16.33 2026-12-29 12:37:23
+[quiet-wait bone010] load=16.43 2026-12-29 12:38:24
+[quiet-wait bone010] load=17.63 2026-12-29 12:39:24
+[quiet-wait bone010] load=17.50 2026-12-29 12:40:24
+[quiet-wait bone010] load=17.11 2026-12-29 12:41:24
+[quiet-wait bone010] load=16.74 2026-12-29 12:42:24
+[quiet-wait bone010] load=16.58 2026-12-29 12:43:24
+[quiet-wait bone010] load=17.27 2026-12-29 12:44:24
+[quiet-wait bone010] load=17.57 2026-12-29 12:45:24
+[quiet-wait bone010] load=17.40 2026-12-29 12:46:24
+[quiet-wait bone010] load=16.59 2026-12-29 12:47:24
+[quiet-wait bone010] load=16.68 2026-12-29 12:48:24
+[quiet-wait bone010] load=16.81 2026-12-29 12:49:24
+[quiet-wait bone010] load=16.82 2026-12-29 12:50:25
+[quiet-wait bone010] load=17.42 2026-12-29 12:51:25
+[quiet-wait bone010] load=17.67 2026-12-29 12:52:25
+[quiet-wait bone010] load=17.20 2026-12-29 12:53:25
+[quiet-wait bone010] load=17.02 2026-12-29 12:54:25
+[quiet-wait bone010] load=17.00 2026-12-29 12:55:25
+[quiet-wait bone010] load=17.18 2026-12-29 12:56:25
+[quiet-wait bone010] load=16.72 2026-12-29 12:57:25
+[quiet-wait bone010] load=16.61 2026-12-29 12:58:25
+[quiet-wait bone010] load=17.06 2026-12-29 12:59:25
+[quiet-wait bone010] load=17.21 2026-12-29 13:00:25
+[quiet-wait bone010] load=17.10 2026-12-29 13:01:26
+[quiet-wait bone010] load=17.24 2026-12-29 13:02:26
+[quiet-wait bone010] load=16.91 2026-12-29 13:03:26
+[quiet-wait bone010] load=16.41 2026-12-29 13:04:26
+[quiet-wait bone010] load=16.26 2026-12-29 13:05:26
+[quiet-wait bone010] load=16.54 2026-12-29 13:06:26
+[quiet-wait bone010] load=16.42 2026-12-29 13:07:26
+[quiet-wait bone010] load=16.48 2026-12-29 13:08:26
+[quiet-wait bone010] load=16.24 2026-12-29 13:09:26
+[quiet-wait bone010] load=16.42 2026-12-29 13:10:26
+[quiet-wait bone010] load=16.39 2026-12-29 13:11:26
+[quiet-wait bone010] load=16.54 2026-12-29 13:12:27
+[quiet-wait bone010] load=16.52 2026-12-29 13:13:27
+[quiet-wait bone010] load=17.12 2026-12-29 13:14:27
+[quiet-wait bone010] load=18.01 2026-12-29 13:15:27
+[quiet-wait bone010] load=17.27 2026-12-29 13:16:27
+[quiet-wait bone010] load=16.94 2026-12-29 13:17:27
+[quiet-wait bone010] load=16.72 2026-12-29 13:18:27
+[quiet-wait bone010] load=16.64 2026-12-29 13:19:27
+[quiet-wait bone010] load=16.54 2026-12-29 13:20:27
+[quiet-wait bone010] load=17.30 2026-12-29 13:21:27
+[quiet-wait bone010] load=17.14 2026-12-29 13:22:27
+[quiet-wait bone010] load=16.78 2026-12-29 13:23:28
+[quiet-wait bone010] load=16.63 2026-12-29 13:24:28
+[quiet-wait bone010] load=16.80 2026-12-29 13:25:28
+[quiet-wait bone010] load=16.95 2026-12-29 13:26:28
+[quiet-wait bone010] load=16.71 2026-12-29 13:27:28
+[quiet-wait bone010] load=16.60 2026-12-29 13:28:28
+[quiet-wait bone010] load=17.15 2026-12-29 13:29:28
+[quiet-wait bone010] load=17.30 2026-12-29 13:30:28
+[quiet-wait bone010] load=16.67 2026-12-29 13:31:28
+[quiet-wait bone010] load=17.13 2026-12-29 13:32:28
+[quiet-wait bone010] load=16.92 2026-12-29 13:33:28
+[quiet-wait bone010] load=16.34 2026-12-29 13:34:28
+[quiet-wait bone010] load=16.40 2026-12-29 13:35:29
+[quiet-wait bone010] load=16.49 2026-12-29 13:36:29
+[quiet-wait bone010] load=16.37 2026-12-29 13:37:29
+[quiet-wait bone010] load=16.21 2026-12-29 13:38:29
+[quiet-wait bone010] load=16.21 2026-12-29 13:39:29
+[quiet-wait bone010] load=16.63 2026-12-29 13:40:29
+[quiet-wait bone010] load=16.55 2026-12-29 13:41:29
+[quiet-wait bone010] load=16.93 2026-12-29 13:42:29
+[quiet-wait bone010] load=16.96 2026-12-29 13:43:29
+[quiet-wait bone010] load=17.57 2026-12-29 13:44:29
+[quiet-wait bone010] load=17.90 2026-12-29 13:45:29
+[quiet-wait bone010] load=17.17 2026-12-29 13:46:30
+[quiet-wait bone010] load=16.73 2026-12-29 13:47:30
+[quiet-wait bone010] load=16.71 2026-12-29 13:48:30
+[quiet-wait bone010] load=16.70 2026-12-29 13:49:30
+[quiet-wait bone010] load=12.91 2026-12-29 13:50:30
+[quiet-wait bone010] load=5.90 2026-12-29 13:51:30
+[186/448 bone010] order=new>ocn>old new=59.4619 ocn=59.5143 old=68.9784
+[187/448 boneS01] order=new>ocn>old new=4.7944 ocn=4.7188 old=6.4863
+[188/448 boneS10] order=new>ocn>old new=42.8587 ocn=40.6893 old=52.5157
+[189/448 bp_0] order=new>ocn>old new=0.1563 ocn=0.1846 old=0.2394
+[190/448 bp_1000] order=new>ocn>old new=0.1684 ocn=0.1986 old=0.2843
+[191/448 bp_1200] order=new>ocn>old new=0.1773 ocn=0.2299 old=0.2591
+[192/448 bp_1400] order=new>ocn>old new=0.1691 ocn=0.2313 old=0.2529
+[193/448 bp_1600] order=new>ocn>old new=0.1682 ocn=0.2277 old=0.2552
+[194/448 bp_200] order=new>ocn>old new=0.1599 ocn=0.2060 old=0.2430
+[195/448 bp_400] order=new>ocn>old new=0.1615 ocn=0.2220 old=0.2484
+[196/448 bp_600] order=new>ocn>old new=0.1694 ocn=0.1947 old=0.2817
+[197/448 bp_800] order=new>ocn>old new=0.1707 ocn=0.2110 old=0.2615
+[198/448 brainpc2] order=new>ocn>old new=11.1101 ocn=10.7497 old=13.5451
+[199/448 bundle1] order=new>ocn>old new=4.6142 ocn=4.1394 old=5.8173
+[200/448 c-43] order=new>ocn>old new=1.5650 ocn=1.7646 old=2.6276
+[201/448 c-45] order=new>ocn>old new=2.1431 ocn=2.5174 old=3.3765
+[202/448 c-53] order=new>ocn>old new=6.1207 ocn=5.7602 old=7.8585
+[203/448 c-57] order=new>ocn>old new=12.0536 ocn=14.1164 old=16.2533
+[204/448 c-58] order=new>ocn>old new=5.8971 ocn=6.1283 old=7.8558
+[205/448 c-62] order=new>ocn>old new=5.3769 ocn=5.5546 old=7.3940
+[206/448 c-62ghs] order=new>ocn>old new=5.3773 ocn=5.5769 old=7.3310
+[207/448 c-64] order=new>ocn>old new=16.2904 ocn=20.7260 old=19.8413
+[208/448 c-64b] order=new>ocn>old new=16.3016 ocn=20.7571 old=19.8906
+[209/448 c-66] order=new>ocn>old new=5.3266 ocn=4.8099 old=7.4303
+[210/448 c-66b] order=new>ocn>old new=5.2750 ocn=4.9046 old=7.5399
+[211/448 c-67] order=new>ocn>old new=4.7867 ocn=4.4087 old=7.0793
+[212/448 c-67b] order=new>ocn>old new=4.7808 ocn=4.3823 old=7.3593
+[213/448 c-71] order=new>ocn>old new=9.1118 ocn=8.0384 old=12.0646
+[214/448 c-73] order=new>ocn>old new=77.9069 ocn=86.1063 old=88.3292
+[215/448 c-73b] order=new>ocn>old new=77.4631 ocn=85.6878 old=88.9279
+[216/448 c-big] order=new>ocn>old new=117.1161 ocn=61.3969 old=111.0323
+[217/448 cage13] order=new>ocn>old new=7.0209 ocn=5.7069 old=11.7719
+[quiet-wait cage14] load=1.67 2026-12-29 14:27:51
+[218/448 cage14] order=new>ocn>old new=26.6654 ocn=22.0413 old=39.9908
+[219/448 cage15] order=new>ocn>old new=102.9854 ocn=89.8024 old=144.6823
+[220/448 can_1054] order=new>ocn>old new=0.1172 ocn=0.3587 old=0.1582
+[221/448 can_1072] order=new>ocn>old new=0.1211 ocn=0.3941 old=0.1453
+[222/448 can_144] order=new>ocn>old new=0.0987 ocn=0.3781 old=0.2033
+[223/448 can_161] order=new>ocn>old new=0.1098 ocn=0.3829 old=0.2105
+[224/448 can_187] order=new>ocn>old new=0.0934 ocn=0.3436 old=0.1985
+[quiet-wait can_229] load=1.36 2026-12-29 14:42:52
+[225/448 can_229] order=new>ocn>old new=0.1096 ocn=0.2975 old=0.1905
+[226/448 can_24] order=new>ocn>old new=0.0811 ocn=0.1734 old=0.1629
+[227/448 can_256] order=new>ocn>old new=0.1464 ocn=0.3634 old=0.2476
+[228/448 can_268] order=new>ocn>old new=0.1116 ocn=0.3983 old=0.2148
+[229/448 can_292] order=new>ocn>old new=0.0956 ocn=0.3955 old=0.1929
+[quiet-wait cant] load=2.13 2026-12-29 14:49:07
+[230/448 cant] order=new>ocn>old new=3.2509 ocn=3.7817 old=4.4319
+[231/448 case39] order=new>ocn>old new=36.6550 ocn=43.0417 old=39.7334
+[232/448 case9] order=new>ocn>old new=7.1016 ocn=4.1684 old=9.9001
+[233/448 cfd2] order=new>ocn>old new=1.8732 ocn=1.7763 old=3.2513
+[234/448 channel-500x100x100-b050] order=new>ocn>old new=53.9328 ocn=40.9920 old=166.8730
+[235/448 circuit_4] order=new>ocn>old new=10.9513 ocn=9.3539 old=13.7015
+[236/448 cnr-2000] order=new>ocn>old new=5.9952 ocn=3.9703 old=10.2265
+[237/448 coPapersCiteseer] order=new>ocn>old new=56.3864 ocn=105.7570 old=74.2293
+[238/448 coPapersDBLP] order=new>ocn>old new=113.4317 ocn=259.7480 old=780.6291
+[239/448 conf5_4-8x8-05] order=new>ocn>old new=1.7641 ocn=1.6642 old=2.7620
+[240/448 conf5_4-8x8-10] order=new>ocn>old new=1.7589 ocn=1.6419 old=2.7593
+[241/448 conf5_4-8x8-15] order=new>ocn>old new=1.7610 ocn=1.6586 old=2.7456
+[242/448 conf5_4-8x8-20] order=new>ocn>old new=1.7646 ocn=1.6327 old=3.4191
+[243/448 conf6_0-8x8-20] order=new>ocn>old new=1.7618 ocn=1.6316 old=2.7519
+[244/448 conf6_0-8x8-30] order=new>ocn>old new=1.7519 ocn=1.5746 old=2.7700
+[245/448 conf6_0-8x8-80] order=new>ocn>old new=1.7643 ocn=1.6414 old=2.7481
+[246/448 consph] order=new>ocn>old new=5.2090 ocn=5.6370 old=6.6212
+[247/448 cop20k_A] order=new>ocn>old new=2.4465 ocn=2.3430 old=4.2467
+[248/448 crankseg_1] order=new>ocn>old new=19.9862 ocn=17.6708 old=23.5010
+[249/448 crankseg_2] order=new>ocn>old new=29.1318 ocn=27.2879 old=34.3812
+[250/448 crplat2] order=new>ocn>old new=0.7964 ocn=0.9334 old=1.4593
+[251/448 crystk02] order=new>ocn>old new=0.9896 ocn=1.2357 old=1.7264
+[quiet-wait crystk03] load=1.73 2026-12-29 14:59:25
+[252/448 crystk03] order=new>ocn>old new=1.6139 ocn=1.6894 old=2.4728
+[253/448 ct20stif] order=new>ocn>old new=2.0827 ocn=2.0816 old=3.0801
+[254/448 delaunay_n21] order=new>ocn>old new=6.2167 ocn=3.3455 old=10.2854
+[255/448 delaunay_n22] order=new>ocn>old new=12.2487 ocn=6.5099 old=19.7639
+[256/448 delaunay_n23] order=new>ocn>old new=24.3263 ocn=12.8845 old=37.7097
+[257/448 delaunay_n24] order=new>ocn>old new=48.5583 ocn=25.5157 old=74.5804
+[258/448 dielFilterV2clx] order=new>ocn>old new=21.5885 ocn=26.7355 old=31.9997
+[259/448 dielFilterV2real] order=new>ocn>old new=40.1559 ocn=48.1155 old=56.7190
+[260/448 dielFilterV3clx] order=new>ocn>old new=37.3725 ocn=43.8384 old=46.9031
+[261/448 dielFilterV3real] order=new>ocn>old new=105.1854 ocn=154.4190 old=263.2305
+[262/448 email-Enron] order=new>ocn>old new=3.4934 ocn=3.3265 old=5.1139
+[263/448 eu-2005] order=new>ocn>old new=28.9977 ocn=36.2081 old=43.2109
+[264/448 ex11] order=new>ocn>old new=1.0447 ocn=1.2519 old=1.7425
+[265/448 exdata_1] order=new>ocn>old new=14.2728 ocn=10.2579 old=15.2501
+[266/448 fcondp2] order=new>ocn>old new=6.6505 ocn=6.6799 old=9.4038
+[267/448 fem_filter] order=new>ocn>old new=3.2260 ocn=3.2276 old=4.3380
+[268/448 fem_hifreq_circuit] order=new>ocn>old new=16.2552 ocn=19.2808 old=24.5759
+[269/448 filter3D] order=new>ocn>old new=2.2960 ocn=2.5622 old=3.8185
+[270/448 fp] order=new>ocn>old new=2.5859 ocn=3.1095 old=3.8571
+[271/448 fullb] order=new>ocn>old new=7.4468 ocn=7.6803 old=10.6779
+[272/448 gearbox] order=new>ocn>old new=7.6341 ocn=6.3708 old=10.5900
+[273/448 germany_osm] order=new>ocn>old new=6.8426 ocn=5.3546 old=21.6449
+[274/448 gsm_106857] order=new>ocn>old new=20.0423 ocn=20.0097 old=28.7814
+[275/448 gupta1] order=new>ocn>old new=34.0442 ocn=49.2048 old=48.7615
+[276/448 gupta2] order=new>ocn>old new=84.4262 ocn=99.3673 old=90.9323
+[277/448 gupta3] order=new>ocn>old new=159.6895 ocn=221.5210 old=164.8892
+[278/448 gyro] order=new>ocn>old new=1.2132 ocn=1.5609 old=1.9455
+[279/448 gyro_k] order=new>ocn>old new=1.2047 ocn=1.5585 old=1.9479
+[280/448 halfb] order=new>ocn>old new=7.4103 ocn=7.3421 old=10.4484
+[281/448 hangGlider_3] order=new>ocn>old new=5.8116 ocn=4.0838 old=9.1602
+[282/448 hangGlider_4] order=new>ocn>old new=6.1357 ocn=9.3599 old=20.0865
+[283/448 hangGlider_5] order=new>ocn>old new=6.3684 ocn=7.5407 old=21.4883
+[284/448 hood] order=new>ocn>old new=6.3090 ocn=6.4670 old=8.7895
+[285/448 hugebubbles-00000] order=new>ocn>old new=17.2694 ocn=11.0970 old=40.1793
+[286/448 hugebubbles-00010] order=new>ocn>old new=21.8297 ocn=14.4854 old=42.7129
+[287/448 hugebubbles-00020] order=new>ocn>old new=23.3752 ocn=15.5641 old=47.5342
+[288/448 hugetrace-00010] order=new>ocn>old new=11.4786 ocn=7.3314 old=25.1054
+[289/448 hugetrace-00020] order=new>ocn>old new=15.8484 ocn=10.2470 old=33.4899
+[290/448 hugetric-00010] order=new>ocn>old new=6.8233 ocn=4.4995 old=15.1714
+[291/448 hugetric-00020] order=new>ocn>old new=7.7887 ocn=4.8952 old=16.9076
+[292/448 human_gene1] order=new>ocn>old new=601.7918 ocn=1387.2300 old=622.1985
+[293/448 human_gene2] order=new>ocn>old new=450.0904 ocn=718.8670 old=452.1785
+[294/448 iChem_Jacobian] order=new>ocn>old new=2.5277 ocn=2.1276 old=5.0909
+[295/448 in-2004] order=new>ocn>old new=28.5392 ocn=31.8457 old=43.9912
+[296/448 inline_1] order=new>ocn>old new=38.1931 ocn=47.8803 old=48.7354
+[297/448 invextr1_new] order=new>ocn>old new=2.0847 ocn=2.6709 old=3.0278
+[298/448 kim2] order=new>ocn>old new=5.4037 ocn=5.1214 old=8.5945
+[299/448 kkt_power] order=new>ocn>old new=12.7519 ocn=9.9500 old=18.6261
+[300/448 kron_g500-logn16] order=new>ocn>old new=169.5348 ocn=260.0930 old=174.8088
+[301/448 laminar_duct3D] order=new>ocn>old new=3.3319 ocn=5.2968 old=4.6291
+[302/448 largebasis] order=new>ocn>old new=2.7342 ocn=2.2743 old=5.3564
+[303/448 ldoor] order=new>ocn>old new=26.0579 ocn=26.2769 old=33.4126
+[304/448 li] order=new>ocn>old new=1.4342 ocn=2.0292 old=2.2518
+[305/448 lowThrust_10] order=new>ocn>old new=4.6885 ocn=4.1313 old=6.1449
+[306/448 lowThrust_11] order=new>ocn>old new=4.7674 ocn=4.2514 old=6.2610
+[307/448 lowThrust_12] order=new>ocn>old new=4.9670 ocn=3.6011 old=6.2788
+[308/448 lowThrust_13] order=new>ocn>old new=4.9558 ocn=3.5295 old=6.4489
+[309/448 lowThrust_4] order=new>ocn>old new=5.9430 ocn=2.6051 old=7.9356
+[310/448 lowThrust_5] order=new>ocn>old new=3.7567 ocn=3.5687 old=4.9629
+[311/448 lowThrust_6] order=new>ocn>old new=4.1244 ocn=3.0865 old=5.4947
+[312/448 lowThrust_7] order=new>ocn>old new=4.3590 ocn=3.8958 old=5.6154
+[313/448 lowThrust_8] order=new>ocn>old new=4.4856 ocn=3.5008 old=5.7717
+[314/448 lowThrust_9] order=new>ocn>old new=4.5964 ocn=3.6470 old=6.0915
+[315/448 m14b] order=new>ocn>old new=2.2778 ocn=1.8760 old=4.2437
+[316/448 m_t1] order=new>ocn>old new=8.7941 ocn=9.0928 old=10.5683
+[317/448 mixtank_new] order=new>ocn>old new=2.3229 ocn=2.7429 old=3.2599
+[318/448 mono_500Hz] order=new>ocn>old new=4.8938 ocn=5.6217 old=8.1201
+[319/448 mouse_gene] order=new>ocn>old new=548.0085 ocn=1894.2200 old=554.8026
+[320/448 msc10848] order=new>ocn>old new=1.7224 ocn=2.0515 old=2.4755
+[321/448 msc23052] order=new>ocn>old new=0.9904 ocn=1.0877 old=1.9305
+[322/448 msdoor] order=new>ocn>old new=11.5673 ocn=11.7255 old=15.3960
+[323/448 mult_dcop_01] order=new>ocn>old new=18.9031 ocn=14.6381 old=22.5163
+[324/448 mult_dcop_02] order=new>ocn>old new=18.8323 ocn=14.4673 old=22.4463
+[325/448 mult_dcop_03] order=new>ocn>old new=18.7806 ocn=14.4916 old=22.1162
+[326/448 nasasrb] order=new>ocn>old new=1.8719 ocn=1.7430 old=2.8800
+[327/448 nd12k] order=new>ocn>old new=32.2962 ocn=33.0812 old=36.0436
+[328/448 nd24k] order=new>ocn>old new=65.9082 ocn=81.5809 old=72.2504
+[329/448 nd3k] order=new>ocn>old new=11.2470 ocn=6.7768 old=12.6927
+[330/448 nd6k] order=new>ocn>old new=15.5314 ocn=14.3198 old=22.9108
+[331/448 nemeth01] order=new>ocn>old new=0.6609 ocn=0.7132 old=1.3080
+[332/448 nemeth18] order=new>ocn>old new=0.6044 ocn=0.7153 old=1.2365
+[333/448 nemeth19] order=new>ocn>old new=0.8000 ocn=0.8196 old=1.3792
+[334/448 nemeth20] order=new>ocn>old new=1.0161 ocn=0.9127 old=1.6776
+[335/448 nemeth21] order=new>ocn>old new=1.2253 ocn=1.1466 old=1.8680
+[336/448 nemeth22] order=new>ocn>old new=1.3967 ocn=1.3405 old=2.1412
+[337/448 nemeth23] order=new>ocn>old new=1.5730 ocn=1.4739 old=2.2897
+[338/448 nemeth24] order=new>ocn>old new=1.5773 ocn=1.4703 old=2.2809
+[339/448 nemeth25] order=new>ocn>old new=1.5774 ocn=1.4696 old=2.3078
+[340/448 nemeth26] order=new>ocn>old new=1.5793 ocn=1.4685 old=2.2692
+[341/448 net100] order=new>ocn>old new=7.8071 ocn=8.8111 old=10.9505
+[342/448 net125] order=new>ocn>old new=10.8091 ocn=12.1207 old=14.3286
+[343/448 net150] order=new>ocn>old new=18.9814 ocn=17.2680 old=19.8915
+[344/448 net4-1] order=new>ocn>old new=34.7768 ocn=53.6673 old=42.1417
+[345/448 net50] order=new>ocn>old new=2.8587 ocn=3.7166 old=4.5561
+[346/448 net75] order=new>ocn>old new=4.9696 ocn=5.1538 old=7.8096
+[347/448 nlpkkt120] order=new>ocn>old new=62.0388 ocn=55.4782 old=153.8712
+[348/448 nlpkkt80] order=new>ocn>old new=22.7205 ocn=17.0670 old=29.6661
+[349/448 ns3Da] order=new>ocn>old new=3.0780 ocn=2.9106 old=4.5252
+[350/448 offshore] order=new>ocn>old new=3.0553 ocn=2.4021 old=5.3383
+[351/448 ohne2] order=new>ocn>old new=10.9950 ocn=11.8493 old=15.5831
+[352/448 oilpan] order=new>ocn>old new=2.1625 ocn=2.2770 old=3.2627
+[353/448 olafu] order=new>ocn>old new=0.9030 ocn=1.0126 old=1.6088
+[354/448 opt1] order=new>ocn>old new=2.4641 ocn=2.3005 old=3.7151
+[355/448 packing-500x100x100-b050] order=new>ocn>old new=19.7615 ocn=15.6609 old=28.2726
+[356/448 para-10] order=new>ocn>old new=11.0627 ocn=9.0418 old=17.8662
+[357/448 para-4] order=new>ocn>old new=9.1521 ocn=7.6934 old=14.9924
+[358/448 para-5] order=new>ocn>old new=11.0717 ocn=9.0370 old=17.8723
+[359/448 para-6] order=new>ocn>old new=11.0626 ocn=9.0441 old=18.9357
+[360/448 para-7] order=new>ocn>old new=11.0964 ocn=9.0070 old=17.9590
+[361/448 para-8] order=new>ocn>old new=11.0794 ocn=9.0396 old=17.8500
+[362/448 para-9] order=new>ocn>old new=11.0577 ocn=8.9959 old=17.8887
+[363/448 patents] order=new>ocn>old new=8.6386 ocn=7.8708 old=14.6904
+[364/448 pattern1] order=new>ocn>old new=74.7696 ocn=75.7210 old=77.4548
+[365/448 pcrystk02] order=new>ocn>old new=0.9758 ocn=1.1949 old=1.6634
+[366/448 pcrystk03] order=new>ocn>old new=1.6052 ocn=1.7310 old=2.5193
+[367/448 pct20stif] order=new>ocn>old new=2.0706 ocn=2.0824 old=3.1212
+[368/448 pdb1HYS] order=new>ocn>old new=4.1900 ocn=4.7799 old=5.3432
+[369/448 pf2177] order=new>ocn>old new=2.2737 ocn=2.0922 old=3.3898
+[370/448 pkustk01] order=new>ocn>old new=0.9133 ocn=1.1621 old=1.6206
+[371/448 pkustk02] order=new>ocn>old new=0.8645 ocn=1.0452 old=1.4956
+[372/448 pkustk03] order=new>ocn>old new=2.1085 ocn=2.0105 old=3.1429
+[373/448 pkustk04] order=new>ocn>old new=18.1506 ocn=19.6066 old=24.1870
+[374/448 pkustk05] order=new>ocn>old new=1.9007 ocn=2.0744 old=2.7124
+[375/448 pkustk06] order=new>ocn>old new=2.1723 ocn=2.3113 old=3.1218
+[376/448 pkustk07] order=new>ocn>old new=4.0717 ocn=3.3943 old=5.5532
+[377/448 pkustk08] order=new>ocn>old new=5.3552 ocn=4.5377 old=7.2060
+[378/448 pkustk09] order=new>ocn>old new=1.1901 ocn=1.2797 old=2.0337
+[379/448 pkustk10] order=new>ocn>old new=2.9432 ocn=2.8117 old=6.4778
+[380/448 pkustk11] order=new>ocn>old new=4.8316 ocn=4.3846 old=7.2592
+[381/448 pkustk12] order=new>ocn>old new=68.6798 ocn=67.8545 old=214.6530
+[382/448 pkustk13] order=new>ocn>old new=6.5471 ocn=7.5621 old=9.2742
+[383/448 pkustk14] order=new>ocn>old new=15.1932 ocn=15.3984 old=19.3311
+[384/448 pli] order=new>ocn>old new=1.4395 ocn=2.0618 old=2.2883
+[385/448 poisson3Db] order=new>ocn>old new=2.5274 ocn=2.8855 old=4.4768
+[386/448 pre2] order=new>ocn>old new=21.1420 ocn=14.9631 old=31.5029
+[387/448 pwtk] order=new>ocn>old new=6.1126 ocn=6.4839 old=8.4904
+[388/448 raefsky3] order=new>ocn>old new=1.0978 ocn=1.2418 old=1.7896
+[389/448 raefsky4] order=new>ocn>old new=1.2317 ocn=1.4679 old=1.9176
+[390/448 rajat16] order=new>ocn>old new=47.7656 ocn=49.9756 old=53.7583
+[391/448 rajat17] order=new>ocn>old new=46.6842 ocn=50.0542 old=57.3601
+[392/448 rajat18] order=new>ocn>old new=46.6439 ocn=45.1245 old=49.9116
+[393/448 rajat20] order=new>ocn>old new=49.0533 ocn=39.7821 old=60.1626
+[394/448 rajat25] order=new>ocn>old new=45.2609 ocn=40.2556 old=56.1174
+[395/448 rajat28] order=new>ocn>old new=47.0431 ocn=40.2481 old=53.4384
+[396/448 rajat31] order=new>ocn>old new=8.4945 ocn=6.1165 old=15.2211
+[397/448 ramage02] order=new>ocn>old new=4.3488 ocn=3.7753 old=5.6288
+[398/448 rgg_n_2_19_s0] order=new>ocn>old new=3.8993 ocn=3.0273 old=6.7218
+[399/448 rgg_n_2_20_s0] order=new>ocn>old new=7.7052 ocn=6.0777 old=11.3582
+[400/448 rgg_n_2_21_s0] order=new>ocn>old new=15.5653 ocn=12.8527 old=21.7551
+[401/448 rgg_n_2_22_s0] order=new>ocn>old new=31.9378 ocn=27.3270 old=44.3877
+[402/448 rma10] order=new>ocn>old new=1.9575 ocn=1.8223 old=2.9670
+[403/448 road_central] order=new>ocn>old new=13.2734 ocn=8.9094 old=28.5108
+[404/448 road_usa] order=new>ocn>old new=18.9979 ocn=12.0193 old=43.8240
+[405/448 s3dkq4m2] order=new>ocn>old new=2.7014 ocn=2.5944 old=3.9094
+[406/448 s3dkt3m2] order=new>ocn>old new=2.0187 ocn=2.1200 old=3.1928
+[407/448 ship_001] order=new>ocn>old new=6.1086 ocn=5.6404 old=8.0370
+[408/448 ship_003] order=new>ocn>old new=6.0674 ocn=6.3746 old=7.9055
+[409/448 shipsec1] order=new>ocn>old new=4.9429 ocn=4.8595 old=6.6701
+[410/448 shipsec5] order=new>ocn>old new=6.5273 ocn=6.3426 old=8.7738
+[411/448 shipsec8] order=new>ocn>old new=4.5260 ocn=4.4421 old=6.0794
+[412/448 sinc18] order=new>ocn>old new=3.1515 ocn=2.2195 old=4.6988
+[413/448 sme3Da] order=new>ocn>old new=1.3703 ocn=1.7399 old=2.0800
+[414/448 sme3Db] order=new>ocn>old new=3.5228 ocn=3.4462 old=4.9316
+[415/448 sme3Dc] order=new>ocn>old new=4.8569 ocn=4.9949 old=6.3454
+[416/448 smt] order=new>ocn>old new=5.2946 ocn=4.7864 old=7.0524
+[417/448 soc-Slashdot0811] order=new>ocn>old new=8.4488 ocn=7.9132 old=11.4252
+[418/448 soc-Slashdot0902] order=new>ocn>old new=8.7695 ocn=8.3484 old=11.5389
+[419/448 sparsine] order=new>ocn>old new=2.4879 ocn=2.2497 old=3.7694
+[420/448 srb1] order=new>ocn>old new=1.8741 ocn=1.9268 old=2.8369
+[421/448 std1_Jac2] order=new>ocn>old new=2.5267 ocn=2.0560 old=4.0954
+[422/448 std1_Jac3] order=new>ocn>old new=2.8753 ocn=2.5455 old=4.3286
+[423/448 std1_Jac3_db] order=new>ocn>old new=1.1324 ocn=1.0346 old=1.9835
+[424/448 t3dh] order=new>ocn>old new=3.7975 ocn=4.6984 old=5.3733
+[425/448 t3dh_a] order=new>ocn>old new=3.7962 ocn=4.6900 old=5.3010
+[426/448 t3dh_e] order=new>ocn>old new=3.7890 ocn=4.6109 old=5.2291
+[427/448 thermal2] order=new>ocn>old new=3.8214 ocn=2.0680 old=6.8943
+[428/448 thread] order=new>ocn>old new=6.3952 ocn=5.8497 old=8.3605
+[429/448 torso1] order=new>ocn>old new=31.8849 ocn=88.0032 old=33.8716
+[430/448 torso3] order=new>ocn>old new=2.7236 ocn=2.2613 old=4.8533
+[431/448 trdheim] order=new>ocn>old new=1.7763 ocn=1.8298 old=2.5088
+[432/448 troll] order=new>ocn>old new=7.3608 ocn=7.7476 old=10.6427
+[433/448 tsyl201] order=new>ocn>old new=2.5586 ocn=4.0254 old=3.5731
+[434/448 vanbody] order=new>ocn>old new=1.7782 ocn=1.9200 old=2.7645
+[435/448 vsp_bcsstk30_500sep_10in_1Kout] order=new>ocn>old new=5.1104 ocn=5.0303 old=6.3124
+[436/448 vsp_befref_fxm_2_4_air02] order=new>ocn>old new=4.5757 ocn=2.8909 old=6.3179
+[437/448 vsp_model1_crew1_cr42_south31] order=new>ocn>old new=18.6012 ocn=16.8978 old=21.7184
+[438/448 vsp_msc10848_300sep_100in_1Kout] order=new>ocn>old new=4.0196 ocn=4.1748 old=5.0410
+[439/448 vsp_south31_slptsk] order=new>ocn>old new=16.7354 ocn=15.2076 old=19.4581
+[440/448 water_tank] order=new>ocn>old new=1.4067 ocn=1.4707 old=2.2654
+[441/448 wb-edu] order=new>ocn>old new=80.0366 ocn=NOPROF old=302.8606
+[442/448 web-BerkStan] order=new>ocn>old new=9.2287 ocn=7.8348 old=14.5050
+[443/448 web-Google] order=new>ocn>old new=5.8317 ocn=3.9463 old=9.5511
+[444/448 web-NotreDame] order=new>ocn>old new=6.6306 ocn=4.6530 old=10.1628
+[445/448 webbase-1M] order=new>ocn>old new=10.6710 ocn=16.8580 old=17.4098
+[446/448 windscreen] order=new>ocn>old new=1.3270 ocn=1.3830 old=2.0647
+[447/448 x104] order=new>ocn>old new=8.9152 ocn=9.0406 old=10.9115
+[448/448 xenon2] order=new>ocn>old new=2.2517 ocn=2.0338 old=3.7549
+S2RUN_DONE run_id=final_b drv_blob=752e296ecbebf413 card_blob=2dbed2826479b015 rows=448 end=2026-12-29 16:56:30 +0800 leftover=(empty)
