@@ -31,3 +31,14 @@ claims-template 四情形表锁死措辞(判词出→选格填数)。
 
 git 全程留痕,续杯即复核:FREEZE-TIMEOUT 程序、终场两场全套、判词、
 external_72——每一步都有预注册判据兜底。
+
+## ext72 真值遍结果(12-30 凌晨)
+- **58/67 PASS**;9 阵转储失败:it-2004/mawi/FullChip/wiki-topcats/
+  hollywood-2009/stokes(超时,>2.5GB 源阵,WARMUP 阶段超 30min 限制)+
+  boyd2/mip1/soc-LiveJournal1(**C_nnz int32 溢出→merge3 回退 CUDA error**)
+- 9 阵照协议记 UNVERIFIED/下不到,进表不进平均——**external_72 本身就预期
+  "下不到、验不动的阵照写"**(6ec8aece 三节 5)
+- ⚠️ boyd2/mip1 的 int32 溢出是**真实的正确性边界发现**:行数 32bit 内
+  但 Σrow_nnz 176 亿>2^31——k9 对这类阵 fallback merge3 也崩(CUDA error)。
+  记入已知事项+论文局限节("C_nnz>2^31 的阵我们的 int32 管线不支持")。
+  这不是 bug 是声明范围,448 名单内无此规模。
