@@ -1,0 +1,97 @@
+CHECK b rows: PASS csv 448 行,名单 448 行
+CHECK b order: PASS 次序与名单逐行相同
+CHECK b unique: PASS 不重复 448
+CHECK b run_id: PASS ['final_b']
+CHECK b drv_blob: PASS ['752e296ecbebf413']
+CHECK b card_blob: PASS ['2dbed2826479b015']
+CHECK b rowidx: PASS 
+CHECK b start_ts: PASS 2026-12-29 06:04:52 … 2026-12-29 16:56:13
+CHECK b arms: PASS ['new', 'ocn', 'old']
+CHECK b new.status: PASS {'OK': 448}
+CHECK b new.5proc: PASS 不合小阵规则的行 0
+CHECK b ocn.status: PASS {'OK': 447, 'NOPROF': 1}
+CHECK b ocn.5proc: PASS 不合小阵规则的行 0
+CHECK b ocn.N10: PASS N≠10 的行 0
+CHECK b old.status: PASS {'OK': 448}
+CHECK b old.5proc: PASS 不合小阵规则的行 0
+CHECK c rows: PASS csv 448 行,名单 448 行
+CHECK c order: PASS 次序与名单逐行相同
+CHECK c unique: PASS 不重复 448
+CHECK c run_id: PASS ['final_c']
+CHECK c drv_blob: PASS ['752e296ecbebf413']
+CHECK c card_blob: PASS ['705f4c9a1981cb0c']
+CHECK c rowidx: PASS 
+CHECK c start_ts: PASS 2026-12-30 04:34:44 … 2026-12-30 10:46:15
+CHECK c arms: PASS ['old', 'ocn', 'new']
+CHECK c old.status: PASS {'OK': 448}
+CHECK c old.5proc: PASS 不合小阵规则的行 0
+CHECK c ocn.status: PASS {'OK': 447, 'NOPROF': 1}
+CHECK c ocn.5proc: PASS 不合小阵规则的行 0
+CHECK c ocn.N10: PASS N≠10 的行 0
+CHECK c new.status: PASS {'OK': 448}
+CHECK c new.5proc: PASS 不合小阵规则的行 0
+CHECK pair order: PASS b=['new>ocn>old'] c=['old>ocn>new'](两场臂序应相反)
+CHECK pair run_id: PASS ['final_b'] ['final_c']
+CHECK pair driver: PASS 两场的 drv_blob 与臂名相同
+
+== 不稳读数: 同一个臂两场的 _ms 大 ÷ 小 > 2;判 old ÷ ocn 时这些阵两场都去掉,按排除行计
+UNSTABLE none
+
+== 全部有效行(九节原来的写法,不稳的阵不去掉;不是判词)。每行以 ALLROWS 开头
+ALLROWS == 终场: d = ln(old ÷ ocn);全集对全部有效行,不加权
+ALLROWS   带 <0.3 | b: 排除 0 n= 34  GM=1.0640  (0.9685,1.1689)  mean(d)=+0.0620 2se=0.0940 | c: 排除 0 n= 34  GM=1.0939  (0.9939,1.2039)  mean(d)=+0.0897 2se=0.0959
+ALLROWS   带 0.3-1 | b: 排除 0 n= 55  GM=0.9938  (0.8564,1.1532)  mean(d)=-0.0062 2se=0.1488 | c: 排除 0 n= 55  GM=1.0039  (0.8685,1.1605)  mean(d)=+0.0039 2se=0.1449
+ALLROWS   带 1-3 | b: 排除 0 n= 87  GM=1.6755  (1.5799,1.7769)  mean(d)=+0.5161 2se=0.0588 | c: 排除 0 n= 87  GM=1.6700  (1.5732,1.7728)  mean(d)=+0.5128 2se=0.0597
+ALLROWS   带 3-10 | b: 排除 0 n=144  GM=1.6522  (1.5724,1.7361)  mean(d)=+0.5021 2se=0.0495 | c: 排除 0 n=144  GM=1.6532  (1.5744,1.7360)  mean(d)=+0.5027 2se=0.0489
+ALLROWS   带 10-30 | b: 排除 0 n= 61  GM=1.4223  (1.3044,1.5507)  mean(d)=+0.3522 2se=0.0865 | c: 排除 0 n= 61  GM=1.4223  (1.3059,1.5491)  mean(d)=+0.3523 2se=0.0854
+ALLROWS   带 30-100 | b: 排除 0 n= 37  GM=1.2723  (1.1266,1.4369)  mean(d)=+0.2408 2se=0.1216 | c: 排除 0 n= 37  GM=1.3152  (1.1512,1.5026)  mean(d)=+0.2740 2se=0.1332
+ALLROWS   带 >=100 | b: 排除 0 n=  9  GM=0.7967  (0.5340,1.1887)  mean(d)=-0.2272 2se=0.4001 | c: 排除 0 n=  9  GM=0.7874  (0.5350,1.1588)  mean(d)=-0.2391 2se=0.3864
+ALLROWS   无 10-15 读数 | b: 排除 1 n= 20  GM=1.0946  (0.8511,1.4077)  mean(d)=+0.0904 2se=0.2516 | c: 排除 1 n= 20  GM=1.0676  (0.8481,1.3438)  mean(d)=+0.0654 2se=0.2301
+ALLROWS   ocean337 | b: 排除 1 n=336  GM=1.5410  (1.4835,1.6007)  mean(d)=+0.4324 2se=0.0380 | c: 排除 1 n=336  GM=1.5451  (1.4874,1.6050)  mean(d)=+0.4351 2se=0.0380
+ALLROWS   其余 | b: 排除 0 n=111  GM=1.0352  (0.9456,1.1333)  mean(d)=+0.0346 2se=0.0906 | c: 排除 0 n=111  GM=1.0449  (0.9574,1.1405)  mean(d)=+0.0439 2se=0.0875
+ALLROWS   全集 | b: 排除 1 n=447  GM=1.3960  (1.3416,1.4527)  mean(d)=+0.3336 2se=0.0398 | c: 排除 1 n=447  GM=1.4021  (1.3481,1.4582)  mean(d)=+0.3379 2se=0.0393
+ALLROWS 互证(全集):|mean_b − mean_c| = 0.0043,2×合并标准误 = 0.0559 → 成立
+ALLROWS 逐阵配对 d_b − d_c(只作描述):n=447 mean=-0.0043 2se=0.0067
+ALLROWS == 判词(赢 = 两场都 mean+2se<0;输 = 两场都 mean−2se>0;其余持平)
+ALLROWS VERDICT 带 <0.3: 持平  b GM=1.0640 c GM=1.0939
+ALLROWS VERDICT 带 0.3-1: 持平  b GM=0.9938 c GM=1.0039
+ALLROWS VERDICT 带 1-3: 输  b GM=1.6755 c GM=1.6700
+ALLROWS VERDICT 带 3-10: 输  b GM=1.6522 c GM=1.6532
+ALLROWS VERDICT 带 10-30: 输  b GM=1.4223 c GM=1.4223
+ALLROWS VERDICT 带 30-100: 输  b GM=1.2723 c GM=1.3152
+ALLROWS VERDICT 带 >=100: 持平  b GM=0.7967 c GM=0.7874
+ALLROWS VERDICT 无 10-15 读数: 持平  b GM=1.0946 c GM=1.0676
+ALLROWS VERDICT ocean337: 输  b GM=1.5410 c GM=1.5451
+ALLROWS VERDICT 其余: 持平  b GM=1.0352 c GM=1.0449
+ALLROWS VERDICT 全集: 输  b GM=1.3960 c GM=1.4021
+
+== 去掉不稳的阵 0 个之后(判词与互证按这一张)
+
+== 终场: d = ln(old ÷ ocn);全集对全部有效行,不加权
+  带 <0.3 | b: 排除 0 n= 34  GM=1.0640  (0.9685,1.1689)  mean(d)=+0.0620 2se=0.0940 | c: 排除 0 n= 34  GM=1.0939  (0.9939,1.2039)  mean(d)=+0.0897 2se=0.0959
+  带 0.3-1 | b: 排除 0 n= 55  GM=0.9938  (0.8564,1.1532)  mean(d)=-0.0062 2se=0.1488 | c: 排除 0 n= 55  GM=1.0039  (0.8685,1.1605)  mean(d)=+0.0039 2se=0.1449
+  带 1-3 | b: 排除 0 n= 87  GM=1.6755  (1.5799,1.7769)  mean(d)=+0.5161 2se=0.0588 | c: 排除 0 n= 87  GM=1.6700  (1.5732,1.7728)  mean(d)=+0.5128 2se=0.0597
+  带 3-10 | b: 排除 0 n=144  GM=1.6522  (1.5724,1.7361)  mean(d)=+0.5021 2se=0.0495 | c: 排除 0 n=144  GM=1.6532  (1.5744,1.7360)  mean(d)=+0.5027 2se=0.0489
+  带 10-30 | b: 排除 0 n= 61  GM=1.4223  (1.3044,1.5507)  mean(d)=+0.3522 2se=0.0865 | c: 排除 0 n= 61  GM=1.4223  (1.3059,1.5491)  mean(d)=+0.3523 2se=0.0854
+  带 30-100 | b: 排除 0 n= 37  GM=1.2723  (1.1266,1.4369)  mean(d)=+0.2408 2se=0.1216 | c: 排除 0 n= 37  GM=1.3152  (1.1512,1.5026)  mean(d)=+0.2740 2se=0.1332
+  带 >=100 | b: 排除 0 n=  9  GM=0.7967  (0.5340,1.1887)  mean(d)=-0.2272 2se=0.4001 | c: 排除 0 n=  9  GM=0.7874  (0.5350,1.1588)  mean(d)=-0.2391 2se=0.3864
+  无 10-15 读数 | b: 排除 1 n= 20  GM=1.0946  (0.8511,1.4077)  mean(d)=+0.0904 2se=0.2516 | c: 排除 1 n= 20  GM=1.0676  (0.8481,1.3438)  mean(d)=+0.0654 2se=0.2301
+  ocean337 | b: 排除 1 n=336  GM=1.5410  (1.4835,1.6007)  mean(d)=+0.4324 2se=0.0380 | c: 排除 1 n=336  GM=1.5451  (1.4874,1.6050)  mean(d)=+0.4351 2se=0.0380
+  其余 | b: 排除 0 n=111  GM=1.0352  (0.9456,1.1333)  mean(d)=+0.0346 2se=0.0906 | c: 排除 0 n=111  GM=1.0449  (0.9574,1.1405)  mean(d)=+0.0439 2se=0.0875
+  全集 | b: 排除 1 n=447  GM=1.3960  (1.3416,1.4527)  mean(d)=+0.3336 2se=0.0398 | c: 排除 1 n=447  GM=1.4021  (1.3481,1.4582)  mean(d)=+0.3379 2se=0.0393
+
+互证(全集):|mean_b − mean_c| = 0.0043,2×合并标准误 = 0.0559 → 成立
+逐阵配对 d_b − d_c(只作描述):n=447 mean=-0.0043 2se=0.0067
+
+== 判词(赢 = 两场都 mean+2se<0;输 = 两场都 mean−2se>0;其余持平)
+VERDICT 带 <0.3: 持平  b GM=1.0640 c GM=1.0939
+VERDICT 带 0.3-1: 持平  b GM=0.9938 c GM=1.0039
+VERDICT 带 1-3: 输  b GM=1.6755 c GM=1.6700
+VERDICT 带 3-10: 输  b GM=1.6522 c GM=1.6532
+VERDICT 带 10-30: 输  b GM=1.4223 c GM=1.4223
+VERDICT 带 30-100: 输  b GM=1.2723 c GM=1.3152
+VERDICT 带 >=100: 持平  b GM=0.7967 c GM=0.7874
+VERDICT 无 10-15 读数: 持平  b GM=1.0946 c GM=1.0676
+VERDICT ocean337: 输  b GM=1.5410 c GM=1.5451
+VERDICT 其余: 持平  b GM=1.0352 c GM=1.0449
+VERDICT 全集: 输  b GM=1.3960 c GM=1.4021
